@@ -12,6 +12,15 @@ describe('errorMessage', () => {
     expect(text).not.toContain('internal detail');
   });
 
+  it('tells the user to choose another password for PASSWORD_TOO_COMMON (#90)', () => {
+    const text = errorMessage(apiError('PASSWORD_TOO_COMMON', 'internal detail'));
+    expect(text).toBe(
+      'Dieses Passwort ist zu häufig oder zu leicht zu erraten. Bitte wählen Sie ein anderes.',
+    );
+    expect(text).not.toBe(GENERIC_ERROR_MESSAGE);
+    expect(text).not.toContain('internal detail');
+  });
+
   it.each([
     ['an unmapped code', apiError('INTERNAL_ERROR')],
     ['an unknown code', apiError('SOMETHING_NEW')],
