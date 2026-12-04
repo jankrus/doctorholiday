@@ -27,7 +27,7 @@ def main() -> int:
 
     uvicorn.run(
         create_app(settings),
-        host="0.0.0.0",  # noqa: S104 - container: the pod network is the boundary, see #41
+        host=settings.host,
         port=settings.port,
         log_config=None,
         access_log=False,

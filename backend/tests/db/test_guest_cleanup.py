@@ -2,9 +2,7 @@
 
 import itertools
 import json
-import logging
 import uuid
-from collections.abc import Iterator
 from datetime import timedelta
 
 import pytest
@@ -65,16 +63,6 @@ def guest_appointment(
 def run_cleanup(engine: Engine) -> int:
     with Session(engine) as session, session.begin():
         return erase_expired_guest_data(session)
-
-
-@pytest.fixture
-def restore_logging() -> Iterator[None]:
-    """The command configures the root logger (JSON to stdout); undo it for the other tests."""
-    root = logging.getLogger()
-    saved_handlers, saved_level = root.handlers[:], root.level
-    yield
-    root.handlers[:] = saved_handlers
-    root.setLevel(saved_level)
 
 
 @pytest.fixture

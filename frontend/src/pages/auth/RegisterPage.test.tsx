@@ -106,6 +106,16 @@ describe('register page', () => {
     expect(screen.getByText('Passwörter stimmen überein')).toHaveAttribute('data-met', 'true');
   });
 
+  it('asks for another password if the server finds it too common (#90)', async () => {
+    renderRegister(() => apiError('PASSWORD_TOO_COMMON', 422));
+    await submit({ ...valid, password: 'passwordpassword', confirm: 'passwordpassword' });
+
+    const toastText = await findToast();
+    expect(toastText).toHaveTextContent('Dieses Passwort ist zu häufig oder zu leicht zu erraten.');
+    expect(toastText).not.toHaveTextContent('Etwas ist schiefgelaufen');
+    expect(screen.queryByText('Server text.')).not.toBeInTheDocument();
+  });
+
   it('shows a generic error from the server', async () => {
     renderRegister(() => apiError('RATE_LIMITED', 429));
     await submit(valid);
