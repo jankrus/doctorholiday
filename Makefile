@@ -1,4 +1,4 @@
-.PHONY: report check-traceability registry-images smoke test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
+.PHONY: dev dev-down report check-traceability registry-images smoke test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
 .DEFAULT_GOAL := help
 
 # bash with strict flags, so a failing step stops the target with a clear error (#42).
@@ -80,6 +80,14 @@ $(DB_SECRETS):
 db-up: $(DB_SECRETS) ## Start local PostgreSQL and apply the migrations (#12)
 	docker compose up --detach --wait db
 	docker compose run --rm migrate
+
+dev: $(DB_SECRETS) ## Build and run the whole app locally in containers: http://localhost:8080 (#29)
+	scripts/dev-env.sh
+	docker compose up --build --detach --wait
+	@echo "Doctor Holiday is running at http://localhost:$${APP_PORT:-8080} (the first account that registers becomes admin)"
+
+dev-down: ## Stop the containers of `make dev`, keep the database
+	docker compose down
 
 db-down: ## Stop local PostgreSQL, keep its data
 	docker compose down

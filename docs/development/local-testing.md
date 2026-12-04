@@ -132,6 +132,25 @@ curl -s -H 'Cookie: __Host-dh_session=<token>' "$API/me"
 curl -s -X POST -o /dev/null -w '%{http_code}\n' -H 'Cookie: __Host-dh_session=<token>' "$API/logout"   # 204
 ```
 
+### Everything in containers (`make dev`, #29)
+
+If you only want to see the app (no hot reload), `make dev` builds the backend and the frontend images and starts
+them with the database and a small edge proxy from `compose.yaml`:
+
+```sh
+make dev        # creates .secrets/ and the git-ignored .env (scripts/dev-env.sh), builds, starts, waits until healthy
+make dev-down   # stops the containers, keeps the database
+```
+
+Open **http://localhost:8080**. The edge proxy (`infrastructure/compose/edge.conf`) plays the part of the ingress:
+`/api` goes to the backend, everything else to the frontend, so the browser sees one origin as in the cluster. The
+containers run with the flags of the cluster: non-root user, read-only root filesystem, `/tmp` as tmpfs, no
+capabilities, `no-new-privileges`. There is no secret in `compose.yaml`: the backend reads `DATABASE_URL` and
+`MFA_ENCRYPTION_KEY` from `.env` (template: `.env.example`; an existing `.env` is never overwritten, because the key
+encrypts stored TOTP secrets). Only the edge port is published, on `127.0.0.1`. Set `APP_PORT` or `DB_PORT` if a
+port is taken (Windows can reserve port 5432). The first account that registers becomes admin (BR-04). It is not the
+cluster: use `make up` for that, and the sections above for development with hot reload.
+
 ## 4. Look into the database
 
 ```sh
