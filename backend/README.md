@@ -78,6 +78,7 @@ Read only from environment variables and validated at startup (`src/doctorholida
 | `DATABASE_URL` | yes | `postgresql+psycopg://user:password@host:port/db` |
 | `MFA_ENCRYPTION_KEY` | yes | 32 random bytes, base64url with padding (44 characters) |
 | `ALLOWED_ORIGINS` | yes | comma-separated `http(s)://host[:port]` origins, no wildcard |
+| `HOST` | no (`127.0.0.1`) | an IPv4 or IPv6 address to bind to. Loopback by default, so the API is not reachable from the network of a developer machine; `backend/Dockerfile` sets `HOST=0.0.0.0` because the pod network (NetworkPolicies, #41) is the boundary in the container |
 | `PORT` | no (8080) | 1024-65535 |
 | `LOG_LEVEL` | no (`INFO`) | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 | `SESSION_IDLE_TIMEOUT_MINUTES` | no (30) | 1-1440; a session ends after this long without a request |

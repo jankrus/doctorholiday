@@ -227,7 +227,4 @@ Start with `curl -s http://localhost:8080/readyz`: `{"status":"ready"}` means ba
 | „Termin buchen“ never shows a free time | No doctor has working hours: fresh database without seed data | `make db-reset && make -C backend seed`. |
 | An app page has no data | Staff and admin screens are placeholders until #26 | Expected for now. |
 
-**Network exposure:** the backend listens on all interfaces (it is built for the container, where the pod network
-is the boundary), so on your laptop other devices in the same network can reach port 8080. Use a trusted network or
-your firewall while it runs, and never put real data into the local database. A configurable bind address with a
-loopback default is planned in [#91](https://github.com/jankrus/doctorholiday/issues/91).
+**Network exposure:** the backend binds to `127.0.0.1` by default (`HOST`, [#91](https://github.com/jankrus/doctorholiday/issues/91)), so only your machine can reach port 8080; the container image sets `HOST=0.0.0.0`. Do not set `HOST=0.0.0.0` in `backend/.env` on a shared network, and never put real data into the local database. If the Vite proxy cannot reach the backend (`localhost` resolving to `::1` first), set `API_PROXY_TARGET=http://127.0.0.1:8080`.
