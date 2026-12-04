@@ -1,0 +1,44 @@
+{
+  "passed": false,
+  "run": "47324415213",
+  "sha": "62885e8a8a44a392692348289d6b40b36bef3d11",
+  "rules": [
+    {
+      "rule": "jobs",
+      "description": "every job the gate depends on succeeded",
+      "passed": false,
+      "violations": [
+        {
+          "message": "job 'sign' did not succeed (result: failure)"
+        }
+      ]
+    },
+    {
+      "rule": "secrets",
+      "description": "Gitleaks found no secret in the history",
+      "passed": true,
+      "violations": []
+    },
+    {
+      "rule": "vulnerabilities",
+      "description": "no HIGH/CRITICAL or CVSS >= 7.0 finding",
+      "passed": true,
+      "violations": []
+    },
+    {
+      "rule": "signatures",
+      "description": "every image has a valid signature and SBOM attestation",
+      "passed": false,
+      "violations": [
+        {
+          "message": "backend: signature or attestation does not verify",
+          "detail": [
+            "Error: no matching attestations: ",
+            "error during command execution: no matching attestations: ",
+            "SBOM ATTESTATION INVALID OR MISSING: ghcr.io/jankrus/doctorholiday-backend@sha256:4c13e797fc2a38b3bc7439c2eaf77bc99722644c7e833cdbeca21a87adb2eba3"
+          ]
+        }
+      ]
+    }
+  ]
+}
