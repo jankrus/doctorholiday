@@ -25,8 +25,8 @@ from tests.db.conftest import ClientFactory, UserFactory
 
 # PUT /api/v1/settings (A20) is tagged `admin` and not part of #17.
 TAGS = {"schedule", "appointments", "directory"}
-# Operations with an ACTIVE session outside those tags (change password, A23).
-EXTRA = {"changePassword"}
+# Operations with an ACTIVE session outside those tags (change password A23, audit log A21).
+EXTRA = {"changePassword", "listAuditEvents"}
 
 OPERATIONS = [
     (method, path, operation)
