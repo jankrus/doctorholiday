@@ -8,6 +8,7 @@ import base64
 import binascii
 import re
 from enum import StrEnum
+from ipaddress import ip_address
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -47,6 +48,10 @@ class DatabaseSettings(BaseSettings):
 class Settings(DatabaseSettings):
     mfa_encryption_key: SecretStr
     allowed_origins: Annotated[list[str], NoDecode]
+    # The address the server binds to (#91). Loopback by default, so a developer's laptop does not
+    # serve the API to the network; the container sets HOST=0.0.0.0 (backend/Dockerfile) because
+    # the pod network and the NetworkPolicies are the boundary there.
+    host: str = "127.0.0.1"
     port: int = Field(default=8080, ge=1024, le=65535)
     # Login sessions (#14): ended after this long without a request (idle) and at the latest this
     # long after the login (absolute), whatever the activity.
@@ -68,6 +73,15 @@ class Settings(DatabaseSettings):
     reauth_max_failures_per_user: int = Field(default=5, ge=1, le=100)
     reauth_window_minutes: int = Field(default=15, ge=1, le=1440)
     reauth_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+
+    @field_validator("host")
+    @classmethod
+    def _check_host(cls, value: str) -> str:
+        try:
+            ip_address(value)
+        except ValueError:
+            raise ValueError("must be an IPv4 or IPv6 address") from None
+        return value
 
     @field_validator("mfa_encryption_key")
     @classmethod
