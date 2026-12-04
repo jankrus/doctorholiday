@@ -8,7 +8,7 @@ import base64
 import binascii
 import re
 from enum import StrEnum
-from ipaddress import IPv4Network, IPv6Network, ip_network
+from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -48,6 +48,10 @@ class DatabaseSettings(BaseSettings):
 class Settings(DatabaseSettings):
     mfa_encryption_key: SecretStr
     allowed_origins: Annotated[list[str], NoDecode]
+    # The address the server binds to (#91). Loopback by default, so a developer's laptop does not
+    # serve the API to the network; the container sets HOST=0.0.0.0 (backend/Dockerfile) because
+    # the pod network and the NetworkPolicies are the boundary there.
+    host: str = "127.0.0.1"
     port: int = Field(default=8080, ge=1024, le=65535)
     # Proxies whose X-Forwarded-For is trusted (#75): IP addresses or CIDR ranges, never a wildcard.
     # Empty (the default): no proxy is trusted and the client IP is the direct peer. In the cluster
@@ -93,6 +97,15 @@ class Settings(DatabaseSettings):
                 )
             networks.append(network)
         return networks
+
+    @field_validator("host")
+    @classmethod
+    def _check_host(cls, value: str) -> str:
+        try:
+            ip_address(value)
+        except ValueError:
+            raise ValueError("must be an IPv4 or IPv6 address") from None
+        return value
 
     @field_validator("mfa_encryption_key")
     @classmethod

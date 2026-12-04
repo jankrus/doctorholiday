@@ -22,6 +22,7 @@ def test_defaults(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
     settings = load_settings()
 
     assert settings.trusted_proxies == []
+    assert settings.host == "127.0.0.1"
     assert settings.port == 8080
     assert settings.log_level is LogLevel.INFO
     assert settings.session_idle_timeout_minutes == 30
@@ -70,6 +71,9 @@ def test_missing_required_variable(
         ("TRUSTED_PROXIES", "0.0.0.0/0"),
         ("TRUSTED_PROXIES", "::/0"),
         ("TRUSTED_PROXIES", "10.0.0.0/8, invalid-secret-sentinel"),
+        ("HOST", "invalid-secret-sentinel"),
+        ("HOST", "0.0.0.0/0"),
+        ("HOST", "localhost"),
         ("PORT", "80"),
         ("PORT", "invalid-secret-sentinel"),
         ("LOG_LEVEL", "TRACE"),
@@ -111,3 +115,12 @@ def test_trusted_proxies_are_parsed(env: dict[str, str], monkeypatch: pytest.Mon
         "10.1.2.3/32",
         "fd00::/8",
     ]
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "127.0.0.1", "192.168.1.20", "::1", "::"])  # noqa: S104 - values of the setting, nothing binds here
+def test_a_valid_host_is_accepted(
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch, host: str
+) -> None:
+    monkeypatch.setenv("HOST", host)
+
+    assert load_settings().host == host

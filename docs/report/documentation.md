@@ -185,7 +185,7 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 **Nachweis.** [Demo-Lauf „secret“](https://github.com/jankrus/doctorholiday/actions/runs/45626604342): ein eingeschleustes Token-förmiges Geheimnis lässt das Gate blockieren; Gitleaks-Bericht `evidence/backend/secrets/00095-d01d074-gitleaks.json`.
 
-**Lücken.** Ein Geheimnis-Inventar (`docs/architecture/secrets.md`) und eigene Gitleaks-Regeln für unsere Variablennamen stehen aus (#30); ein automatischer Manifest-Check, dass kein Secret als Wert angegeben ist, fehlt.
+**Lücken.** Das Geheimnis-Inventar (`docs/architecture/secrets.md`), eigene Gitleaks-Regeln für unsere Variablennamen, ein Pre-commit-Hook und der Manifest-Check (`backend/tests/test_secrets_doc.py`) stammen aus #30. Offen bleibt die Rotation von `MFA_ENCRYPTION_KEY` (ein neuer Schlüssel macht die gespeicherten TOTP-Secrets unlesbar).
 
 ### SR-06 SBOM, Scans und blockierendes Quality Gate
 

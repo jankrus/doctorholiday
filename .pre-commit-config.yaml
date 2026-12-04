@@ -1,0 +1,16 @@
+# Local protection against committing secrets (#30, docs/architecture/secrets.md).
+#
+#   pip install pre-commit   (or: pipx install pre-commit)
+#   pre-commit install
+#
+# Runs Gitleaks on the staged changes before each commit, with the rules of .gitleaks.toml. It uses
+# the same image, pinned by digest, as the pipeline (scripts/scan.sh), so it needs Docker and no Go
+# toolchain. The pipeline scans the full history on every push; this hook only stops a leak earlier.
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (staged changes)
+        language: docker_image
+        entry: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --pre-commit --staged --redact --no-banner --verbose
+        pass_filenames: false
