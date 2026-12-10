@@ -181,7 +181,7 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 ### SR-05 Keine Geheimnisse im Repository oder in Images
 
-**Wie es funktioniert.** Jede Konfiguration kommt aus Umgebungsvariablen; `.env.example` enthält nur Platzhalter. Die Kubernetes-Secrets erzeugt `scripts/k8s-secrets.sh` zur Deploy-Zeit, überschreibt nie bestehende und mountet sie nur in die Container, die sie brauchen (`secretKeyRef`). Gitleaks prüft die **gesamte Historie** aller Refs und blockiert im Quality Gate. Der Signaturschlüssel liegt nur als verschlüsseltes Secret im GitHub-Environment `signing`, das nur `main` nutzen darf; im Log steht `COSIGN_PRIVATE_KEY: ***`.
+**Wie es funktioniert.** Jede Konfiguration kommt aus Umgebungsvariablen; `.env.example` enthält nur Platzhalter. Die Kubernetes-Secrets erzeugt `scripts/k8s-secrets.sh` zur Deploy-Zeit, überschreibt nie bestehende und mountet sie nur in die Container, die sie brauchen (`secretKeyRef`). Gitleaks prüft die **Historie aller Refs** und blockiert im Quality Gate; nur der Evidence-Branch ist ausgenommen, weil er mit jedem Lauf wächst und den Job über das Zeitlimit brachte (Abweichung [D-12](deviations.md)): seine Dateien werden stattdessen einmal **vor dem Veröffentlichen** gescannt, ein Fund stoppt den Job. Der Signaturschlüssel liegt nur als verschlüsseltes Secret im GitHub-Environment `signing`, das nur `main` nutzen darf; im Log steht `COSIGN_PRIVATE_KEY: ***`.
 
 **Nachweis.** [Demo-Lauf „secret“](https://github.com/jankrus/doctorholiday/actions/runs/45626604342): ein eingeschleustes Token-förmiges Geheimnis lässt das Gate blockieren; Gitleaks-Bericht `evidence/backend/secrets/00095-d01d074-gitleaks.json`.
 
@@ -337,7 +337,7 @@ meta ─┬─ test-backend ──┐
 | `meta` | Pinning-Prüfung, Traceability-Prüfung, liest `VERSION.txt` | Version, Kurz-SHA |
 | `test-backend`, `test-frontend` | Linter und Tests (Backend gegen eine echte PostgreSQL), Frontend-Build | Testprotokoll |
 | `sbom` | CycloneDX-SBOM je Komponente (Syft), validiert | `sbom/` |
-| `sast`, `sca`, `secrets` | Semgrep, Trivy auf Lockfiles, Gitleaks über die ganze Historie | `sast/`, `sca/`, `secrets/` |
+| `sast`, `sca`, `secrets` | Semgrep, Trivy auf Lockfiles, Gitleaks über die Historie (ohne Evidence-Branch) | `sast/`, `sca/`, `secrets/` |
 | `build` | baut beide Images, pusht nach GHCR, prüft Digest und Labels | `image-ref.txt`, `digest.txt` |
 | `sign` | signiert den Digest, hängt das SBOM an, prüft ohne Secret nach | `signing/` |
 | `quality-gate` | lädt die Berichte, scannt die Images, wendet die Regeln an, prüft Signaturen | `quality-gate.json`, Image-Scans |
