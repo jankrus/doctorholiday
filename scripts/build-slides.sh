@@ -30,7 +30,9 @@ pandoc_run() {
     --resource-path=.:../architecture:../threat-model "$@"
 }
 
-pandoc_run slides.md --from markdown --slide-level=1 --output slides.pptx
+# reference.pptx is pandoc's default template with smaller text (the default 24 pt body text
+# overflows the slides with five two-line bullets); see README.md of this folder.
+pandoc_run slides.md --from markdown --slide-level=1 --reference-doc=reference.pptx --output slides.pptx
 
 pandoc_run slides.md --from markdown --to beamer --slide-level=1 --output slides.pdf \
   --pdf-engine=xelatex \

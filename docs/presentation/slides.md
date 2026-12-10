@@ -84,9 +84,8 @@ Ca. 1:30. Zeigen, nicht aufzählen: Default-Deny ist das Beispiel (zwei Zeilen C
 # Pipeline und Lieferkette
 
 ```
-context ─ meta ─┬─ Tests ─────┐
-                ├─ SBOM ─ SAST / SCA / Secrets ─┤
-                                                 └─ build ─ sign ─ Quality Gate ─ deploy ─ evidence
+Tests, SBOM, SAST, SCA, Secrets
+   → build → sign → Quality Gate → deploy → evidence
 ```
 
 - SBOM (Syft), SAST (Semgrep), SCA und Image-Scan (Trivy), Secrets (Gitleaks)
