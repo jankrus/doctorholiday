@@ -4,7 +4,11 @@
 #   scripts/scan.sh sbom      CycloneDX SBOM per component (Syft), validated
 #   scripts/scan.sh sast      static analysis (Semgrep), JSON + SARIF per component
 #   scripts/scan.sh sca       known vulnerabilities in the lockfiles (Trivy fs), JSON + SARIF
-#   scripts/scan.sh secrets   secrets in the whole git history (Gitleaks), JSON + SARIF
+#   scripts/scan.sh secrets   secrets in the git history of every ref except the `evidence` branch
+#                             (Gitleaks), JSON + SARIF
+#   scripts/scan.sh evidence <dir>
+#                             secrets in the files of an evidence directory (Gitleaks `dir`); the
+#                             evidence job runs it before it publishes, exit code 1 on any finding
 #   scripts/scan.sh image <frontend|backend>
 #                             known vulnerabilities in a pushed image (Trivy image, by digest from
 #                             reports/images/<c>/image-ref.txt), JSON + SARIF in reports/gate/ (#36);
@@ -153,15 +157,21 @@ sca() {
   output findings "$total"
 }
 
+# Every ref of the full history (the pipeline checks out with fetch-depth 0) except the `evidence`
+# branch. That branch holds only the reports of our own scanners and grows with every run (204 MB
+# after two weeks); scanning it again in every run took 6 to 7 minutes per pass and ran into the
+# time limit of the job. Its files are scanned once, before they are published (`evidence` below),
+# and again when `make evidence-sync` brings them into `main`. `--exclude` must come before `--all`.
+GITLEAKS_HISTORY="--exclude=refs/remotes/*/evidence --exclude=refs/heads/evidence --all"
+
 secrets() {
   mkdir -p "$REPORTS/secrets"
-  # All refs of the full history (the pipeline checks out with fetch-depth 0). Secret values are
-  # redacted in the report, so the evidence never contains them.
+  # Secret values are redacted in the report, so the evidence never contains them.
   docker_run "$GITLEAKS_IMAGE" git --no-banner --redact --exit-code 0 \
-    --config /src/.gitleaks.toml --log-opts="--all" \
+    --config /src/.gitleaks.toml --log-opts="$GITLEAKS_HISTORY" \
     --report-format json --report-path "/src/$REPORTS/secrets/gitleaks.json" /src
   docker_run "$GITLEAKS_IMAGE" git --no-banner --redact --exit-code 0 \
-    --config /src/.gitleaks.toml --log-opts="--all" \
+    --config /src/.gitleaks.toml --log-opts="$GITLEAKS_HISTORY" \
     --report-format sarif --report-path "/src/$REPORTS/secrets/gitleaks.sarif" /src
   local count
   count="$(stats gitleaks "$REPORTS/secrets/gitleaks.json")"
@@ -169,6 +179,26 @@ secrets() {
   summary "| Gitleaks findings | $count |"
   summary "| --- | --- |"
   output findings "$count"
+}
+
+# evidence <dir>: the files about to be published to the evidence branch (the directory must be
+# inside the repository checkout). Exit code 1 if Gitleaks reports anything, so nothing is
+# published that holds a secret.
+evidence() {
+  local dir="${1:-}" count
+  [[ -n "$dir" && -d "$dir" ]] || { echo "usage: $0 evidence <directory>" >&2; exit 2; }
+  mkdir -p "$REPORTS/evidence-secrets"
+  docker_run "$GITLEAKS_IMAGE" dir --no-banner --redact --exit-code 0 \
+    --config /src/.gitleaks.toml \
+    --report-format json --report-path "/src/$REPORTS/evidence-secrets/gitleaks.json" "/src/$dir"
+  count="$(stats gitleaks "$REPORTS/evidence-secrets/gitleaks.json")"
+  echo "gitleaks (evidence files of $dir): $count findings"
+  summary "| Gitleaks findings in the evidence files | $count |"
+  summary "| --- | --- |"
+  if [[ "$count" != "0" ]]; then
+    echo "secret-like content in the evidence files, nothing is published; see $REPORTS/evidence-secrets/gitleaks.json" >&2
+    exit 1
+  fi
 }
 
 image() {
@@ -196,9 +226,10 @@ image() {
 
 case "${1:-}" in
   sbom | sast | sca | secrets) "$1" ;;
+  evidence) evidence "${2:-}" ;;
   image) image "${2:-}" ;;
   *)
-    echo "usage: $0 sbom|sast|sca|secrets|image <frontend|backend>" >&2
+    echo "usage: $0 sbom|sast|sca|secrets|evidence <dir>|image <frontend|backend>" >&2
     exit 2
     ;;
 esac

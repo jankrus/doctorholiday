@@ -148,6 +148,12 @@ jobs:
           scripts/fetch-run-logs.sh "$REPO" "$RUN_ID" artifacts/run-logs
           scripts/collect-evidence.sh artifacts evidence-out "demo-$SCENARIO-$(printf '%05d' "$RUN_NUMBER")"
 
+      # The files of this run are scanned once here, before they are published (the history scan of
+      # the `secrets` job skips the evidence branch, which grows with every run). A finding stops
+      # the job; nothing reaches the branch.
+      - name: Scan the evidence for secrets
+        run: scripts/scan.sh evidence evidence-out
+
       - name: Publish to the evidence branch
         env:
           GH_TOKEN: ${{ github.token }}
