@@ -37,7 +37,7 @@ Der Schwerpunkt dieses Projekts liegt nicht primär auf der reinen Funktionalit�
 | Cluster | lokaler [kind](https://kind.sigs.k8s.io/)-Cluster, Calico (erzwingt NetworkPolicies), Traefik als Ingress mit TLS |
 | Pipeline | GitHub Actions, GHCR, Syft, Semgrep, Trivy, Gitleaks, cosign |
 
-Die Entscheidungen dahinter stehen in den [ADRs](docs/architecture/adr/); Abweichungen von der Aufgabenstellung in [docs/report/deviations.md](docs/report/deviations.md).
+Die Entscheidungen dahinter stehen in den [ADRs](docs/architecture/adr/); Abweichungen von der Aufgabenstellung in [docs/report/deviations.md](docs/report/deviations.md). Welche Anforderung und welche Bedrohung wo umgesetzt und wie belegt ist, zeigt die [Traceability-Matrix](docs/report/traceability.md).
 
 ## Voraussetzungen
 
@@ -82,7 +82,7 @@ Der erste Lauf dauert einige Minuten (Image-Downloads, Docker-Builds); ein zweit
 
 `STAFF`- und `DOCTOR`-Testkonten gibt es, bis Einladungen (FR-02) umgesetzt sind, nur über die lokalen Seed-Daten (`make -C backend seed`, siehe [backend/README.md](backend/README.md#seed-data)). Die Seed-Daten tragen ihren eigenen Admin ein, dann wird kein weiterer Login befördert.
 
-Lokale Entwicklung ohne Cluster (Datenbank, Backend und Frontend aus dem Quellcode), manuelle Testszenarien und Fehlerbehebung: [docs/development/local-testing.md](docs/development/local-testing.md). Details zum Cluster: [infrastructure/k8s/README.md](infrastructure/k8s/README.md).
+Lokale Entwicklung ohne Cluster (Datenbank, Backend und Frontend aus dem Quellcode, oder alles in Containern mit `make dev`), manuelle Testszenarien und Fehlerbehebung: [docs/development/local-testing.md](docs/development/local-testing.md). Details zum Cluster: [infrastructure/k8s/README.md](infrastructure/k8s/README.md).
 
 ## Makefile-Ziele
 

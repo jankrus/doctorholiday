@@ -1,8 +1,11 @@
 """Security audit log (BR-19). Append-only: the database role cannot update or delete events."""
 
 import uuid
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from doctorholiday.models import AuditAction, AuditEvent, AuditOutcome, IPAddress
@@ -39,3 +42,40 @@ def record_event(
     session.add(event)
     session.flush()
     return event
+
+
+def page_events(
+    session: Session,
+    *,
+    limit: int,
+    offset: int,
+    action: AuditAction | None = None,
+    actor_id: uuid.UUID | None = None,
+    outcome: AuditOutcome | None = None,
+    time_from: datetime | None = None,
+    time_before: datetime | None = None,
+) -> tuple[Sequence[AuditEvent], int]:
+    """A page of events, newest first, and the total number of matches (BR-19, BR-20).
+
+    `time_from` is inclusive, `time_before` exclusive. The ID breaks ties, so paging is stable.
+    """
+    conditions = []
+    if action is not None:
+        conditions.append(AuditEvent.action == action)
+    if actor_id is not None:
+        conditions.append(AuditEvent.actor_id == actor_id)
+    if outcome is not None:
+        conditions.append(AuditEvent.outcome == outcome)
+    if time_from is not None:
+        conditions.append(AuditEvent.timestamp >= time_from)
+    if time_before is not None:
+        conditions.append(AuditEvent.timestamp < time_before)
+    total = session.scalar(select(func.count()).select_from(AuditEvent).where(*conditions)) or 0
+    rows = session.scalars(
+        select(AuditEvent)
+        .where(*conditions)
+        .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return rows, total

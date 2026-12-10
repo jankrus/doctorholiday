@@ -24,8 +24,8 @@ useDefault = true
 [[allowlists]]
 description = "Reports of Gitleaks and of the quality gate in the evidence branch"
 paths = [
-  '''^evidence/[a-z]+/secrets/.*-gitleaks\.(sarif|json)$''',
-  '''^evidence/[a-z]+/run/.*-quality-gate\.json$''',
+  '''(^|/)evidence(-out)?/[a-z]+/secrets/.*-gitleaks\.(sarif|json)$''',
+  '''(^|/)evidence(-out)?/[a-z]+/run/.*-quality-gate\.json$''',
 ]
 
 # 2. The Trivy image reports list the layer history of the python base image, which sets
@@ -36,3 +36,26 @@ paths = [
 description = "Public Python release signing key id (ENV GPG_KEY of the python base image)"
 regexTarget = "line"
 regexes = ['''GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305''']
+
+# Rules for our own variables (#30, docs/architecture/secrets.md). The default rules do not know
+# that these names hold secrets: a database URL with a password is only found if it looks like a
+# known provider, and a base64url key has no recognisable prefix. Placeholders and references
+# (`CHANGE_ME`, `${VAR}`, `$var`, `%s`) and the fixed dummy values of the tests (`*-sentinel`) pass.
+
+[[rules]]
+id = "doctorholiday-database-url"
+description = "DATABASE_URL with a password"
+regex = '''(?i)DATABASE_URL["']?\s*[=:]\s*["']?postgres(?:ql)?(?:\+\w+)?://[^:\s/@"']+:([^@\s"'$%{}]+)@'''
+secretGroup = 1
+keywords = ["database_url"]
+
+[rules.allowlist]
+regexTarget = "secret"
+regexes = ['''^CHANGE_ME$''', '''-sentinel$''', '''^(app|owner|password|secret)$''']
+
+[[rules]]
+id = "doctorholiday-mfa-encryption-key"
+description = "MFA_ENCRYPTION_KEY with a key (32 bytes, base64url with padding)"
+regex = '''(?i)MFA_ENCRYPTION_KEY["']?\s*[=:]\s*["']?([A-Za-z0-9_-]{43}=)'''
+secretGroup = 1
+keywords = ["mfa_encryption_key"]

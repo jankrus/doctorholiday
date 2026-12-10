@@ -1,4 +1,5 @@
 import base64
+import logging
 from collections.abc import Iterator
 
 import pytest
@@ -40,3 +41,13 @@ def app(settings: Settings) -> FastAPI:
 def client(app: FastAPI) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def restore_logging() -> Iterator[None]:
+    """A test that runs a command configures the root logger; undo that afterwards."""
+    root = logging.getLogger()
+    saved_handlers, saved_level = root.handlers[:], root.level
+    yield
+    root.handlers[:] = saved_handlers
+    root.setLevel(saved_level)

@@ -8,6 +8,9 @@ export const GENERIC_ERROR_MESSAGE = 'Etwas ist schiefgelaufen. Bitte versuchen 
 // into the UI. Feature-specific codes are added by the tickets that use them.
 const MESSAGES: Partial<Record<ErrorCode, string>> = {
   VALIDATION_ERROR: 'Bitte überprüfen Sie Ihre Eingaben.',
+  // Registration (#90): the user must know to choose another password, not just that it failed.
+  PASSWORD_TOO_COMMON:
+    'Dieses Passwort ist zu häufig oder zu leicht zu erraten. Bitte wählen Sie ein anderes.',
   UNAUTHENTICATED: 'Bitte melden Sie sich an, um fortzufahren.',
   INVALID_CREDENTIALS: 'E-Mail-Adresse oder Passwort ist falsch.',
   INVALID_MFA_CODE: 'Der Code ist ungültig oder abgelaufen. Bitte versuchen Sie es erneut.',

@@ -21,6 +21,7 @@ def test_defaults(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
 
     settings = load_settings()
 
+    assert settings.host == "127.0.0.1"
     assert settings.port == 8080
     assert settings.log_level is LogLevel.INFO
     assert settings.session_idle_timeout_minutes == 30
@@ -65,6 +66,9 @@ def test_missing_required_variable(
         ("ALLOWED_ORIGINS", "https://user:invalid-secret-sentinel@example.org"),
         ("ALLOWED_ORIGINS", "doctorholiday.localhost"),
         ("ALLOWED_ORIGINS", " , "),
+        ("HOST", "invalid-secret-sentinel"),
+        ("HOST", "0.0.0.0/0"),
+        ("HOST", "localhost"),
         ("PORT", "80"),
         ("PORT", "invalid-secret-sentinel"),
         ("LOG_LEVEL", "TRACE"),
@@ -96,3 +100,12 @@ def test_multiple_origins_are_split_and_normalised(
     monkeypatch.setenv("ALLOWED_ORIGINS", "https://a.example.org/, http://localhost:5173")
 
     assert load_settings().allowed_origins == ["https://a.example.org", "http://localhost:5173"]
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "127.0.0.1", "192.168.1.20", "::1", "::"])  # noqa: S104 - values of the setting, nothing binds here
+def test_a_valid_host_is_accepted(
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch, host: str
+) -> None:
+    monkeypatch.setenv("HOST", host)
+
+    assert load_settings().host == host

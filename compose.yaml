@@ -1,11 +1,20 @@
-# Local PostgreSQL 16 for development (#12). `make db-up` starts it and applies the migrations.
-# The cluster runs its own PostgreSQL (#39); this file is not used there.
+# Local PostgreSQL 16 for development (#12): `make db-up` starts it and applies the migrations.
+# `make dev` (#29) also builds and runs the backend, the frontend and a small edge proxy, so the
+# whole app is at http://localhost:8080 with the hardening flags of the cluster (non-root user,
+# read-only root filesystem, /tmp as tmpfs, no capabilities, no new privileges).
+# The cluster runs its own PostgreSQL (#39) and an ingress; this file is not used there.
 name: doctorholiday
 
 x-postgres: &postgres
   image: postgres:16.15-alpine3.24@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36
   user: "70:70" # postgres user of the alpine image, never root
   read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-hardened: &hardened
+  read_only: true
+  tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
 
@@ -48,6 +57,63 @@ services:
       db:
         condition: service_healthy
     restart: "no"
+
+  backend:
+    <<: *hardened
+    build: ./backend
+    user: "10001:10001" # the image's own non-root user
+    # DATABASE_URL and MFA_ENCRYPTION_KEY come from the git-ignored .env that `make dev` creates
+    # (scripts/dev-env.sh); there is no secret in this file. Only the backend reads that file.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ALLOWED_ORIGINS: http://localhost:${APP_PORT:-8080}
+      LOG_LEVEL: INFO
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  frontend:
+    <<: *hardened
+    build: ./frontend
+    user: "101:101" # the image's own non-root user
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Plays the part of the ingress (Traefik in the cluster): /api to the backend, the rest to the
+  # frontend, one origin for the browser. Same nginx image as the frontend's runtime stage.
+  edge:
+    <<: *hardened
+    image: nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    user: "101:101"
+    volumes:
+      - ./infrastructure/compose/edge.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080" # this machine only
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
 
 secrets: # created by `make db-up`, git-ignored
   db_superuser_password:

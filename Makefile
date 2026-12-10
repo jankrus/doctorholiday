@@ -1,4 +1,4 @@
-.PHONY: slides registry-images smoke test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
+.PHONY: slides dev dev-down test-secret-rules report check-traceability registry-images smoke test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
 .DEFAULT_GOAL := help
 
 # bash with strict flags, so a failing step stops the target with a clear error (#42).
@@ -32,6 +32,12 @@ sast-sql: ## Check the backend for SQL built from strings with Semgrep (#12)
 ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 ZIZMOR_IMAGE := ghcr.io/zizmorcore/zizmor:1.32.0@sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d
 
+report: ## Build docs/report/documentation.pdf from docs/report/documentation.md (pinned pandoc image, #50)
+	scripts/build-report.sh
+
+check-traceability: ## Fail if a file, symbol or link of docs/report/traceability.md does not resolve (#47)
+	python3 scripts/check_traceability.py
+
 check-pinning: ## Fail if an action is not pinned by commit SHA or an image not by digest (SR-06, #31)
 	scripts/check-pinning.sh
 
@@ -41,6 +47,9 @@ lint-actions: check-pinning ## Lint the workflows with actionlint and zizmor (#3
 
 slides: ## Build docs/presentation/slides.pptx and slides.pdf from slides.md (pinned pandoc image, #53)
 	scripts/build-slides.sh
+
+test-secret-rules: ## Test the Gitleaks rules for our own variables (#30)
+	scripts/test-secret-rules.sh
 
 test-gate: ## Test the quality gate (each failure mode on fixture reports) (#36)
 	python3 scripts/test_quality_gate.py
@@ -77,6 +86,14 @@ $(DB_SECRETS):
 db-up: $(DB_SECRETS) ## Start local PostgreSQL and apply the migrations (#12)
 	docker compose up --detach --wait db
 	docker compose run --rm migrate
+
+dev: $(DB_SECRETS) ## Build and run the whole app locally in containers: http://localhost:8080 (#29)
+	scripts/dev-env.sh
+	docker compose up --build --detach --wait
+	@echo "Doctor Holiday is running at http://localhost:$${APP_PORT:-8080} (the first account that registers becomes admin)"
+
+dev-down: ## Stop the containers of `make dev`, keep the database
+	docker compose down
 
 db-down: ## Stop local PostgreSQL, keep its data
 	docker compose down

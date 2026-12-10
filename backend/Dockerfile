@@ -61,7 +61,7 @@ COPY --from=build --chown=0:0 /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONHASHSEED=random
+    PYTHONHASHSEED=random     HOST=0.0.0.0
 
 USER 10001:10001
 WORKDIR /tmp

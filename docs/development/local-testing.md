@@ -132,6 +132,25 @@ curl -s -H 'Cookie: __Host-dh_session=<token>' "$API/me"
 curl -s -X POST -o /dev/null -w '%{http_code}\n' -H 'Cookie: __Host-dh_session=<token>' "$API/logout"   # 204
 ```
 
+### Everything in containers (`make dev`, #29)
+
+If you only want to see the app (no hot reload), `make dev` builds the backend and the frontend images and starts
+them with the database and a small edge proxy from `compose.yaml`:
+
+```sh
+make dev        # creates .secrets/ and the git-ignored .env (scripts/dev-env.sh), builds, starts, waits until healthy
+make dev-down   # stops the containers, keeps the database
+```
+
+Open **http://localhost:8080**. The edge proxy (`infrastructure/compose/edge.conf`) plays the part of the ingress:
+`/api` goes to the backend, everything else to the frontend, so the browser sees one origin as in the cluster. The
+containers run with the flags of the cluster: non-root user, read-only root filesystem, `/tmp` as tmpfs, no
+capabilities, `no-new-privileges`. There is no secret in `compose.yaml`: the backend reads `DATABASE_URL` and
+`MFA_ENCRYPTION_KEY` from `.env` (template: `.env.example`; an existing `.env` is never overwritten, because the key
+encrypts stored TOTP secrets). Only the edge port is published, on `127.0.0.1`. Set `APP_PORT` or `DB_PORT` if a
+port is taken (Windows can reserve port 5432). The first account that registers becomes admin (BR-04). It is not the
+cluster: use `make up` for that, and the sections above for development with hot reload.
+
 ## 4. Look into the database
 
 ```sh
@@ -170,7 +189,7 @@ Start: any database state, real backend.
 | A5 | Register an e-mail that already exists | Same success message as A1; nothing changes (no account enumeration). The old password still works. |
 | A6 | Fail the login of one e-mail 5 times, then try the correct password | The 6th attempt shows "Zu viele Versuche. …" (`429`, header `Retry-After`) and the correct password is refused too, for 15 minutes. |
 | A7 | Register with an 11-character password | The form shows "Bitte verwenden Sie mindestens 12 Zeichen." and sends nothing. The API rejects it too: `reg x@example.com` with `PW='short pass1'` gives `422`. 12 characters work. |
-| A8 | Register with a common password, e.g. `passwordpassword` | API: `422 PASSWORD_TOO_COMMON`. **Known gap:** the frontend has no text for this code yet and shows the generic "Etwas ist schiefgelaufen." ([#90](https://github.com/jankrus/doctorholiday/issues/90)) |
+| A8 | Register with a common password, e.g. `passwordpassword` | API: `422 PASSWORD_TOO_COMMON`. The page shows the toast "Dieses Passwort ist zu häufig oder zu leicht zu erraten. Bitte wählen Sie ein anderes." ([#90](https://github.com/jankrus/doctorholiday/issues/90)), not the generic error |
 | A9 | `docker compose exec … psql` (section 4): `SELECT action, outcome, details FROM audit_events ORDER BY timestamp DESC LIMIT 10;` | `USER_REGISTERED`, `LOGIN` (`SUCCESS`, or `FAILURE` with `reason`), `LOGOUT`; never an e-mail address or password. |
 
 ### First-admin bootstrap (#15)
@@ -227,7 +246,4 @@ Start with `curl -s http://localhost:8080/readyz`: `{"status":"ready"}` means ba
 | „Termin buchen“ never shows a free time | No doctor has working hours: fresh database without seed data | `make db-reset && make -C backend seed`. |
 | An app page has no data | Staff and admin screens are placeholders until #26 | Expected for now. |
 
-**Network exposure:** the backend listens on all interfaces (it is built for the container, where the pod network
-is the boundary), so on your laptop other devices in the same network can reach port 8080. Use a trusted network or
-your firewall while it runs, and never put real data into the local database. A configurable bind address with a
-loopback default is planned in [#91](https://github.com/jankrus/doctorholiday/issues/91).
+**Network exposure:** the backend binds to `127.0.0.1` by default (`HOST`, [#91](https://github.com/jankrus/doctorholiday/issues/91)), so only your machine can reach port 8080; the container image sets `HOST=0.0.0.0`. Do not set `HOST=0.0.0.0` in `backend/.env` on a shared network, and never put real data into the local database. If the Vite proxy cannot reach the backend (`localhost` resolving to `::1` first), set `API_PROXY_TARGET=http://127.0.0.1:8080`.
