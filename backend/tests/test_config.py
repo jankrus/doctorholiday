@@ -21,6 +21,7 @@ def test_defaults(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
 
     settings = load_settings()
 
+    assert settings.trusted_proxies == []
     assert settings.host == "127.0.0.1"
     assert settings.port == 8080
     assert settings.log_level is LogLevel.INFO
@@ -66,6 +67,10 @@ def test_missing_required_variable(
         ("ALLOWED_ORIGINS", "https://user:invalid-secret-sentinel@example.org"),
         ("ALLOWED_ORIGINS", "doctorholiday.localhost"),
         ("ALLOWED_ORIGINS", " , "),
+        ("TRUSTED_PROXIES", "invalid-secret-sentinel"),
+        ("TRUSTED_PROXIES", "0.0.0.0/0"),
+        ("TRUSTED_PROXIES", "::/0"),
+        ("TRUSTED_PROXIES", "10.0.0.0/8, invalid-secret-sentinel"),
         ("HOST", "invalid-secret-sentinel"),
         ("HOST", "0.0.0.0/0"),
         ("HOST", "localhost"),
@@ -100,6 +105,16 @@ def test_multiple_origins_are_split_and_normalised(
     monkeypatch.setenv("ALLOWED_ORIGINS", "https://a.example.org/, http://localhost:5173")
 
     assert load_settings().allowed_origins == ["https://a.example.org", "http://localhost:5173"]
+
+
+def test_trusted_proxies_are_parsed(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRUSTED_PROXIES", "192.168.0.0/16, 10.1.2.3 ,fd00::/8")
+
+    assert [str(network) for network in load_settings().trusted_proxies] == [
+        "192.168.0.0/16",
+        "10.1.2.3/32",
+        "fd00::/8",
+    ]
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "127.0.0.1", "192.168.1.20", "::1", "::"])  # noqa: S104 - values of the setting, nothing binds here

@@ -11,5 +11,9 @@ data:
   # The only browser origin that may call the API: the ingress host (#40). Same origin as the
   # frontend, so CORS is not used in practice; the backend still needs at least one origin.
   ALLOWED_ORIGINS: https://doctorholiday.localhost
+  # The pod network (podSubnet in infrastructure/kind/kind-config.yaml). Only the ingress controller
+  # may reach the backend (NetworkPolicy backend-allow-ingress-controller), so its X-Forwarded-For
+  # is the only one that is trusted (#75).
+  TRUSTED_PROXIES: 192.168.0.0/16
   LOG_LEVEL: INFO
   PORT: "8080"
