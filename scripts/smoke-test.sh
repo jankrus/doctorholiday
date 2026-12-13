@@ -31,10 +31,15 @@ mkdir -p "$reports_dir"
 report="$reports_dir/smoke-test-$(date -u +%Y%m%dT%H%M%SZ).txt"
 exec > >(tee "$report") 2>&1
 
+# The JSON answers of the API are read with Python. Without it every role would come back empty and
+# the test would fail with a misleading message (found in the dry run of #52), so stop here.
 if command -v python3 > /dev/null 2>&1 && python3 -c 'pass' > /dev/null 2>&1; then
   PYTHON=python3
-else
+elif command -v python > /dev/null 2>&1 && python -c 'pass' > /dev/null 2>&1; then
   PYTHON=python
+else
+  echo "python3 is required to read the answers of the API (install it with the package manager of your system)." >&2
+  exit 2
 fi
 
 failures=0
