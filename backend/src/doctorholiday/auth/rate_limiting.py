@@ -13,7 +13,8 @@ once. What counts as an attempt is the endpoint's choice:
 
 The other scopes of BR-03 (MFA verification, invitation acceptance, password reset) exist in the
 schema; their endpoints add a `Limit` here when they are built (#76-#78). Account deletion reuses
-the re-authentication limit (#79). Per-IP limits need the real client IP behind the ingress (#75).
+the re-authentication limit (#79). Per-IP limits use the client IP of `api.common.client_ip`,
+which reads the ingress's `X-Forwarded-For` only from a trusted proxy (#75).
 
 Login counts failures twice: per client IP (guessing against many accounts) and per e-mail
 (guessing one account from many IPs). A successful login resets the e-mail counter, never the IP

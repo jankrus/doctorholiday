@@ -8,7 +8,7 @@ import base64
 import binascii
 import re
 from enum import StrEnum
-from ipaddress import ip_address
+from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -53,6 +53,10 @@ class Settings(DatabaseSettings):
     # the pod network and the NetworkPolicies are the boundary there.
     host: str = "127.0.0.1"
     port: int = Field(default=8080, ge=1024, le=65535)
+    # Proxies whose X-Forwarded-For is trusted (#75): IP addresses or CIDR ranges, never a wildcard.
+    # Empty (the default): no proxy is trusted and the client IP is the direct peer. In the cluster
+    # this is the pod network, which only the ingress controller may reach (NetworkPolicy, #41).
+    trusted_proxies: Annotated[list[IPv4Network | IPv6Network], NoDecode] = []
     # Login sessions (#14): ended after this long without a request (idle) and at the latest this
     # long after the login (absolute), whatever the activity.
     session_idle_timeout_minutes: int = Field(default=30, ge=1, le=1440)
@@ -73,6 +77,26 @@ class Settings(DatabaseSettings):
     reauth_max_failures_per_user: int = Field(default=5, ge=1, le=100)
     reauth_window_minutes: int = Field(default=15, ge=1, le=1440)
     reauth_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+
+    @field_validator("trusted_proxies", mode="before")
+    @classmethod
+    def _parse_trusted_proxies(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        networks = []
+        for entry in (part.strip() for part in value.split(",") if part.strip()):
+            try:
+                network = ip_network(entry, strict=False)
+            except ValueError:
+                raise ValueError(
+                    "must be a comma-separated list of IP addresses or CIDR ranges"
+                ) from None
+            if network.prefixlen == 0:
+                raise ValueError(
+                    "must not trust every address (a range with prefix length 0 is a wildcard)"
+                )
+            networks.append(network)
+        return networks
 
     @field_validator("host")
     @classmethod

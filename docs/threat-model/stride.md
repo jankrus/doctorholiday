@@ -58,7 +58,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 
 | ID | Element | STRIDE | Sel. | Bedrohung | Beispielangriff | Voraussetzungen | Gegenmaßnahmen | SR | Risk | Status | Issues |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TH-11 | P1 Traefik | S | yes | Client spoofs its IP or host so rate limits and audit are wrong or bypassed | Forged `X-Forwarded-For` header | Backend trusts the header blindly | Ingress overwrites the header; backend reads the real client IP only from the trusted proxy | SR-01, SR-10 | Medium | Not impl. (client IP behind the ingress, #75) | #75, #40 |
+| TH-11 | P1 Traefik | S | yes | Client spoofs its IP or host so rate limits and audit are wrong or bypassed | Forged `X-Forwarded-For` header | Backend trusts the header blindly | Ingress overwrites the header; backend reads the real client IP only from the trusted proxy | SR-01, SR-10 | Medium | Implemented (backend and tests in #75; checked end to end in a kind cluster, which needs `externalTrafficPolicy: Local` on the Traefik Service) | #75, #40 |
 | TH-12 | P1 Traefik | T | no | Ingress configuration or controller version is tampered with or vulnerable | Annotation injection; unpatched controller CVE | Write access to Ingress objects; old version | Traefik image pinned by digest, CRDs verified by checksum, only operator and pipeline apply manifests, Trivy scan of the image | SR-06, SR-08 | Medium | Implemented (Traefik image by digest, CRDs by SHA-256) | #40, #33 |
 | TH-13 | P1 Traefik | R | no | Edge requests are not logged | Attack leaves no trace at the edge | Default log level off | Ingress access log plus backend access log with request ID | SR-10 | Low | Part. (backend access log with request ID) | #40, #11 |
 | TH-14 | P1 Traefik | I | yes | Private TLS key or version banner leaks; plain HTTP is served | TLS key in the repository; downgrade to HTTP | Key committed or HTTP allowed | Key generated at `make up` and stored as a Secret, redirect to HTTPS at the entry point, HSTS middleware | SR-05, SR-11 | Medium | Implemented (TLS at the ingress, self-signed, D-06) | #40, #30 |
@@ -192,7 +192,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | STRIDE category | Threats | Main mitigations and their state |
 | --- | --- | --- |
-| Spoofing | 11 | Authentication, sessions, rate limits, SHA-pinned actions, branch ruleset: done; MFA and client IP open |
+| Spoofing | 11 | Authentication, sessions, rate limits, SHA-pinned actions, branch ruleset: done; MFA open; the client IP behind the ingress is done in code, the check in the cluster is open |
 | Tampering | 28 | Validation, constraints, signatures, digests, pipeline integrity: mostly done |
 | Repudiation | 15 | Evidence (#44) done; audit log (#20) partial |
 | Information disclosure | 27 | Error handling, secrets, TLS, NetworkPolicy: done; a private repository is open |
@@ -201,9 +201,9 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | Status | Threats |
 | --- | --- |
-| Implemented | 34 |
+| Implemented | 35 |
 | Partially | 35 |
-| Not implemented | 7 |
+| Not implemented | 6 |
 | Accepted | 12 |
 
 | Risk (inherent) | Threats |
@@ -216,7 +216,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | Selection | Threats | Implemented | Partially | Not implemented | Accepted |
 | --- | --- | --- | --- | --- | --- |
-| Selected (S, E, I) | 45 | 24 | 12 | 3 | 6 |
+| Selected (S, E, I) | 45 | 25 | 12 | 2 | 6 |
 | Not selected (T, R, D only) | 43 | 10 | 23 | 4 | 6 |
 
 A threat with several categories counts as selected if one of them is selected, so flows with T, I and D belong to the selected group through I.
