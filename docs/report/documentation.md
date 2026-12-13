@@ -121,9 +121,9 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 | Status | Alle 88 | davon gewählt (45) | davon nicht gewählt (43) |
 | :--- | :---: | :---: | :---: |
-| Umgesetzt | 34 | 24 | 10 |
+| Umgesetzt | 35 | 25 | 10 |
 | Teilweise | 35 | 12 | 23 |
-| Nicht umgesetzt | 7 | 3 | 4 |
+| Nicht umgesetzt | 6 | 2 | 4 |
 | Akzeptiert | 12 | 6 | 6 |
 
 ### Attack-Tree
@@ -148,7 +148,7 @@ Die elf Sicherheitsanforderungen ([security-requirements.md](../architecture/sec
 
 **Nachweis.** Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
 
-**Lücken.** Passwort-Reset (#61) und MFA fehlen; hinter dem Ingress sehen alle Clients die IP des Ingress-Pods, deshalb greifen die IP-Limits nur eingeschränkt (#75).
+**Lücken.** Passwort-Reset (#61) und MFA fehlen; die Grenzen für MFA, Einladungen und Passwort-Reset folgen mit deren Endpunkten (#76 bis #78). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
 
 ### SR-02 Autorisierung mit Default-Deny und Objektprüfung
 
@@ -305,7 +305,6 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 | **Admin-Verwaltung und TBAC** (#18, #55) | nicht gebaut | Es gibt keine Einladungen, Rollenwechsel und keine zeitlich begrenzte Freigabe von Termindaten für den Admin. |
 | **Passwort-Reset** (#61) | nicht gebaut | |
 | **Audit-Log** (#20, #100) | teilweise | Admin-Ereignisse und Verweigerungen werden nicht erfasst. |
-| **Client-IP hinter dem Ingress** (#75) | nicht gebaut | IP-Limits und Audit-IP zeigen die IP des Ingress-Pods. |
 | **Content-Security-Policy im Frontend** (#27) | nicht gebaut | Weitere Header sind gesetzt. |
 | **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |

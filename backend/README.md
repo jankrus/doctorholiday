@@ -78,6 +78,7 @@ Read only from environment variables and validated at startup (`src/doctorholida
 | `DATABASE_URL` | yes | `postgresql+psycopg://user:password@host:port/db` |
 | `MFA_ENCRYPTION_KEY` | yes | 32 random bytes, base64url with padding (44 characters) |
 | `ALLOWED_ORIGINS` | yes | comma-separated `http(s)://host[:port]` origins, no wildcard |
+| `TRUSTED_PROXIES` | no (empty) | comma-separated IP addresses or CIDR ranges whose `X-Forwarded-For` is trusted for the client IP; no wildcard (a `/0` range is refused). Empty: no proxy is trusted, the client IP is the direct peer |
 | `HOST` | no (`127.0.0.1`) | an IPv4 or IPv6 address to bind to. Loopback by default, so the API is not reachable from the network of a developer machine; `backend/Dockerfile` sets `HOST=0.0.0.0` because the pod network (NetworkPolicies, #41) is the boundary in the container |
 | `PORT` | no (8080) | 1024-65535 |
 | `LOG_LEVEL` | no (`INFO`) | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
@@ -117,7 +118,7 @@ src/doctorholiday/
   api/responses.py  response bodies shared by the routers (DoctorRef, Appointment, ...)
   api/health.py   GET /healthz, GET /readyz
   api/auth.py     POST /api/v1/auth/register, /login, /logout, GET /api/v1/auth/me
-  api/directory.py  GET /api/v1/doctors, GET /api/v1/settings
+  api/directory.py  GET /api/v1/doctors, GET and PUT /api/v1/settings
   api/schedule.py   working hours, absences, doctor schedule, availability
   api/appointments.py  book, cancel, reschedule, own and all appointments
   jobs/           one-off commands run on a schedule (guest_cleanup.py)
@@ -154,7 +155,7 @@ Conventions for new code:
 MVP subset of #14: register, login, logout and `/me` with a server-side session (ADR-001, BR-01 to BR-05), and login rate limiting with temporary lockout. The first-admin bootstrap (#15) is in place. Still missing: MFA, invitations, rate limiting of the other endpoints BR-03 names (registration etc.). Temporary shortcuts are marked `MVP-TEMP` in the code and in `openapi.yaml`:
 
 - Every session is `ACTIVE`; there is no MFA step yet.
-- `GET /auth/me` never returns `setupRequired`, because `PUT /api/v1/settings` does not exist yet.
+- **Practice setup (A20, #175):** the settings are one row (BR-18) that the migration creates with defaults and with `updated_by_id` empty. `GET /auth/me` and the login answer return `setupRequired: true` for an `ADMIN` while it is empty, so the frontend shows the setup page; the first `PUT /api/v1/settings` of any admin fills it and the field is gone for everyone. No other role ever sees it.
 
 How it works:
 
@@ -183,7 +184,7 @@ Implemented in #19 as ASGI middleware (`middleware.py`, order in `main.py`):
 - **CSRF:** `SameSite=Strict` on the session cookie plus `CsrfMiddleware`. Every request except `GET`, `HEAD` and `OPTIONS` is answered with `403 FORBIDDEN` unless it comes from an allowed origin. If `Origin` is present it must equal one of `ALLOWED_ORIGINS` exactly (`null` and look-alikes are rejected); without `Origin`, `Sec-Fetch-Site` must be `same-origin` or `none`. Requests with neither header do not come from a browser, so no ambient cookie can be abused; they still need a valid session. Chosen over a token because browsers always send one of the two headers on cross-site writes, and it needs no extra state or frontend change. In development the Vite dev server origin (`http://localhost:5173`) is in `ALLOWED_ORIGINS` of `.env.example`.
 - **CORS:** disabled. The frontend and the API share one origin via the ingress, so no response carries `Access-Control-*` headers and a browser rejects cross-origin reads and preflighted requests. `ALLOWED_ORIGINS` is the list for the CSRF check only.
 - **Security headers** on every response, also errors (`SecurityHeadersMiddleware`): `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security: max-age=31536000; includeSubDomains` (also set by the ingress; browsers ignore it over plain HTTP) and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
-- **Forwarded headers:** the client IP behind the ingress is not handled here; it is tracked in #75.
+- **Client IP behind the ingress** (#75, BR-03, BR-19): `api/common.py::client_ip` is the one place that decides which address the rate limits and the audit log use. Without `TRUSTED_PROXIES` (the default) it is the direct peer and `X-Forwarded-For` is ignored. If the peer is in `TRUSTED_PROXIES`, the client is the **right-most** address in `X-Forwarded-For` that is not itself a trusted proxy; the left-most entries are whatever the client claimed and never decide. A malformed entry makes the backend use the peer. The trust chain: Traefik does not trust a client-sent `X-Forwarded-For` (no `forwardedHeaders` option in `infrastructure/kind/traefik.yaml`, checked against the pinned `traefik:v3.7.17`: it replaces the header and `X-Real-Ip` with the address it saw) and the NetworkPolicy `backend-allow-ingress-controller` lets only Traefik reach the backend, so only the ingress can send a trusted header. In the cluster `TRUSTED_PROXIES` is the pod network (ConfigMap `backend-config`). In local kind on Docker Desktop the ingress may see one NAT address for every browser, so the per-IP limits then still act as one shared limit; that is a property of the port mapping, not of the backend.
 
 Check on a running API (the cluster uses `-k` for the self-signed certificate):
 
@@ -199,6 +200,7 @@ The schedule, availability and appointment API of #17 (`api/schedule.py`, `api/a
 | Operation | Roles (`x-roles`) | Own only |
 | :--- | :--- | :--- |
 | `GET /doctors`, `GET /settings`, `GET /availability` | all four | – |
+| `PUT /settings` (practice name, cancellation deadline, appointment length) | `ADMIN` | – |
 | `PUT /doctors/{id}/working-hours`, `GET /doctors/{id}/schedule`, `POST /absences`, `DELETE /absences/{id}` | `STAFF`, `DOCTOR`, `ADMIN` | `DOCTOR`: only their own ID, else `404` |
 | `POST /appointments` | `PATIENT`, `STAFF` | `PATIENT` books for themselves only (`403` if naming anyone) |
 | `GET /appointments/me` | `PATIENT` | always the session's user |
