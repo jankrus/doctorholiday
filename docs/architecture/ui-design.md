@@ -332,9 +332,18 @@ effort, including older people and people who are unwell. Code, comments and doc
    form patterns.
 3. **Done**: `AppLayout` (header, navigation, account menu) and the patient screens `/appointments` (overview),
    `/appointments/book` and `/appointments/:id/reschedule` (#25).
-4. **Next**: staff and admin screens (#26) on the same shell; they can reuse `AvailabilityBrowser`, `TimeDialog`,
+4. **Done, `/admin` (#177)**: the accounts with the filters role and status, paging (20 per page, in the query
+   string), role change, deactivation and reactivation, each behind a confirmation dialog that shows its own error
+   (a toast would be inert behind a modal). **Invitations** (A16) are the only way to create staff, doctor and admin
+   accounts: the form asks for name, e-mail address and role (`STAFF`, `DOCTOR`, `ADMIN`, never `PATIENT`). The
+   one-time token is shown once, with the note that it is not shown again and that nothing is sent by e-mail; it lives
+   only in the result of that submit, so the next navigation removes it, "Token ausblenden" removes it at once, and it
+   never goes into a URL. A patient account offers the role change too, because the refusal
+   (`ROLE_CHANGE_NOT_ALLOWED`) is the backend's decision and its message teaches the admin that practice accounts come
+   from invitations. Not built: MFA reset of another account and the audit log view (both optional in #26).
+5. **Next**: the staff booking (#178) on the same shell; it can reuse `AvailabilityBrowser`, `TimeDialog`,
    `AppointmentCard`, `AppointmentHistory` and the overview tiles.
-5. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+6. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in

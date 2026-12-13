@@ -127,6 +127,38 @@ function workingStarts(doctorId: string, from: Date, to: Date, minutes: number):
   return starts;
 }
 
+// Accounts of the admin page (#177): the signed-in admin, the practice team, two doctors (one
+// deactivated) and 22 patients, so the paging and the filters have something to do.
+type MockUser = {
+  id: string;
+  email: string;
+  displayName?: string;
+  role: Role;
+  isActive: boolean;
+  mfaEnabled: boolean;
+  createdAt: string;
+};
+
+function seedUsers(): MockUser[] {
+  const day = 24 * 60 * 60 * 1000;
+  const make = (n: number, role: Role, name: string | undefined, isActive = true): MockUser => ({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    email: `${(name ?? `konto${n}`).toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.test`,
+    ...(name ? { displayName: name } : {}),
+    role,
+    isActive,
+    mfaEnabled: role !== 'PATIENT',
+    createdAt: new Date(Date.now() - (60 - n) * day).toISOString(),
+  });
+  return [
+    { ...make(1, 'ADMIN', 'Praxis Administration'), email: 'admin@example.test' },
+    make(11, 'STAFF', 'Sabine Wagner'),
+    make(12, 'DOCTOR', 'Dr. Anna Berger'),
+    make(13, 'DOCTOR', 'Dr. Mehmet Yilmaz', false),
+    ...Array.from({ length: 22 }, (_, i) => make(100 + i, 'PATIENT', `Patientin Nr ${i + 1}`)),
+  ];
+}
+
 function seedAppointments(minutes: number): MockAppointment[] {
   const now = Date.now();
   const at = (days: number, hour: number) =>
@@ -218,6 +250,9 @@ export function mockApi(): Plugin {
     return { items: items.slice(offset, offset + limit), limit, offset, total: items.length };
   };
 
+  let users: MockUser[] = seedUsers();
+  const invitedEmails = new Set<string>();
+
   const patientSession = () => (session?.user as { role?: Role } | undefined)?.role === 'PATIENT';
 
   const deadlinePassed = (a: MockAppointment) =>
@@ -247,6 +282,8 @@ export function mockApi(): Plugin {
         session = SESSIONS[value] ?? null;
         appointments = seedAppointments(settings.appointmentMinutes);
         takenByOthers.clear();
+        users = seedUsers();
+        invitedEmails.clear();
         if (value === 'ADMIN' || value === 'ADMIN_SETUP') setupDone = value === 'ADMIN';
         currentEmail = value.startsWith('PATIENT') ? 'patient@example.test' : '';
         if (value === 'PATIENT_MFA_OFFER') patientMfa.set(currentEmail, 'offer');
@@ -260,9 +297,18 @@ export function mockApi(): Plugin {
       server.middlewares.use('/api', async (req, res) => {
         const { pathname, searchParams: query } = new URL(req.url ?? '/', 'http://mock');
         const action = /^\/v1\/appointments\/([0-9a-f-]{36})\/(cancel|reschedule)$/.exec(pathname);
+        const userRoute = /^\/v1\/users\/([0-9a-f-]{36})\/(role|deactivate|reactivate)$/.exec(
+          pathname,
+        );
         const route = action
           ? `${req.method} /v1/appointments/{id}/${action[2]}`
-          : `${req.method} ${pathname}`;
+          : userRoute
+            ? `${req.method} /v1/users/{id}/${userRoute[2]}`
+            : `${req.method} ${pathname}`;
+        const isAdmin = (session?.user as { role?: Role } | undefined)?.role === 'ADMIN';
+        const activeAdmins = () => users.filter((u) => u.role === 'ADMIN' && u.isActive);
+        const lastAdmin = (user: MockUser) =>
+          user.isActive && activeAdmins().length === 1 && user.role === 'ADMIN';
 
         switch (route) {
           case 'GET /v1/doctors':
@@ -401,6 +447,76 @@ export function mockApi(): Plugin {
                 ).toISOString(),
               });
               sendJson(res, 200, appointment);
+            }
+            return;
+          }
+
+          case 'GET /v1/users': {
+            const role = query.get('role');
+            const isActive = query.get('isActive');
+            const items = users.filter(
+              (u) =>
+                (!role || u.role === role) &&
+                (isActive === null || String(u.isActive) === isActive),
+            );
+            if (!isAdmin) sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            else sendJson(res, 200, page(items, query));
+            return;
+          }
+
+          // The token is shown once; nothing is sent. An address that has an account or an open
+          // invitation answers 409, as the backend will.
+          case 'POST /v1/users/invitations': {
+            const body = (await readJson(req)) as Record<string, string>;
+            const email = (body.email ?? '').trim().toLowerCase();
+            if (!isAdmin) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!email || !['STAFF', 'DOCTOR', 'ADMIN'].includes(body.role ?? '')) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (users.some((u) => u.email === email) || invitedEmails.has(email)) {
+              sendJson(res, 409, apiError('CONFLICT', 'Exists.'));
+            } else {
+              invitedEmails.add(email);
+              sendJson(res, 201, {
+                id: crypto.randomUUID(),
+                email,
+                role: body.role,
+                token: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
+                  'base64url',
+                ),
+                expiresAt: new Date(Date.now() + 72 * HOUR).toISOString(),
+              });
+            }
+            return;
+          }
+
+          case 'PATCH /v1/users/{id}/role':
+          case 'POST /v1/users/{id}/deactivate':
+          case 'POST /v1/users/{id}/reactivate': {
+            const user = users.find((u) => u.id === userRoute?.[1]);
+            const kind = userRoute?.[2];
+            const body = kind === 'role' ? ((await readJson(req)) as Record<string, string>) : {};
+            if (!isAdmin) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!user) {
+              sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
+            } else if (kind === 'role' && !['STAFF', 'DOCTOR', 'ADMIN'].includes(body.role ?? '')) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (kind === 'role' && user.role === 'PATIENT') {
+              sendJson(res, 409, apiError('ROLE_CHANGE_NOT_ALLOWED', 'Not allowed.'));
+            } else if (kind === 'role' && body.role !== 'ADMIN' && lastAdmin(user)) {
+              sendJson(res, 409, apiError('LAST_ADMIN', 'Last admin.'));
+            } else if (kind === 'deactivate' && lastAdmin(user)) {
+              sendJson(res, 409, apiError('LAST_ADMIN', 'Last admin.'));
+            } else if (
+              (kind === 'deactivate' && !user.isActive) ||
+              (kind === 'reactivate' && user.isActive)
+            ) {
+              sendJson(res, 409, apiError('CONFLICT', 'Unchanged.'));
+            } else {
+              if (kind === 'role') user.role = body.role as Role;
+              else user.isActive = kind === 'reactivate';
+              sendJson(res, 200, user);
             }
             return;
           }

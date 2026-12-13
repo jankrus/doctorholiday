@@ -51,6 +51,12 @@ blood test, one booked by the practice, a past one and one cancelled by the prac
 (e.g. 08:45) answers `409 TIME_ALREADY_BOOKED`, as if another patient had been faster, and the time disappears from
 the list. Switching the session via `/__mock/session` resets the appointments.
 
+The admin page (`/admin`, #177) has 26 accounts in the mock (the admin, a staff member, two doctors of which one is
+deactivated, 22 patients), so the filters and the paging have something to do. An invitation shows a random token once
+and nothing is sent; an address that is already known answers `409 CONFLICT`. A role change of a patient answers
+`409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend will
+(#18, #55). Switching the session resets the accounts.
+
 To jump to a state directly, open one of these URLs; it redirects to the matching start page:
 
 | URL                                                             | Session                    |
@@ -90,6 +96,8 @@ src/
   components/appointments/  availability browser, booking/reschedule dialog, appointment card, history
   pages/auth/        split-screen auth layout; login, register, MFA and setup pages
   pages/patient/     appointment overview, booking and rescheduling (#25)
+  pages/admin/       accounts, role change, invitations (#177)
+  admin/             account types, role labels and the checks of the invitation form
   pages/             app layout, error and placeholder pages
   routes.tsx         route table
 ```

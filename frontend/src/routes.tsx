@@ -5,6 +5,7 @@ import { logoutAction } from './auth/logout';
 import { loadSession } from './auth/session';
 import { ToastRouteSync } from './components/Toasts';
 import { AppLayout, appLayoutLoader } from './pages/AppLayout';
+import { AdminPage, adminAction, adminLoader } from './pages/admin/AdminPage';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { LoginPage, loginAction } from './pages/auth/LoginPage';
 import { MfaPage, mfaAction, mfaShouldRevalidate } from './pages/auth/MfaPage';
@@ -96,8 +97,9 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'admin',
-            loader: requireRole(['ADMIN']),
-            element: <PlaceholderPage title="Verwaltung" ticket="#26" />,
+            loader: adminLoader,
+            action: adminAction,
+            element: <AdminPage />,
           },
           { path: '*', element: <NotFoundPage /> },
         ],
