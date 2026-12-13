@@ -56,6 +56,10 @@ DisplayName = Annotated[
     ),
 ]
 
+# `practiceName` of the settings: the same rules as a display name (no control characters, no angle
+# brackets), 1 to 100 characters.
+PracticeName = DisplayName
+
 
 def iter_dependants(dependant: Dependant) -> Iterator[Dependant]:
     """The dependant and all its sub-dependencies, depth first."""

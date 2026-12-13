@@ -1,5 +1,5 @@
-"""Role x endpoint matrix of the operations built in #17 and #66, generated from `x-roles` and
-`x-session-states` in openapi.yaml.
+"""Role x endpoint matrix of the operations built in #17, #66, #20 and #175, generated from
+`x-roles` and `x-session-states` in openapi.yaml.
 
 - No session: `401 UNAUTHENTICATED`.
 - A session that is not `ACTIVE`: `403 MFA_REQUIRED` (BR-05).
@@ -23,10 +23,10 @@ from doctorholiday.models import Role, SessionState
 from tests.contract import operations
 from tests.db.conftest import ClientFactory, UserFactory
 
-# PUT /api/v1/settings (A20) is tagged `admin` and not part of #17.
 TAGS = {"schedule", "appointments", "directory"}
-# Operations with an ACTIVE session outside those tags (change password A23, audit log A21).
-EXTRA = {"changePassword", "listAuditEvents"}
+# Operations with an ACTIVE session outside those tags (change password A23, audit log A21, practice
+# settings A20, which is tagged `admin`).
+EXTRA = {"changePassword", "listAuditEvents", "updateSettings"}
 
 OPERATIONS = [
     (method, path, operation)

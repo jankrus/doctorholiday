@@ -117,7 +117,7 @@ src/doctorholiday/
   api/responses.py  response bodies shared by the routers (DoctorRef, Appointment, ...)
   api/health.py   GET /healthz, GET /readyz
   api/auth.py     POST /api/v1/auth/register, /login, /logout, GET /api/v1/auth/me
-  api/directory.py  GET /api/v1/doctors, GET /api/v1/settings
+  api/directory.py  GET /api/v1/doctors, GET and PUT /api/v1/settings
   api/schedule.py   working hours, absences, doctor schedule, availability
   api/appointments.py  book, cancel, reschedule, own and all appointments
   jobs/           one-off commands run on a schedule (guest_cleanup.py)
@@ -154,7 +154,7 @@ Conventions for new code:
 MVP subset of #14: register, login, logout and `/me` with a server-side session (ADR-001, BR-01 to BR-05), and login rate limiting with temporary lockout. The first-admin bootstrap (#15) is in place. Still missing: MFA, invitations, rate limiting of the other endpoints BR-03 names (registration etc.). Temporary shortcuts are marked `MVP-TEMP` in the code and in `openapi.yaml`:
 
 - Every session is `ACTIVE`; there is no MFA step yet.
-- `GET /auth/me` never returns `setupRequired`, because `PUT /api/v1/settings` does not exist yet.
+- **Practice setup (A20, #175):** the settings are one row (BR-18) that the migration creates with defaults and with `updated_by_id` empty. `GET /auth/me` and the login answer return `setupRequired: true` for an `ADMIN` while it is empty, so the frontend shows the setup page; the first `PUT /api/v1/settings` of any admin fills it and the field is gone for everyone. No other role ever sees it.
 
 How it works:
 
@@ -199,6 +199,7 @@ The schedule, availability and appointment API of #17 (`api/schedule.py`, `api/a
 | Operation | Roles (`x-roles`) | Own only |
 | :--- | :--- | :--- |
 | `GET /doctors`, `GET /settings`, `GET /availability` | all four | – |
+| `PUT /settings` (practice name, cancellation deadline, appointment length) | `ADMIN` | – |
 | `PUT /doctors/{id}/working-hours`, `GET /doctors/{id}/schedule`, `POST /absences`, `DELETE /absences/{id}` | `STAFF`, `DOCTOR`, `ADMIN` | `DOCTOR`: only their own ID, else `404` |
 | `POST /appointments` | `PATIENT`, `STAFF` | `PATIENT` books for themselves only (`403` if naming anyone) |
 | `GET /appointments/me` | `PATIENT` | always the session's user |
