@@ -332,9 +332,14 @@ effort, including older people and people who are unwell. Code, comments and doc
    form patterns.
 3. **Done**: `AppLayout` (header, navigation, account menu) and the patient screens `/appointments` (overview),
    `/appointments/book` and `/appointments/:id/reschedule` (#25).
-4. **Next**: staff and admin screens (#26) on the same shell; they can reuse `AvailabilityBrowser`, `TimeDialog`,
-   `AppointmentCard`, `AppointmentHistory` and the overview tiles.
-5. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+4. **Done, `/staff` (#176)**: working hours per weekday (up to 5 ranges, 5-minute steps, Europe/Berlin) and whole-day
+   absences of one doctor. Staff choose the doctor (`?doctor=<id>`); a doctor sees only their own plan, and the
+   backend enforces that as well. The checks in `src/staff/schedule.ts` only save a round trip: the server decides.
+   Errors use the fixed texts of the page, never the server message. Not built: absences with times of day (the API
+   allows them; the page lists them but creates whole days only).
+5. **Next**: the admin screen (#177) and the staff booking (#178) on the same shell; they can reuse
+   `AvailabilityBrowser`, `TimeDialog`, `AppointmentCard`, `AppointmentHistory` and the overview tiles.
+6. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in

@@ -51,6 +51,11 @@ blood test, one booked by the practice, a past one and one cancelled by the prac
 (e.g. 08:45) answers `409 TIME_ALREADY_BOOKED`, as if another patient had been faster, and the time disappears from
 the list. Switching the session via `/__mock/session` resets the appointments.
 
+The staff page (`/staff`, #176) works against the same mock: the working hours of a doctor can be changed and saved,
+absences can be added and removed (one of doctor 2 is there from the start), and the patient pages then offer only
+the times that remain. `?as=DOCTOR` is doctor 1 and sees only their own plan; `?as=STAFF` can choose. An absence over a
+booked appointment answers `409 ABSENCE_HAS_APPOINTMENTS`, overlapping ranges `409 WORKING_HOURS_OVERLAP`.
+
 To jump to a state directly, open one of these URLs; it redirects to the matching start page:
 
 | URL                                                             | Session                    |
@@ -90,6 +95,8 @@ src/
   components/appointments/  availability browser, booking/reschedule dialog, appointment card, history
   pages/auth/        split-screen auth layout; login, register, MFA and setup pages
   pages/patient/     appointment overview, booking and rescheduling (#25)
+  pages/staff/       working hours and absences of the doctors (#176)
+  staff/             schedule types and the client-side checks of hours and absences
   pages/             app layout, error and placeholder pages
   routes.tsx         route table
 ```
