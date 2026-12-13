@@ -47,7 +47,7 @@ from doctorholiday.models import (
     SessionState,
     User,
 )
-from doctorholiday.repositories import admin_bootstrap, sessions, users
+from doctorholiday.repositories import admin_bootstrap, practice_settings, sessions, users
 from doctorholiday.repositories.audit import audit_target, record_event
 from doctorholiday.repositories.errors import EmailAlreadyRegisteredError
 from doctorholiday.validation import DisplayName, Email, NewPassword, Password, RequestModel
@@ -85,9 +85,9 @@ class SessionInfo(BaseModel):
     state: SessionState
     # Only in ACTIVE (BR-05).
     user: CurrentUser | None = None
-    # MVP-TEMP: `setupRequired` is left out. The frontend sends an admin with setupRequired to
-    # /setup, and PUT /api/v1/settings does not exist yet. `appointmentAccessUntil` follows with
-    # the grants (#18).
+    # `ADMIN` in ACTIVE only, and only while the practice settings were never saved (BR-18): the
+    # frontend then shows the setup page. `appointmentAccessUntil` follows with the grants (#55).
+    setup_required: bool | None = Field(default=None, serialization_alias="setupRequired")
 
 
 def _rate_limited(request: Request, retry_after: int) -> Response:
@@ -107,6 +107,9 @@ def _session_info(db: Session, state: SessionState, user: User) -> SessionInfo:
     credential = users.get_credential(db, user.id)
     return SessionInfo(
         state=state,
+        setup_required=(
+            True if user.role is Role.ADMIN and practice_settings.setup_pending(db) else None
+        ),
         user=CurrentUser(
             id=user.id,
             email=user.email or "",
