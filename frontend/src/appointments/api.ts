@@ -117,3 +117,30 @@ export async function fetchRecentAppointments(before: Date, count = 20): Promise
   }
   return [...page.items].reverse();
 }
+
+type PracticeAppointmentsQuery = {
+  doctorId?: string;
+  status?: Appointment['status'];
+  from?: Date;
+  to?: Date;
+};
+
+/** All appointments of the practice (A12, staff and doctors), with the patient or guest. */
+export function fetchPracticeAppointments(
+  query: PracticeAppointmentsQuery = {},
+): Promise<Appointment[]> {
+  return allPages((offset) =>
+    api.GET('/api/v1/appointments', {
+      params: {
+        query: {
+          doctorId: query.doctorId,
+          status: query.status,
+          from: query.from?.toISOString(),
+          to: query.to?.toISOString(),
+          limit: PAGE_SIZE,
+          offset,
+        },
+      },
+    }),
+  );
+}
