@@ -84,7 +84,7 @@ pauses on hover and focus, and focus handling that does not trap the user.
 *   **Toasts:** `@radix-ui/react-toast`, pinned to the version Radix Themes already pulls in; provider, viewport and
     `useToast()` in `frontend/src/components/Toasts.tsx`, styled with Radix Themes tokens (`ui-design.md`,
     section 7).
-*   **Tooling:** TypeScript 5, ESLint 8 (flat config) with `typescript-eslint` and `eslint-plugin-react-hooks`,
+*   **Tooling:** TypeScript 5, ESLint 10 (flat config; first decided with ESLint 8, migrated in #172) with `typescript-eslint` and `eslint-plugin-react-hooks`,
     Prettier, Vitest with jsdom and Testing Library.
 
 ### 3.1. Deviation from ADR-001: Vite 8 and Vitest 5 instead of Vite 5 and Vitest 3
@@ -100,6 +100,8 @@ vulnerable tooling contradicts the quality gate's intent (CVSS ≥ 7.0 blocks), 
     (`react`, `react-dom`, `react-router`, `@radix-ui/themes`, `@radix-ui/react-toast`, `openapi-fetch`, `uqr` and
     their transitive deps) end up in the bundle; `@radix-ui/react-toast` was already one of the transitive ones. ESLint forbids `dangerouslySetInnerHTML`, `eval` and similar escape hatches. No secrets or
     API keys exist in the frontend; the build reads no `VITE_*` variables.
-*   **Development (Cons):** Node.js ≥ 22.13 is required (Vitest 5, jsdom 29). ESLint 8 is end of life; moving to
-    ESLint 9+ needs a follow-up decision. The Radix Themes stylesheet is large; it can be split into its token,
+*   **Development (Cons):** Node.js ≥ 22.13 is required (Vitest 5, jsdom 29). ESLint 8 was end of life; the
+    migration to ESLint 10 (#172) needed no new decision beyond this one, but it turned on the React compiler rules of
+    `eslint-plugin-react-hooks` 7 (no `Date.now()` while rendering, no state set in an effect), which the code now follows
+    instead of disabling them. The Radix Themes stylesheet is large; it can be split into its token,
     component and utility parts if bundle size becomes a problem.
