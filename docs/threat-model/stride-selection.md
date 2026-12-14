@@ -92,7 +92,7 @@ The three remaining categories are not implemented as dedicated, threat-driven c
 | TH-18, TH-36 | Lockfiles, SBOM, SCA, reviewed workflow changes | SR-06 |
 | TH-26 | `SameSite=Strict` and an `Origin` check | SR-11 |
 
-**Residual risk.** A compromised backend can change data in the database it may write to; a compromised pod can alter plain in-cluster traffic (TH-69, TH-70). Rated Medium for a local demo. **In production:** mTLS or a service mesh, row-level integrity checks for security-critical tables, immutable registry tags and admission-time signature enforcement ([#45](https://github.com/jankrus/doctorholiday/issues/45)).
+**Residual risk.** A compromised backend can change data in the database it may write to; a compromised pod can alter plain in-cluster traffic (TH-69, TH-70). Rated Medium for a local demo. **In production:** mTLS or a service mesh, row-level integrity checks for security-critical tables, and immutable registry tags (admission-time signature enforcement is in place since [#45](https://github.com/jankrus/doctorholiday/issues/45)).
 
 ### 3.2 Repudiation (R)
 

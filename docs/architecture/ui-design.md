@@ -332,9 +332,16 @@ effort, including older people and people who are unwell. Code, comments and doc
    form patterns.
 3. **Done**: `AppLayout` (header, navigation, account menu) and the patient screens `/appointments` (overview),
    `/appointments/book` and `/appointments/:id/reschedule` (#25).
-4. **Next**: staff and admin screens (#26) on the same shell; they can reuse `AvailabilityBrowser`, `TimeDialog`,
-   `AppointmentCard`, `AppointmentHistory` and the overview tiles.
-5. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+4. **Done, `/staff/appointments` (#178)**: the practice's appointment list (one week, doctor and status filter in the
+   query string), booking for a patient by e-mail or for a guest by name and phone, cancel and reschedule until the
+   start (BR-11, BR-22). It reuses `AvailabilityBrowser` and `AppointmentCard`; `StaffTimeDialog` replaces
+   `TimeDialog` because the practice speaks about a third person and has no online deadline. The patient or guest is
+   shown under each card; guest contact data is typed into a form with `autocomplete="off"` and never put into the
+   URL. Texts come from a fixed map in `src/staff/appointments.ts` (e.g. a `404` on a booking means the patient
+   e-mail), never from the server. `DOCTOR` sees the list and may cancel or move, but does not book (A08 is
+   `PATIENT` and `STAFF` only).
+5. **Next**: the remaining staff and admin screens (#26) on the same shell.
+6. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in

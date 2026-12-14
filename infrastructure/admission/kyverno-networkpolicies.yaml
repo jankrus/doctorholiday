@@ -1,0 +1,69 @@
+# NetworkPolicies of the Kyverno namespace (issue #45). Kyverno decides which pods may start, so
+# it gets the same default deny as the application, plus only what it needs:
+#   - in:  the API server calls the webhooks of the controllers (port 9443). The API server runs
+#          in the host network of the node, so it has no pod label to select; the port is the
+#          restriction.
+#   - out: DNS; the API server (443 through the Service, 6443 after the Service is resolved to the
+#          node); and HTTPS to the registry (ghcr.io), where the signatures are read.
+# Calico (make cni) enforces them, like the policies of the application.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: kyverno
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-webhook-ingress
+  namespace: kyverno
+spec:
+  # Every Kyverno controller serves its webhooks on 9443; nothing else is reachable.
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 9443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: kyverno
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# The API server and the registry are outside the cluster's pod network, so they are addressed by
+# port only. 443 covers ghcr.io (and the API server's Service address), 6443 the API server itself.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-https-egress
+  namespace: kyverno
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443

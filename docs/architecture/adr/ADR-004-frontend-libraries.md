@@ -75,7 +75,7 @@ pauses on hover and focus, and focus handling that does not trap the user.
 
 ## 3. Decision Outcome
 *   **UI:** Radix Themes (`@radix-ui/themes`), no Tailwind.
-*   **Routing:** React Router 7 in data mode (`createBrowserRouter`); guards are loaders based on
+*   **Routing:** React Router 7 in data mode (`createBrowserRouter`), React Router 8 since #171 (see §5); guards are loaders based on
     `GET /api/v1/auth/me` and are UX only, since the backend authorises every request.
 *   **API client:** `openapi-typescript` (dev) generates `frontend/src/api/schema.d.ts`; `openapi-fetch` sends
     same-origin requests with `credentials: 'include'`. Error texts shown to users come from a fixed local map,
@@ -100,8 +100,17 @@ vulnerable tooling contradicts the quality gate's intent (CVSS ≥ 7.0 blocks), 
     (`react`, `react-dom`, `react-router`, `@radix-ui/themes`, `@radix-ui/react-toast`, `openapi-fetch`, `uqr` and
     their transitive deps) end up in the bundle; `@radix-ui/react-toast` was already one of the transitive ones. ESLint forbids `dangerouslySetInnerHTML`, `eval` and similar escape hatches. No secrets or
     API keys exist in the frontend; the build reads no `VITE_*` variables.
-*   **Development (Cons):** Node.js ≥ 22.13 is required (Vitest 5, jsdom 29). ESLint 8 was end of life; the
+*   **Development (Cons):** Node.js ≥ 22.13 is required (Vitest 5, jsdom 29), ≥ 22.22 since #171 (React Router 8). ESLint 8 was end of life; the
     migration to ESLint 10 (#172) needed no new decision beyond this one, but it turned on the React compiler rules of
     `eslint-plugin-react-hooks` 7 (no `Date.now()` while rendering, no state set in an effect), which the code now follows
     instead of disabling them. The Radix Themes stylesheet is large; it can be split into its token,
     component and utility parts if bundle size becomes a problem.
+
+## 5. Update: React 19 and React Router 8 (#171)
+React 18 (ADR-001) blocked every further router update: React Router 8 requires React ≥ 19.2.7 and Node.js ≥ 22.22.
+The frontend therefore moved to React 19.3 with `@types/react` 19 and React Router 8.5 together, without peer
+overrides. The libraries chosen here all support React 19 (Radix Themes and `@radix-ui/react-toast` list it in their
+peer ranges; so does `@testing-library/react` 16.3). The data-mode API used here (`createBrowserRouter`, loaders,
+actions, `useFetcher`, `RouterProvider` from `react-router/dom`) is unchanged in version 8; the removed APIs (the
+`react-router-dom` package, `hasErrorBoundary`, the `future.v8_*` flags) were never used. Deviation from ADR-001:
+[D-13](../../report/deviations.md).

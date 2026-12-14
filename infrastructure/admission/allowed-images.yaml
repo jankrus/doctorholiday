@@ -1,0 +1,44 @@
+# Allowed images in the namespace `doctorholiday` (issue #45), a built-in ValidatingAdmissionPolicy
+# (no extra controller). A pod may only run
+#   - our own images, ghcr.io/jankrus/doctorholiday-*: their signature is checked by Kyverno
+#     (verify-images.yaml), which also replaces a tag by the verified digest before this check runs;
+#   - the PostgreSQL image of postgres.yaml and db-migrate.yaml, exactly by its digest. It is an
+#     upstream image that our key does not sign; `scripts/k8s-admission.sh` reads the reference
+#     from infrastructure/k8s/postgres.yaml and puts it in place of POSTGRES_IMAGE, so a Dependabot
+#     update of the digest needs no second edit.
+# Anything else (an `nginx`, a debug image, our own name with an unsigned digest) is refused.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: doctorholiday-allowed-images
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: doctorholiday
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image)
+        + (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : [])
+        + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers.map(c, c.image) : [])
+  validations:
+    - expression: >-
+        variables.images.all(i, i.startsWith('ghcr.io/jankrus/doctorholiday-') || i == 'POSTGRES_IMAGE')
+      message: >-
+        image not allowed in namespace doctorholiday: only the signed application images
+        (ghcr.io/jankrus/doctorholiday-*) and the pinned PostgreSQL image may run here
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: doctorholiday-allowed-images
+spec:
+  policyName: doctorholiday-allowed-images
+  validationActions: [Deny]
