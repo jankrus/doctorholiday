@@ -1,8 +1,9 @@
 # Reproducibility dry run (#52)
 
 The examiner follows the README on their own machine. This page records what happens when someone does that with
-nothing but the README, and what it found. The complete log is in
-[`docs/presentation/dry-run-repo-2026-12-13.log`](../presentation/dry-run-repo-2026-12-13.log).
+nothing but the README, and what it found. Both paths were run: from a fresh clone and from the submission ZIP only.
+The logs are in [`docs/presentation/`](../presentation/): `dry-run-repo-2026-12-13.log` (path 1) and
+`dry-run-zip-2026-12-13.log` (path 2, the successful run).
 
 ## Path 1: fresh clone, 13 December 2026
 
@@ -35,10 +36,48 @@ author's old kind cluster was removed first, so ports 80 and 443 were free.
 3. **Not a defect:** the build prints `pip` warnings about running as root and `npm` notes about deprecated packages
    (ESLint 8, glob 7). Both are known (ESLint migration: #172) and do not affect the result.
 
+## Path 2: only the submission ZIP, 14 December 2026
+
+**Environment.** The same fresh Alpine container, but it saw nothing except `team-99.zip` (mounted read-only): no
+clone, no access to the author's checkout. The package was built on the author's Windows machine with
+`make package TEAM=99` from pipeline run 173 (commit `3569fd7`, `--allow-unsynced-evidence`, because `evidence/` is not
+in `main` yet) and checked with `make package-check` (`Package OK`: structure, checksums, both signatures with the key
+from the package, Gitleaks over the extracted package).
+
+| Step | Result |
+| :--- | :--- |
+| `unzip team-99.zip`, `sha256sum -c SHA256SUMS` | all checksums match |
+| `docker load` of `backend.tar` and `frontend.tar` | the loaded image id equals `digest.txt`, for both |
+| unzip `repository.zip` (folder `doctorholiday/`, no `.git`), `make check-tools` | ok |
+| `make up`, first run, **with the first package** | stopped at once: `scripts/k8s-apply-pinned.sh: Permission denied` (finding 4) |
+| `make up`, first run, with the rebuilt package | `Ready` after 420 s (warm Docker cache) |
+| `make up`, second run | `Ready` after 28 s |
+| `make verify` | 9 of 9 checks passed |
+| `make smoke` (with `EXPECT_FIRST_ADMIN=1`) | 18 of 18 passed, the first login on a fresh system became `ADMIN` |
+| `make down` | ok |
+
+4. **A package built on Windows had no executable scripts.** `zipfile` writes the system "MS-DOS" into every entry on
+   Windows, and `unzip` on Linux and macOS then ignores the Unix mode: all 19 shell scripts of `repository.zip` came out
+   without the executable bit, and `make up` stopped at its second step. This would have hit the examiner at the very first
+   command. Fixed in `scripts/package.py`: the entries carry the Unix system and the file type bits. `make package-check`
+   now fails if a script of `scripts/` or `infrastructure/` would not be executable after unzip (tested on the old package:
+   all 19 reported; on the rebuilt one: `Package OK`; unit test added).
+5. **`make up` from the ZIP printed `fatal: not a git repository`** twice, because the image build asks git for the
+   revision and `repository.zip` has no `.git` (as `git archive` makes it). Harmless, but alarming to read. The build now
+   falls back to the revision label `no-git` without the message.
+6. **The README promised a deployment from the `.tar` files that does not exist.** It said "kommt mit dem Paket aus #51".
+   `make up` knows two image sources: it builds from the checkout (`IMAGE_SOURCE=local`, the default) or pulls the signed
+   images from GHCR by digest (`registry`). It does not use the `.tar` files. The README now says what the package is
+   for: open `repository.zip` and run `make up`, and use the `.tar` files to compare image id and digest and to verify the
+   signature. **Open decision:** a third source `archive` (load the `.tar` files and deploy them, which would run exactly
+   the signed images offline) is a small change; it is not built.
+
 ## What this run did not cover
 
-- **Path 2, the submission ZIP with the offline image load.** It needs the package script of #51, which was not on `main`
-  yet. The acceptance criterion "both paths succeed" is therefore still open.
+- **Offline.** Both runs had internet: base images, the kind node image and the Calico and Traefik manifests were
+  downloaded. Nothing in the README claims otherwise (section "Offline-Weg").
+- **The package with the real team number and a synced `evidence/`.** The run used team 99 and `--allow-unsynced-evidence`
+  (D-09). The steps in `submission.md` before the submission are still to be done once.
 - **The app flows in a browser** (first admin login, MFA, working hours and absences, patient booking). The smoke test
   covers registration, the first login, the patient session, the doctor list, the appointment list, the refusal of the
   audit log and the logout through the API. A booking in the cluster needs a doctor, and doctors in a cluster exist only
