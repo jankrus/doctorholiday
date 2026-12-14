@@ -9,13 +9,13 @@ Built on Radix Themes ([ADR-004](adr/ADR-004-frontend-libraries.md)). Everything
 
 ## 1. Principles
 
-| Principle | Meaning in practice |
-| :--- | :--- |
-| **Calm** | Soft green tints, plenty of white space, one primary action per screen. Patients often open the app while unwell or stressed; nothing should feel loud or urgent unless it is. |
-| **Clear** | Short sentences, labels above inputs, errors that say what to do next. Users range from teenagers to elderly patients. |
-| **Trustworthy** | Consistent look on every screen, honest wording (no promises the system does not keep), no third-party content. |
-| **Accessible** | WCAG 2.2 AA as the target: contrast, keyboard use, screen reader labels, 40 px touch targets. |
-| **Secure by design** | The design must not weaken the security controls: no inline styles, no external assets, no server texts in the UI (section 8). |
+| Principle            | Meaning in practice                                                                                                                                                            |
+| :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Calm**             | Soft green tints, plenty of white space, one primary action per screen. Patients often open the app while unwell or stressed; nothing should feel loud or urgent unless it is. |
+| **Clear**            | Short sentences, labels above inputs, errors that say what to do next. Users range from teenagers to elderly patients.                                                         |
+| **Trustworthy**      | Consistent look on every screen, honest wording (no promises the system does not keep), no third-party content.                                                                |
+| **Accessible**       | WCAG 2.2 AA as the target: contrast, keyboard use, screen reader labels, 40 px touch targets.                                                                                  |
+| **Secure by design** | The design must not weaken the security controls: no inline styles, no external assets, no server texts in the UI (section 8).                                                 |
 
 ## 2. Colour
 
@@ -24,38 +24,38 @@ Built on Radix Themes ([ADR-004](adr/ADR-004-frontend-libraries.md)). Everything
 Why green: it is the colour most associated with health, nature and calm, it is easy on the eyes over long
 viewing, and it reads as positive. Why `jade` among the Radix greens:
 
-| Option | Verdict |
-| :--- | :--- |
-| `green`, `grass` | Saturated "success" greens. Every button would look like a confirmation, and success messages would lose their meaning. |
-| `teal`, `cyan` | The skeleton's default. Leans blue and feels colder and more technical. |
-| `mint` | Very light; its solid step is too pale for white button text. |
-| **`jade`** | A cool, slightly blue-tinted green: clean and clinical but friendly, and clearly different from error red for colour-blind users when paired with icons. |
+| Option           | Verdict                                                                                                                                                  |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `green`, `grass` | Saturated "success" greens. Every button would look like a confirmation, and success messages would lose their meaning.                                  |
+| `teal`, `cyan`   | The skeleton's default. Leans blue and feels colder and more technical.                                                                                  |
+| `mint`           | Very light; its solid step is too pale for white button text.                                                                                            |
+| **`jade`**       | A cool, slightly blue-tinted green: clean and clinical but friendly, and clearly different from error red for colour-blind users when paired with icons. |
 
 `sage` is Radix's gray tuned for green accents. Neutral surfaces and text get a faint green tint, so they belong to
 the same family as the accent instead of clashing with it (as a pure or blue-gray would).
 
 ### How the 12 steps are used
 
-| Steps | Use | Example |
-| :--- | :--- | :--- |
-| 1-2 | App and panel backgrounds | Page background, start of the brand panel gradient |
-| 3-5 | Subtle fills, tints, hover states | Brand panel gradient end, decorative circles (alpha 5) |
-| 6-8 | Borders, focus rings | Panel divider (alpha 5), outline circle (alpha 6) |
-| 9-10 | Solid fills | Primary button, logo tile (darkened, see below) |
-| 11 | Low-contrast text, icons, links | Icons, met requirements, links |
-| 12 | High-contrast text | Brand name, claim |
+| Steps | Use                               | Example                                                |
+| :---- | :-------------------------------- | :----------------------------------------------------- |
+| 1-2   | App and panel backgrounds         | Page background, start of the brand panel gradient     |
+| 3-5   | Subtle fills, tints, hover states | Brand panel gradient end, decorative circles (alpha 5) |
+| 6-8   | Borders, focus rings              | Panel divider (alpha 5), outline circle (alpha 6)      |
+| 9-10  | Solid fills                       | Primary button, logo tile (darkened, see below)        |
+| 11    | Low-contrast text, icons, links   | Icons, met requirements, links                         |
+| 12    | High-contrast text                | Brand name, claim                                      |
 
 ### Contrast (WCAG 2.2 AA: 4.5:1 for text)
 
 Radix scales are tuned for APCA, and some step combinations miss the WCAG 2 ratio. Measured for the light theme:
 
-| Pair | Radix default | What we use |
-| :--- | :--- | :--- |
-| White on jade 9 (primary button) | 3.2:1 ✗ | Jade 9/10 overridden to `#1c8164` / `#177a5e` in `global.css`: 4.8:1 / 5.3:1 |
-| Jade 11 on white (links, met requirements) | 4.7:1 ✓ | unchanged |
-| Jade 11 on jade 3-4 (brand panel texts) | 3.9-4.2:1 ✗ | Gray 11 instead: ≥ 4.5:1 on every gradient step |
-| Step 11 on step 3 (soft callouts, toasts) | ≈ 4.2:1 ✗ | Callouts and toasts use `highContrast` (step 12 text); toasts sit on an opaque panel, so the page never shines through |
-| Jade 12 on jade 4 (brand claim, highlight titles) | 10.2:1 ✓ | unchanged |
+| Pair                                              | Radix default | What we use                                                                                                            |
+| :------------------------------------------------ | :------------ | :--------------------------------------------------------------------------------------------------------------------- |
+| White on jade 9 (primary button)                  | 3.2:1 ✗       | Jade 9/10 overridden to `#1c8164` / `#177a5e` in `global.css`: 4.8:1 / 5.3:1                                           |
+| Jade 11 on white (links, met requirements)        | 4.7:1 ✓       | unchanged                                                                                                              |
+| Jade 11 on jade 3-4 (brand panel texts)           | 3.9-4.2:1 ✗   | Gray 11 instead: ≥ 4.5:1 on every gradient step                                                                        |
+| Step 11 on step 3 (soft callouts, toasts)         | ≈ 4.2:1 ✗     | Callouts and toasts use `highContrast` (step 12 text); toasts sit on an opaque panel, so the page never shines through |
+| Jade 12 on jade 4 (brand claim, highlight titles) | 10.2:1 ✓      | unchanged                                                                                                              |
 
 Rule: text on a tinted surface uses step 12 or gray 11; accent 11 only on white or step 1-2.
 
@@ -80,13 +80,13 @@ Colour never carries meaning alone: every error has an icon and text, every met 
   System fonts render sharply and look familiar to users on every device.
 - **Scale** (Radix `size`):
 
-  | Element | Size | Weight |
-  | :--- | :--- | :--- |
-  | Page title (`h1`) on auth screens | 7 (German compounds such as „Wiederherstellungscodes“ need the room) | bold |
-  | Brand claim | 8 | bold, accent 12 |
-  | Intro text below the title | 3 | regular, gray |
-  | Labels | 2 | medium |
-  | Body, hints, errors, links in text | 2 | regular |
+  | Element                            | Size                                                                 | Weight          |
+  | :--------------------------------- | :------------------------------------------------------------------- | :-------------- |
+  | Page title (`h1`) on auth screens  | 7 (German compounds such as „Wiederherstellungscodes“ need the room) | bold            |
+  | Brand claim                        | 8                                                                    | bold, accent 12 |
+  | Intro text below the title         | 3                                                                    | regular, gray   |
+  | Labels                             | 2                                                                    | medium          |
+  | Body, hints, errors, links in text | 2                                                                    | regular         |
 
 - **Normal German capitalisation** in titles and buttons ("Konto erstellen"); no English-style title case.
 - Large headings get slight negative letter spacing (`-0.02em`) and `text-wrap: balance` to avoid lone words.
@@ -96,12 +96,12 @@ Colour never carries meaning alone: every error has an icon and text, every met 
 - **Radius `large`** on the theme: rounded corners feel softer and friendlier, fitting a health context.
 - **Spacing** uses the Radix scale only (`--space-1` … `--space-9`, or `gap`/`p` props):
 
-  | Between | Space |
-  | :--- | :--- |
-  | Label and input, input and hint | 2 |
-  | Form fields | 5 |
-  | Page sections (title, form, footer links) | 6 |
-  | Panel padding | 5 (mobile), 8 (desktop) |
+  | Between                                   | Space                   |
+  | :---------------------------------------- | :---------------------- |
+  | Label and input, input and hint           | 2                       |
+  | Form fields                               | 5                       |
+  | Page sections (title, form, footer links) | 6                       |
+  | Panel padding                             | 5 (mobile), 8 (desktop) |
 
 - **Depth** is used sparingly: flat surfaces, a single `--shadow-2` on the highlight icons. Separation comes from
   tint and borders, not shadows.
@@ -210,30 +210,30 @@ Anstehende Termine                          ┌ Verlauf ────────
 
 ## 7. Component and form patterns
 
-| Pattern | Component | Rules |
-| :--- | :--- | :--- |
-| Field | `FormField` | Label above the input; "(optional)" marker instead of an asterisk on required fields; one message line below: the hint, replaced by the error when there is one. Wires `id`, `aria-invalid` and `aria-describedby`. |
-| Password | `PasswordField` | Show/hide toggle (`aria-pressed`), so long passphrases can be checked. Only switches the input type. |
-| Live checklist | `Requirement` | Rules that can be met while typing (password length, passwords match). Gray dot → jade tick. Positive feedback only; no red while the user is still typing. |
-| Page title | `PageHeader` | `h1` and one intro paragraph in gray: what this page is for and what happens next. |
-| Toast | `useToast()` from `Toasts.tsx` (`@radix-ui/react-toast` + Radix `Callout`) | The only way to raise a transient message: the result of a submit (errors) or of an action that ends on another page (registered, logged out). Errors: red, announced assertively. Confirmations: accent, announced politely. Always with an icon, always `highContrast`, always a close button („Meldung schließen“). Details below. |
-| Inline message | `Notice` (Radix `Callout`) | Only for messages that are part of the page content and stay as long as the page, e.g. „Die Zwei-Faktor-Authentifizierung ist aktiv.“ next to the recovery codes or a list that could not be loaded, and for messages inside a modal dialog (see „What stays inline“). Same colours as a toast; errors `role="alert"`, confirmations `role="status"`. |
-| Code input | `OtpInput` (app codes), `CodeInput` in `MfaPage` | One box per digit, two groups of three like the apps show it. Focus moves on with each digit, Backspace goes back, arrows navigate, a pasted or autofilled code fills all boxes; only digits are accepted. Screen readers get one labelled group with „Ziffer 1 von 6“ … per box. Recovery codes keep a single monospace field. After a wrong code the input is cleared and focused. No auto-submit: the user confirms with the button. |
-| Steps | `.mfa-steps` | Numbered accent circles joined by a thin line, for tasks that happen outside the app (scan with the phone, then type the code). |
-| QR code | `QrCode` | Always black on white in a card, whatever the theme (scanners need contrast). Generated locally; the key for manual entry sits in a `<details>` below it, grouped in fours, with a copy button. |
-| One-time secrets | `RecoveryCodes` in `MfaPage` | Shown once in a card with „Codes kopieren“ and „Herunterladen“ (.txt). „Weiter“ stays disabled until the user confirms they saved them. Held only in component state. |
-| Copy | `CopyButton` | Soft button, label turns into „Kopiert“ with a tick for two seconds (announced politely). |
-| Leave the flow | `LogoutButton` / `LeaveEnrollment` | Ghost button at the end of every step page, so nobody is stuck in a half-finished login. Mandatory steps offer „Abbrechen und abmelden“; the optional MFA offer for patients (BR-26) offers „Ohne zweiten Faktor fortfahren“ and says it will not ask again. |
-| Primary action | Radix `Button` `size="3"` | One per form, solid, full width, at the end of the form. Shows a spinner (`loading`) while submitting, which also blocks double submits. |
-| Secondary navigation | Radix `Link` | Below the form, as a sentence: „Noch kein Konto? Jetzt registrieren“. |
-| Inputs | Radix `TextField` `size="3"` | 40 px high: a comfortable touch target. Numbers get their unit inside the field („Stunden“, „Minuten“) and the allowed range in the hint. |
-| App page title | `PatientPageHeader` | Booking and rescheduling: `h1` (size 7, 8 on wide screens), one intro sentence, optional primary action on the right (stacked on mobile) and an optional „← Meine Termine“ link above. The overview uses the welcome band instead. |
-| Account menu | `UserMenu` | Pill button (initials, name, chevron) opening a `DropdownMenu` with name, e-mail and „Abmelden“ (logout icon). Logging out submits to the `/logout` action like `LogoutButton`; the chevron turns into a spinner meanwhile. |
-| Availability browser | `AvailabilityBrowser` | Doctor `Select` („Alle Ärztinnen und Ärzte“ first), a highlighted „Nächster freier Termin“ card with a one-click „Diesen Termin wählen“, then one card per week: previous/next week buttons (disabled outside today … 365 days, BR-23), seven day `RadioCards` with the number of free times (days without any are disabled; they scroll sideways on phones), and the chosen day's times as buttons grouped into Vormittag / Nachmittag / Abend. With „Alle“ each time button names the doctor or „2 zur Auswahl“. An empty week offers a jump to the week of the next free time. The first free day is preselected. |
-| Time dialog | `TimeDialog` | Radix `Dialog` that confirms a chosen time: day, time range, doctor (as `RadioCards` if several are free), reason as eight `RadioCards` (booking only; visible at once, no dropdown to discover), the fasting hint for „Blutabnahme (nüchtern)“, and the online change deadline as a sentence (amber if the time already lies inside it). Rescheduling shows the old time struck through and says the old appointment stays until the new one is confirmed. Success replaces the form with a confirmation (tick, time, doctor, deadline). A `409` replaces it with the error and „Andere Uhrzeit wählen“, while the route reloads the free times behind it. |
-| Appointment card | `AppointmentCard` | Calendar tile (month, day, weekday), day, time range, doctor, reason badge plus status badges (nüchtern, booked or cancelled by the practice). Every upcoming card has a relative-day badge at the top right („Morgen“, „In 6 Tagen“). The next appointment is the featured variant: „Nächster Termin“, a solid jade date tile and badge, and a jade border. A footer line says until when it can be changed online, or, inside the deadline (BR-11), says so in amber and hides the buttons. |
-| Appointment history | `AppointmentHistory` | Timeline of past and cancelled appointments, newest first: day, time range and doctor, reason badge and, if cancelled, who cancelled it (struck-through day, hollow dot). Past appointments get no „wahrgenommen“ badge, because the system does not record attendance. Shows four entries, then „Alle n anzeigen“ (`aria-expanded`). |
-| Confirm a destructive action | Radix `AlertDialog` | Title as a question („Termin absagen?“), what exactly happens, a softer alternative where one exists („Verschieben Sie den Termin …“), then „Termin behalten“ (default focus, soft gray) and the red confirm button. Errors appear inside the dialog. After success the dialog closes, the outcome is a toast („Ihr Termin am … wurde abgesagt.“) and the focus moves to the list heading („Anstehende Termine“), since the card and its dialog are gone. |
+| Pattern                      | Component                                                                  | Rules                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| :--------------------------- | :------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field                        | `FormField`                                                                | Label above the input; "(optional)" marker instead of an asterisk on required fields; one message line below: the hint, replaced by the error when there is one. Wires `id`, `aria-invalid` and `aria-describedby`.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Password                     | `PasswordField`                                                            | Show/hide toggle (`aria-pressed`), so long passphrases can be checked. Only switches the input type.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Live checklist               | `Requirement`                                                              | Rules that can be met while typing (password length, passwords match). Gray dot → jade tick. Positive feedback only; no red while the user is still typing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Page title                   | `PageHeader`                                                               | `h1` and one intro paragraph in gray: what this page is for and what happens next.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Toast                        | `useToast()` from `Toasts.tsx` (`@radix-ui/react-toast` + Radix `Callout`) | The only way to raise a transient message: the result of a submit (errors) or of an action that ends on another page (registered, logged out). Errors: red, announced assertively. Confirmations: accent, announced politely. Always with an icon, always `highContrast`, always a close button („Meldung schließen“). Details below.                                                                                                                                                                                                                                                                                                                       |
+| Inline message               | `Notice` (Radix `Callout`)                                                 | Only for messages that are part of the page content and stay as long as the page, e.g. „Die Zwei-Faktor-Authentifizierung ist aktiv.“ next to the recovery codes or a list that could not be loaded, and for messages inside a modal dialog (see „What stays inline“). Same colours as a toast; errors `role="alert"`, confirmations `role="status"`.                                                                                                                                                                                                                                                                                                       |
+| Code input                   | `OtpInput` (app codes), `CodeInput` in `MfaPage`                           | One box per digit, two groups of three like the apps show it. Focus moves on with each digit, Backspace goes back, arrows navigate, a pasted or autofilled code fills all boxes; only digits are accepted. Screen readers get one labelled group with „Ziffer 1 von 6“ … per box. Recovery codes keep a single monospace field. After a wrong code the input is cleared and focused. No auto-submit: the user confirms with the button.                                                                                                                                                                                                                     |
+| Steps                        | `.mfa-steps`                                                               | Numbered accent circles joined by a thin line, for tasks that happen outside the app (scan with the phone, then type the code).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| QR code                      | `QrCode`                                                                   | Always black on white in a card, whatever the theme (scanners need contrast). Generated locally; the key for manual entry sits in a `<details>` below it, grouped in fours, with a copy button.                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| One-time secrets             | `RecoveryCodes` in `MfaPage`                                               | Shown once in a card with „Codes kopieren“ and „Herunterladen“ (.txt). „Weiter“ stays disabled until the user confirms they saved them. Held only in component state.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Copy                         | `CopyButton`                                                               | Soft button, label turns into „Kopiert“ with a tick for two seconds (announced politely).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Leave the flow               | `LogoutButton` / `LeaveEnrollment`                                         | Ghost button at the end of every step page, so nobody is stuck in a half-finished login. Mandatory steps offer „Abbrechen und abmelden“; the optional MFA offer for patients (BR-26) offers „Ohne zweiten Faktor fortfahren“ and says it will not ask again.                                                                                                                                                                                                                                                                                                                                                                                                |
+| Primary action               | Radix `Button` `size="3"`                                                  | One per form, solid, full width, at the end of the form. Shows a spinner (`loading`) while submitting, which also blocks double submits.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Secondary navigation         | Radix `Link`                                                               | Below the form, as a sentence: „Noch kein Konto? Jetzt registrieren“.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Inputs                       | Radix `TextField` `size="3"`                                               | 40 px high: a comfortable touch target. Numbers get their unit inside the field („Stunden“, „Minuten“) and the allowed range in the hint.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| App page title               | `PatientPageHeader`                                                        | Booking and rescheduling: `h1` (size 7, 8 on wide screens), one intro sentence, optional primary action on the right (stacked on mobile) and an optional „← Meine Termine“ link above. The overview uses the welcome band instead.                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Account menu                 | `UserMenu`                                                                 | Pill button (initials, name, chevron) opening a `DropdownMenu` with name, e-mail and „Abmelden“ (logout icon). Logging out submits to the `/logout` action like `LogoutButton`; the chevron turns into a spinner meanwhile.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Availability browser         | `AvailabilityBrowser`                                                      | Doctor `Select` („Alle Ärztinnen und Ärzte“ first), a highlighted „Nächster freier Termin“ card with a one-click „Diesen Termin wählen“, then one card per week: previous/next week buttons (disabled outside today … 365 days, BR-23), seven day `RadioCards` with the number of free times (days without any are disabled; they scroll sideways on phones), and the chosen day's times as buttons grouped into Vormittag / Nachmittag / Abend. With „Alle“ each time button names the doctor or „2 zur Auswahl“. An empty week offers a jump to the week of the next free time. The first free day is preselected.                                        |
+| Time dialog                  | `TimeDialog`                                                               | Radix `Dialog` that confirms a chosen time: day, time range, doctor (as `RadioCards` if several are free), reason as eight `RadioCards` (booking only; visible at once, no dropdown to discover), the fasting hint for „Blutabnahme (nüchtern)“, and the online change deadline as a sentence (amber if the time already lies inside it). Rescheduling shows the old time struck through and says the old appointment stays until the new one is confirmed. Success replaces the form with a confirmation (tick, time, doctor, deadline). A `409` replaces it with the error and „Andere Uhrzeit wählen“, while the route reloads the free times behind it. |
+| Appointment card             | `AppointmentCard`                                                          | Calendar tile (month, day, weekday), day, time range, doctor, reason badge plus status badges (nüchtern, booked or cancelled by the practice). Every upcoming card has a relative-day badge at the top right („Morgen“, „In 6 Tagen“). The next appointment is the featured variant: „Nächster Termin“, a solid jade date tile and badge, and a jade border. A footer line says until when it can be changed online, or, inside the deadline (BR-11), says so in amber and hides the buttons.                                                                                                                                                               |
+| Appointment history          | `AppointmentHistory`                                                       | Timeline of past and cancelled appointments, newest first: day, time range and doctor, reason badge and, if cancelled, who cancelled it (struck-through day, hollow dot). Past appointments get no „wahrgenommen“ badge, because the system does not record attendance. Shows four entries, then „Alle n anzeigen“ (`aria-expanded`).                                                                                                                                                                                                                                                                                                                       |
+| Confirm a destructive action | Radix `AlertDialog`                                                        | Title as a question („Termin absagen?“), what exactly happens, a softer alternative where one exists („Verschieben Sie den Termin …“), then „Termin behalten“ (default focus, soft gray) and the red confirm button. Errors appear inside the dialog. After success the dialog closes, the outcome is a toast („Ihr Termin am … wurde abgesagt.“) and the focus moves to the list heading („Anstehende Termine“), since the card and its dialog are gone.                                                                                                                                                                                                   |
 
 ### Toasts
 
@@ -287,21 +287,21 @@ after a cancellation.
 
 ## 8. Security-driven design rules
 
-| Rule | Reason |
-| :--- | :--- |
-| Styles live in CSS files using theme tokens; no `style` attributes, no CSS-in-JS. | Keeps a strict `style-src` CSP possible (#27). |
-| No external fonts, images, icons or scripts. | CSP `default-src 'self'`, no tracking by third parties, GDPR. |
-| User-facing error texts come from a fixed local map (`api/errors.ts`), never from the server's `message`. | Server details cannot leak into the UI (ADR-004). |
-| Login shows one generic error for every failure. | Does not reveal whether an account exists (BR-03). |
-| The registration confirmation is worded the same whether or not the e-mail was new. | The API answers `202` either way (BR-02); the UI must not hint otherwise. |
-| Nothing from a form is written to `localStorage`/`sessionStorage` or the URL. | Acceptance criterion of #24 (covered by a test). Confirmations after a redirect are toasts held in memory, not URL flags (#72). The booking pages add the shown week and the doctor filter (`?week=…&doctor=…`): navigation state, a public doctor ID, no personal data. |
-| Toasts show only fixed texts, rendered as text; never credentials, codes, recovery codes or MFA secrets. | A toast is visible to anyone looking at the screen and is read out by screen readers. |
-| Names and other server data are rendered as React text only. | No `innerHTML`/`dangerouslySetInnerHTML` (ESLint rule); a test renders a doctor name containing HTML and checks that no element is created (#25). |
-| Reasons are categories, never free text. | BR-10: no symptoms or diagnoses are stored, and the field cannot carry injected content. The dialog says so („Details besprechen Sie in der Praxis“). |
-| All dates and times are shown in the practice time zone (`Europe/Berlin`). | Working hours are defined there (BR-08); a patient abroad still sees the practice's clock. Week bounds are converted to UTC per date, so DST weeks work. |
-| The TOTP secret and recovery codes live only in component state and are shown once. | BR-06, BR-07; they disappear when the user continues. The QR code is drawn locally, never by a web service. |
-| MFA is mandatory for practice roles and offered once to patients; only patients can skip it. | BR-05, BR-26. The skip is stored on the account (A36), not in the browser, so it holds on every device. |
-| No "forgot password" link that promises a reset. | Password reset by e-mail is out of scope; the page says to contact the practice instead. |
+| Rule                                                                                                      | Reason                                                                                                                                                                                                                                                                   |
+| :-------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Styles live in CSS files using theme tokens; no `style` attributes, no CSS-in-JS.                         | Keeps a strict `style-src` CSP possible (#27).                                                                                                                                                                                                                           |
+| No external fonts, images, icons or scripts.                                                              | CSP `default-src 'self'`, no tracking by third parties, GDPR.                                                                                                                                                                                                            |
+| User-facing error texts come from a fixed local map (`api/errors.ts`), never from the server's `message`. | Server details cannot leak into the UI (ADR-004).                                                                                                                                                                                                                        |
+| Login shows one generic error for every failure.                                                          | Does not reveal whether an account exists (BR-03).                                                                                                                                                                                                                       |
+| The registration confirmation is worded the same whether or not the e-mail was new.                       | The API answers `202` either way (BR-02); the UI must not hint otherwise.                                                                                                                                                                                                |
+| Nothing from a form is written to `localStorage`/`sessionStorage` or the URL.                             | Acceptance criterion of #24 (covered by a test). Confirmations after a redirect are toasts held in memory, not URL flags (#72). The booking pages add the shown week and the doctor filter (`?week=…&doctor=…`): navigation state, a public doctor ID, no personal data. |
+| Toasts show only fixed texts, rendered as text; never credentials, codes, recovery codes or MFA secrets.  | A toast is visible to anyone looking at the screen and is read out by screen readers.                                                                                                                                                                                    |
+| Names and other server data are rendered as React text only.                                              | No `innerHTML`/`dangerouslySetInnerHTML` (ESLint rule); a test renders a doctor name containing HTML and checks that no element is created (#25).                                                                                                                        |
+| Reasons are categories, never free text.                                                                  | BR-10: no symptoms or diagnoses are stored, and the field cannot carry injected content. The dialog says so („Details besprechen Sie in der Praxis“).                                                                                                                    |
+| All dates and times are shown in the practice time zone (`Europe/Berlin`).                                | Working hours are defined there (BR-08); a patient abroad still sees the practice's clock. Week bounds are converted to UTC per date, so DST weeks work.                                                                                                                 |
+| The TOTP secret and recovery codes live only in component state and are shown once.                       | BR-06, BR-07; they disappear when the user continues. The QR code is drawn locally, never by a web service.                                                                                                                                                              |
+| MFA is mandatory for practice roles and offered once to patients; only patients can skip it.              | BR-05, BR-26. The skip is stored on the account (A36), not in the browser, so it holds on every device.                                                                                                                                                                  |
+| No "forgot password" link that promises a reset.                                                          | Password reset by e-mail is out of scope; the page says to contact the practice instead.                                                                                                                                                                                 |
 
 ## 9. Language, voice and wording
 
@@ -332,9 +332,29 @@ effort, including older people and people who are unwell. Code, comments and doc
    form patterns.
 3. **Done**: `AppLayout` (header, navigation, account menu) and the patient screens `/appointments` (overview),
    `/appointments/book` and `/appointments/:id/reschedule` (#25).
-4. **Next**: staff and admin screens (#26) on the same shell; they can reuse `AvailabilityBrowser`, `TimeDialog`,
-   `AppointmentCard`, `AppointmentHistory` and the overview tiles.
-5. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+4. **Done, `/staff` (#176)**: working hours per weekday (up to 5 ranges, 5-minute steps, Europe/Berlin) and whole-day
+   absences of one doctor. Staff choose the doctor (`?doctor=<id>`); a doctor sees only their own plan, and the
+   backend enforces that as well. The checks in `src/staff/schedule.ts` only save a round trip: the server decides.
+   Errors use the fixed texts of the page, never the server message. Not built: absences with times of day (the API
+   allows them; the page lists them but creates whole days only).
+5. **Done, `/staff/appointments` (#178)**: the practice's appointment list (one week, doctor and status filter in the
+   query string), booking for a patient by e-mail or for a guest by name and phone, cancel and reschedule until the
+   start (BR-11, BR-22). It reuses `AvailabilityBrowser` and `AppointmentCard`; `StaffTimeDialog` replaces
+   `TimeDialog` because the practice speaks about a third person and has no online deadline. The patient or guest is
+   shown under each card; guest contact data is typed into a form with `autocomplete="off"` and never put into the
+   URL. Texts come from a fixed map in `src/staff/appointments.ts` (e.g. a `404` on a booking means the patient
+   e-mail), never from the server. `DOCTOR` sees the list and may cancel or move, but does not book (A08 is
+   `PATIENT` and `STAFF` only).
+6. **Done, `/admin` (#177)**: the accounts with the filters role and status, paging (20 per page, in the query
+   string), role change, deactivation and reactivation, each behind a confirmation dialog that shows its own error
+   (a toast would be inert behind a modal). **Invitations** (A16) are the only way to create staff, doctor and admin
+   accounts: the form asks for name, e-mail address and role (`STAFF`, `DOCTOR`, `ADMIN`, never `PATIENT`). The
+   one-time token is shown once, with the note that it is not shown again and that nothing is sent by e-mail; it lives
+   only in the result of that submit, so the next navigation removes it, "Token ausblenden" removes it at once, and it
+   never goes into a URL. A patient account offers the role change too, because the refusal
+   (`ROLE_CHANGE_NOT_ALLOWED`) is the backend's decision and its message teaches the admin that practice accounts come
+   from invitations. Not built: MFA reset of another account and the audit log view (both optional in #26).
+7. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in

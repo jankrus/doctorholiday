@@ -30,7 +30,7 @@ Der Schwerpunkt dieses Projekts liegt nicht primär auf der reinen Funktionalit�
 
 | Komponente | Technik |
 | :--- | :--- |
-| Frontend | React 18, TypeScript, Vite, ausgeliefert von `nginx-unprivileged` (Port 8080) |
+| Frontend | React 19, TypeScript, Vite, ausgeliefert von `nginx-unprivileged` (Port 8080) |
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 (synchron), Argon2id, TOTP; Paketverwaltung mit `uv` |
 | Datenbank | PostgreSQL 16, getrennte Rollen für Schema-Besitzer und Anwendung |
 | Authentifizierung | serverseitige Sessions im Cookie `__Host-dh_session` (`HttpOnly; Secure; SameSite=Strict`), kein JWT im Browser |
