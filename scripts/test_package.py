@@ -23,7 +23,7 @@ import package  # noqa: E402
 DIGEST = "sha256:" + "a" * 64
 
 
-def repository_zip(extra=(), without=()):
+def repository_zip(extra=(), without=(), script_system=3, script_mode=0o755):
     names = {
         "frontend/package.json": b"{}", "backend/pyproject.toml": b"", "infrastructure/k8s/backend.yaml": b"",
         ".github/workflows/ci-cd.yml": b"", "VERSION.txt": b"0.1.0\n", "README.md": b"", "Makefile": b"",
@@ -40,6 +40,11 @@ def repository_zip(extra=(), without=()):
     with zipfile.ZipFile(buf, "w") as zf:
         for n, data in names.items():
             zf.writestr(f"doctorholiday/{n}", data)
+        # A script with Unix metadata as `git archive` has it, or as zipfile writes it on Windows.
+        script = zipfile.ZipInfo("doctorholiday/scripts/smoke-test.sh")
+        script.create_system = script_system
+        script.external_attr = (0o100000 | script_mode) << 16
+        zf.writestr(script, b"#!/usr/bin/env bash\n")
     return buf.getvalue()
 
 
@@ -121,6 +126,13 @@ class PackageCheckTest(unittest.TestCase):
     def test_a_reference_that_does_not_match_its_digest_is_found(self):
         found = self.problems(members(ref_digest="sha256:" + "b" * 64))
         self.assertTrue(any("do not match" in p for p in found), found)
+
+    def test_a_script_that_loses_its_executable_bit_on_unzip_is_found(self):
+        # Built on Windows, zipfile writes create_system 0 and unzip drops the mode (#52).
+        found = self.problems(members(repo=repository_zip(script_system=0)))
+        self.assertTrue(any("would not be executable" in p for p in found), found)
+        found = self.problems(members(repo=repository_zip(script_mode=0o644)))
+        self.assertTrue(any("would not be executable" in p for p in found), found)
 
     def test_a_repository_without_evidence_is_found(self):
         repo = repository_zip(without=["evidence/backend/sca/00001-abc-report.json"])

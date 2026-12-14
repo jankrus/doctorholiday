@@ -56,6 +56,17 @@ blood test, one booked by the practice, a past one and one cancelled by the prac
 (e.g. 08:45) answers `409 TIME_ALREADY_BOOKED`, as if another patient had been faster, and the time disappears from
 the list. Switching the session via `/__mock/session` resets the appointments.
 
+The staff page (`/staff`, #176) works against the same mock: the working hours of a doctor can be changed and saved,
+absences can be added and removed (one of doctor 2 is there from the start), and the patient pages then offer only
+the times that remain. `?as=DOCTOR` is doctor 1 and sees only their own plan; `?as=STAFF` can choose. An absence over a
+booked appointment answers `409 ABSENCE_HAS_APPOINTMENTS`, overlapping ranges `409 WORKING_HOURS_OVERLAP`.
+
+The admin page (`/admin`, #177) has 26 accounts in the mock (the admin, a staff member, two doctors of which one is
+deactivated, 22 patients), so the filters and the paging have something to do. An invitation shows a random token once
+and nothing is sent; an address that is already known answers `409 CONFLICT`. A role change of a patient answers
+`409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend will
+(#18, #55). Switching the session resets the accounts.
+
 To jump to a state directly, open one of these URLs; it redirects to the matching start page:
 
 | URL                                                             | Session                    |
@@ -95,8 +106,10 @@ src/
   components/appointments/  availability browser, booking/reschedule dialog, appointment card, history
   pages/auth/        split-screen auth layout; login, register, MFA and setup pages
   pages/patient/     appointment overview, booking and rescheduling (#25)
-  pages/staff/       practice appointment list, booking for patients and guests, rescheduling (#178)
-  staff/             practice-side checks and texts: booking party (patient e-mail or guest), error map
+  pages/staff/       working hours and absences of the doctors (#176); practice appointment list, booking for patients and guests, rescheduling (#178)
+  staff/             schedule types and checks of hours and absences; practice-side checks and texts (booking party, error map)
+  pages/admin/       accounts, role change, invitations (#177)
+  admin/             account types, role labels and the checks of the invitation form
   pages/             app layout, error and placeholder pages
   routes.tsx         route table
 ```

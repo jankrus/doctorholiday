@@ -31,6 +31,7 @@ import {
   mondayOf,
   relativeDay,
 } from '../../appointments/time';
+import { useNow } from '../../appointments/useNow';
 import { requireRole } from '../../auth/guards';
 import { AppointmentCard } from '../../components/appointments/AppointmentCard';
 import { AppointmentHistory } from '../../components/appointments/AppointmentHistory';
@@ -454,9 +455,10 @@ type UpcomingProps = {
 
 function UpcomingAppointment({ appointment, today, deadlineHours, featured }: UpcomingProps) {
   // Without settings the server still decides; the buttons stay and report a passed deadline.
+  const now = useNow();
   const deadline =
     deadlineHours === null ? null : changeDeadline(appointment.startsAt, deadlineHours);
-  const changeable = deadline === null || Date.now() <= deadline.getTime();
+  const changeable = deadline === null || now <= deadline.getTime();
 
   return (
     <AppointmentCard

@@ -23,6 +23,9 @@ FRONTEND_LOCAL_REF := ghcr.io/jankrus/doctorholiday-frontend:dev
 # reports/images/<component>/image-ref.txt (the deploy job of the pipeline, #43): they are verified
 # with cosign first and the cluster pulls them itself. Set GHCR_USER and GHCR_TOKEN to give the
 # cluster a pull secret (needed as soon as the packages are private).
+# archive = load the signed image archives of the submission package (#186): ARCHIVE_DIR is the
+# Image folder of the unzipped package. Needs no registry and no build; the signature is not
+# checked there (scripts/k8s-load-package-images.sh says what is).
 IMAGE_SOURCE ?= local
 # No provenance attestation in the local image: `kind load` cannot import an image index that carries
 # one. Docker versions without BuildKit do not know the flag at all, so it is only passed if it exists.
@@ -33,6 +36,13 @@ IMAGES_TARGET := registry-images
 K8S_DIR := .cache/k8s-registry
 # Signed images by digest: the cluster itself refuses anything else in the namespace (#45).
 ADMISSION_TARGET := admission
+else ifeq ($(IMAGE_SOURCE),archive)
+IMAGES_TARGET := archive-images
+K8S_DIR := infrastructure/k8s
+# The images of the package are loaded by tag and have no registry digest, so Kyverno could not
+# verify them: the signature check is not installed (#186, #45). Run `make down` first if an
+# earlier `IMAGE_SOURCE=registry` cluster has it.
+ADMISSION_TARGET :=
 else
 IMAGES_TARGET := images
 K8S_DIR := infrastructure/k8s
@@ -61,6 +71,7 @@ check-tools: ## Check that the tools for `make up` are installed (#42)
 	@docker info > /dev/null 2>&1 || { echo "Docker is installed but its daemon is not running."; exit 1; }
 	@echo "kind $$(kind version -q 2> /dev/null || kind version | head -1) (pinned: $(KIND_VERSION))"
 	@echo "kubectl $$(kubectl version --client -o json 2> /dev/null | sed -n 's/.*"gitVersion": "\(.*\)".*/\1/p' | head -1)"
+	@if ! { command -v python3 > /dev/null 2>&1 && python3 -c 'pass' > /dev/null 2>&1; } && ! { command -v python > /dev/null 2>&1 && python -c 'pass' > /dev/null 2>&1; }; then echo "note: python3 not found; 'make smoke' needs it ('make up' does not)"; fi
 
 cluster: ## Create the kind cluster if it does not exist (#40)
 	@if kind get clusters 2> /dev/null | grep -qx $(CLUSTER); then \
@@ -96,11 +107,21 @@ db-config: namespace ## ConfigMaps for the database init script and the migratio
 	$(KUBECTL_NS) label configmap postgres-init db-migrate-script db-migrations app.kubernetes.io/part-of=doctorholiday --overwrite
 
 images: ## Build the images and load them into the cluster (#28, #42)
-	docker build $(BUILD_FLAGS) --tag $(BACKEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD) backend
-	docker build $(BUILD_FLAGS) --tag $(FRONTEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD) frontend
+	docker build $(BUILD_FLAGS) --tag $(BACKEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD 2> /dev/null || echo no-git) backend
+	docker build $(BUILD_FLAGS) --tag $(FRONTEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD 2> /dev/null || echo no-git) frontend
 	@mkdir -p .cache
 	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 	kind load image-archive .cache/images.tar --name $(CLUSTER)
+
+# The signed images of the pipeline from the submission package instead of a build (#186). They are
+# checked against the files of the package, tagged like the local images and loaded the same way.
+archive-images: ## Load the image archives of the submission package into the cluster: ARCHIVE_DIR=<package>/Image (#186)
+	@test -n "$(ARCHIVE_DIR)" || { echo "IMAGE_SOURCE=archive needs ARCHIVE_DIR=<unzipped package>/Image"; exit 1; }
+	scripts/k8s-load-package-images.sh "$(ARCHIVE_DIR)" $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
+	@mkdir -p .cache
+	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
+	kind load image-archive .cache/images.tar --name $(CLUSTER)
+	scripts/k8s-check-loaded-images.sh $(CLUSTER) $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 
 # Defence in depth: the pipeline verified the signature in the quality gate; it is checked again
 # right before the images are used. A failed check stops here, before anything is applied.

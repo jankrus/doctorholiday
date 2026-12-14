@@ -22,6 +22,8 @@ const active = (role: string, email = `${role.toLowerCase()}@example.test`) => (
   },
 });
 
+const DOCTOR_A_ID = '00000000-0000-4000-8000-0000000000d1';
+
 const SESSIONS: Record<string, Session | null> = {
   none: null,
   MFA_PENDING: { state: 'MFA_PENDING' },
@@ -32,7 +34,8 @@ const SESSIONS: Record<string, Session | null> = {
     user: { ...active('PATIENT').user, mfaOfferPending: true },
   },
   STAFF: active('STAFF'),
-  DOCTOR: active('DOCTOR'),
+  // The doctor of the staff page (#176) is the first doctor of the list, as in the backend.
+  DOCTOR: { ...active('DOCTOR'), user: { ...active('DOCTOR').user, id: DOCTOR_A_ID } },
   ADMIN: active('ADMIN'),
   ADMIN_SETUP: { ...active('ADMIN'), setupRequired: true },
 };
@@ -80,13 +83,31 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 // Appointments (#25): two doctors with working hours Monday to Friday, 08:00-12:00 and 14:00-17:00
 // practice time, like the backend's seed data. Times at minute 45 are "taken by someone else" when
 // booked, so the 409 handling can be tried out.
-const DOCTOR_A = { id: '00000000-0000-4000-8000-0000000000d1', displayName: 'Dr. Anna Berger' };
+const DOCTOR_A = { id: DOCTOR_A_ID, displayName: 'Dr. Anna Berger' };
 const DOCTOR_B = { id: '00000000-0000-4000-8000-0000000000d2', displayName: 'Dr. Mehmet Yilmaz' };
 const DOCTORS = [DOCTOR_A, DOCTOR_B];
-const WORKING_HOURS: [number, number][] = [
-  [8, 12],
-  [14, 17],
-];
+type MockHours = { weekday: number; startTime: string; endTime: string };
+type MockAbsence = {
+  id: string;
+  doctor: { id: string; displayName: string };
+  startsAt: string;
+  endsAt: string;
+};
+
+/** Monday to Friday 08:00-12:00 and 14:00-17:00; doctor 2 does not work on Wednesdays. */
+function seedHours(doctorId: string): MockHours[] {
+  return [1, 2, 3, 4, 5]
+    .filter((weekday) => !(doctorId === DOCTOR_B.id && weekday === 3))
+    .flatMap((weekday) => [
+      { weekday, startTime: '08:00', endTime: '12:00' },
+      { weekday, startTime: '14:00', endTime: '17:00' },
+    ]);
+}
+
+const toMs = (time: string) => {
+  const [hours = 0, minutes = 0] = time.split(':').map(Number);
+  return hours * HOUR + minutes * MINUTE;
+};
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -104,19 +125,18 @@ type MockAppointment = {
   cancelledBy?: 'PATIENT' | 'PRACTICE';
 };
 
-/** Every start time of `doctorId` in [from, to), ignoring bookings. */
-function workingStarts(doctorId: string, from: Date, to: Date, minutes: number): Date[] {
+/** Every start time of a doctor with `hours` in [from, to), ignoring bookings and absences. */
+function workingStarts(hours: MockHours[], from: Date, to: Date, minutes: number): Date[] {
   const starts: Date[] = [];
   for (let day = dateKey(from); startOfDay(day) < to; day = addDays(day, 1)) {
-    const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
-    // Doctor 2 does not work on Wednesdays, so the filter makes a visible difference.
-    if (weekday === 0 || weekday === 6 || (doctorId === DOCTOR_B.id && weekday === 3)) continue;
+    const utcDay = new Date(`${day}T12:00:00Z`).getUTCDay();
+    const weekday = utcDay === 0 ? 7 : utcDay; // ISO weekday, as in the contract
     const midnight = startOfDay(day).getTime();
-    for (const [startHour, endHour] of WORKING_HOURS) {
+    for (const entry of hours.filter((h) => h.weekday === weekday)) {
       // Local hours from midnight; days with a DST change are close enough for a mock.
       for (
-        let t = startHour * HOUR;
-        t + minutes * MINUTE <= endHour * HOUR;
+        let t = toMs(entry.startTime);
+        t + minutes * MINUTE <= toMs(entry.endTime);
         t += minutes * MINUTE
       ) {
         const start = new Date(midnight + t);
@@ -125,6 +145,51 @@ function workingStarts(doctorId: string, from: Date, to: Date, minutes: number):
     }
   }
   return starts;
+}
+
+// Accounts of the admin page (#177): the signed-in admin, the practice team, two doctors (one
+// deactivated) and 22 patients, so the paging and the filters have something to do.
+type MockUser = {
+  id: string;
+  email: string;
+  displayName?: string;
+  role: Role;
+  isActive: boolean;
+  mfaEnabled: boolean;
+  createdAt: string;
+};
+
+function seedUsers(): MockUser[] {
+  const day = 24 * 60 * 60 * 1000;
+  const make = (n: number, role: Role, name: string | undefined, isActive = true): MockUser => ({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    email: `${(name ?? `konto${n}`).toLowerCase().replace(/[^a-z0-9]+/g, '.')}@example.test`,
+    ...(name ? { displayName: name } : {}),
+    role,
+    isActive,
+    mfaEnabled: role !== 'PATIENT',
+    createdAt: new Date(Date.now() - (60 - n) * day).toISOString(),
+  });
+  return [
+    { ...make(1, 'ADMIN', 'Praxis Administration'), email: 'admin@example.test' },
+    make(11, 'STAFF', 'Sabine Wagner'),
+    make(12, 'DOCTOR', 'Dr. Anna Berger'),
+    make(13, 'DOCTOR', 'Dr. Mehmet Yilmaz', false),
+    ...Array.from({ length: 22 }, (_, i) => make(100 + i, 'PATIENT', `Patientin Nr ${i + 1}`)),
+  ];
+}
+
+/** One absence of doctor 2 next week, so the list on the staff page is not empty. */
+function seedAbsences(): MockAbsence[] {
+  const today = dateKey(new Date());
+  return [
+    {
+      id: crypto.randomUUID(),
+      doctor: DOCTOR_B,
+      startsAt: startOfDay(addDays(today, 7)).toISOString(),
+      endsAt: startOfDay(addDays(today, 10)).toISOString(),
+    },
+  ];
 }
 
 function seedAppointments(minutes: number): MockAppointment[] {
@@ -187,6 +252,10 @@ export function mockApi(): Plugin {
   };
 
   let appointments = seedAppointments(settings.appointmentMinutes);
+  // Working hours and absences of the staff page (#176), by doctor; the patient pages offer only
+  // times that these allow.
+  let hours: Record<string, MockHours[]> = {};
+  let absences: MockAbsence[] = seedAbsences();
   // Times someone else "booked" after a simulated conflict.
   const takenByOthers = new Set<string>();
 
@@ -205,11 +274,26 @@ export function mockApi(): Plugin {
     );
   };
 
+  const hoursOf = (doctorId: string) => (hours[doctorId] ??= seedHours(doctorId));
+  const absent = (doctorId: string, start: Date) =>
+    absences.some(
+      (a) =>
+        a.doctor.id === doctorId &&
+        new Date(a.startsAt).getTime() <=
+          start.getTime() + settings.appointmentMinutes * MINUTE - 1 &&
+        new Date(a.endsAt).getTime() > start.getTime(),
+    );
+
   const isOffered = (doctorId: string, start: Date, ignoreId?: string) =>
     start.getTime() > Date.now() &&
     start.getTime() <= Date.now() + 365 * DAY &&
-    workingStarts(doctorId, start, new Date(start.getTime() + 1), settings.appointmentMinutes)
-      .length === 1 &&
+    workingStarts(
+      hoursOf(doctorId),
+      start,
+      new Date(start.getTime() + 1),
+      settings.appointmentMinutes,
+    ).length === 1 &&
+    !absent(doctorId, start) &&
     isFree(doctorId, start, ignoreId);
 
   const page = <T>(items: T[], query: URLSearchParams) => {
@@ -217,6 +301,9 @@ export function mockApi(): Plugin {
     const offset = Number(query.get('offset') ?? 0);
     return { items: items.slice(offset, offset + limit), limit, offset, total: items.length };
   };
+
+  let users: MockUser[] = seedUsers();
+  const invitedEmails = new Set<string>();
 
   const patientSession = () => (session?.user as { role?: Role } | undefined)?.role === 'PATIENT';
 
@@ -247,6 +334,10 @@ export function mockApi(): Plugin {
         session = SESSIONS[value] ?? null;
         appointments = seedAppointments(settings.appointmentMinutes);
         takenByOthers.clear();
+        users = seedUsers();
+        invitedEmails.clear();
+        hours = {};
+        absences = seedAbsences();
         if (value === 'ADMIN' || value === 'ADMIN_SETUP') setupDone = value === 'ADMIN';
         currentEmail = value.startsWith('PATIENT') ? 'patient@example.test' : '';
         if (value === 'PATIENT_MFA_OFFER') patientMfa.set(currentEmail, 'offer');
@@ -260,14 +351,117 @@ export function mockApi(): Plugin {
       server.middlewares.use('/api', async (req, res) => {
         const { pathname, searchParams: query } = new URL(req.url ?? '/', 'http://mock');
         const action = /^\/v1\/appointments\/([0-9a-f-]{36})\/(cancel|reschedule)$/.exec(pathname);
+        const userRoute = /^\/v1\/users\/([0-9a-f-]{36})\/(role|deactivate|reactivate)$/.exec(
+          pathname,
+        );
+        const doctorRoute = /^\/v1\/doctors\/([0-9a-f-]{36})\/(schedule|working-hours)$/.exec(
+          pathname,
+        );
+        const absenceRoute = /^\/v1\/absences\/([0-9a-f-]{36})$/.exec(pathname);
         const route = action
           ? `${req.method} /v1/appointments/{id}/${action[2]}`
-          : `${req.method} ${pathname}`;
+          : userRoute
+            ? `${req.method} /v1/users/{id}/${userRoute[2]}`
+            : doctorRoute
+              ? `${req.method} /v1/doctors/{id}/${doctorRoute[2]}`
+              : absenceRoute
+                ? `${req.method} /v1/absences/{id}`
+                : `${req.method} ${pathname}`;
+        const role = (session?.user as { role?: Role; id?: string } | undefined)?.role;
+        const userId = (session?.user as { id?: string } | undefined)?.id;
+        const staffRole = role === 'STAFF' || role === 'DOCTOR' || role === 'ADMIN';
+        // A doctor reaches only their own schedule (x-own-only); another ID answers 404.
+        const reachable = (doctorId: string | undefined) =>
+          DOCTORS.find((d) => d.id === doctorId && (role !== 'DOCTOR' || d.id === userId));
+        const scheduleOf = (doctor: { id: string; displayName: string }) => ({
+          doctor,
+          workingHours: hoursOf(doctor.id),
+          absences: absences
+            .filter((a) => a.doctor.id === doctor.id && a.endsAt > new Date().toISOString())
+            .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+        });
+        const isAdmin = (session?.user as { role?: Role } | undefined)?.role === 'ADMIN';
+        const activeAdmins = () => users.filter((u) => u.role === 'ADMIN' && u.isActive);
+        const lastAdmin = (user: MockUser) =>
+          user.isActive && activeAdmins().length === 1 && user.role === 'ADMIN';
 
         switch (route) {
           case 'GET /v1/doctors':
             sendJson(res, 200, page(DOCTORS, query));
             return;
+
+          case 'GET /v1/doctors/{id}/schedule': {
+            const doctor = reachable(doctorRoute?.[1]);
+            if (!staffRole) sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            else if (!doctor) sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
+            else sendJson(res, 200, scheduleOf(doctor));
+            return;
+          }
+
+          case 'PUT /v1/doctors/{id}/working-hours': {
+            const doctor = reachable(doctorRoute?.[1]);
+            const body = (await readJson(req)) as { entries?: MockHours[] };
+            const entries = body.entries ?? [];
+            const sorted = [...entries].sort(
+              (a, b) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime),
+            );
+            const overlaps = sorted.some((e, i) => {
+              const before = sorted[i - 1];
+              return before && before.weekday === e.weekday && e.startTime < before.endTime;
+            });
+            if (!staffRole) sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            else if (!doctor) sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
+            else if (overlaps) sendJson(res, 409, apiError('WORKING_HOURS_OVERLAP', 'Overlap.'));
+            else {
+              hours[doctor.id] = sorted;
+              sendJson(res, 200, scheduleOf(doctor));
+            }
+            return;
+          }
+
+          case 'POST /v1/absences': {
+            const body = (await readJson(req)) as Record<string, string>;
+            const doctor = reachable(role === 'DOCTOR' ? (body.doctorId ?? userId) : body.doctorId);
+            if (!staffRole) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!doctor) {
+              sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
+            } else if (
+              appointments.some(
+                (a) =>
+                  a.status === 'BOOKED' &&
+                  a.doctor.id === doctor.id &&
+                  a.startsAt < (body.endsAt ?? '') &&
+                  a.endsAt > (body.startsAt ?? ''),
+              )
+            ) {
+              sendJson(res, 409, apiError('ABSENCE_HAS_APPOINTMENTS', 'Appointments.'));
+            } else {
+              const absence: MockAbsence = {
+                id: crypto.randomUUID(),
+                doctor,
+                startsAt: new Date(body.startsAt ?? '').toISOString(),
+                endsAt: new Date(body.endsAt ?? '').toISOString(),
+              };
+              absences.push(absence);
+              sendJson(res, 201, absence);
+            }
+            return;
+          }
+
+          case 'DELETE /v1/absences/{id}': {
+            const absence = absences.find((a) => a.id === absenceRoute?.[1]);
+            if (!staffRole) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!absence || !reachable(absence.doctor.id)) {
+              sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
+            } else {
+              absences = absences.filter((a) => a !== absence);
+              res.statusCode = 204;
+              res.end();
+            }
+            return;
+          }
 
           case 'GET /v1/availability': {
             const from = new Date(query.get('from') ?? '');
@@ -285,7 +479,7 @@ export function mockApi(): Plugin {
             const minutes = settings.appointmentMinutes;
             const times = DOCTORS.filter((d) => !doctorId || d.id === doctorId)
               .flatMap((doctor) =>
-                workingStarts(doctor.id, from, to, minutes)
+                workingStarts(hoursOf(doctor.id), from, to, minutes)
                   .filter((start) => isOffered(doctor.id, start))
                   .map((start) => ({
                     doctor,
@@ -401,6 +595,76 @@ export function mockApi(): Plugin {
                 ).toISOString(),
               });
               sendJson(res, 200, appointment);
+            }
+            return;
+          }
+
+          case 'GET /v1/users': {
+            const role = query.get('role');
+            const isActive = query.get('isActive');
+            const items = users.filter(
+              (u) =>
+                (!role || u.role === role) &&
+                (isActive === null || String(u.isActive) === isActive),
+            );
+            if (!isAdmin) sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            else sendJson(res, 200, page(items, query));
+            return;
+          }
+
+          // The token is shown once; nothing is sent. An address that has an account or an open
+          // invitation answers 409, as the backend will.
+          case 'POST /v1/users/invitations': {
+            const body = (await readJson(req)) as Record<string, string>;
+            const email = (body.email ?? '').trim().toLowerCase();
+            if (!isAdmin) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!email || !['STAFF', 'DOCTOR', 'ADMIN'].includes(body.role ?? '')) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (users.some((u) => u.email === email) || invitedEmails.has(email)) {
+              sendJson(res, 409, apiError('CONFLICT', 'Exists.'));
+            } else {
+              invitedEmails.add(email);
+              sendJson(res, 201, {
+                id: crypto.randomUUID(),
+                email,
+                role: body.role,
+                token: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
+                  'base64url',
+                ),
+                expiresAt: new Date(Date.now() + 72 * HOUR).toISOString(),
+              });
+            }
+            return;
+          }
+
+          case 'PATCH /v1/users/{id}/role':
+          case 'POST /v1/users/{id}/deactivate':
+          case 'POST /v1/users/{id}/reactivate': {
+            const user = users.find((u) => u.id === userRoute?.[1]);
+            const kind = userRoute?.[2];
+            const body = kind === 'role' ? ((await readJson(req)) as Record<string, string>) : {};
+            if (!isAdmin) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!user) {
+              sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
+            } else if (kind === 'role' && !['STAFF', 'DOCTOR', 'ADMIN'].includes(body.role ?? '')) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (kind === 'role' && user.role === 'PATIENT') {
+              sendJson(res, 409, apiError('ROLE_CHANGE_NOT_ALLOWED', 'Not allowed.'));
+            } else if (kind === 'role' && body.role !== 'ADMIN' && lastAdmin(user)) {
+              sendJson(res, 409, apiError('LAST_ADMIN', 'Last admin.'));
+            } else if (kind === 'deactivate' && lastAdmin(user)) {
+              sendJson(res, 409, apiError('LAST_ADMIN', 'Last admin.'));
+            } else if (
+              (kind === 'deactivate' && !user.isActive) ||
+              (kind === 'reactivate' && user.isActive)
+            ) {
+              sendJson(res, 409, apiError('CONFLICT', 'Unchanged.'));
+            } else {
+              if (kind === 'role') user.role = body.role as Role;
+              else user.isActive = kind === 'reactivate';
+              sendJson(res, 200, user);
             }
             return;
           }
