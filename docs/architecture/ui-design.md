@@ -332,7 +332,12 @@ effort, including older people and people who are unwell. Code, comments and doc
    form patterns.
 3. **Done**: `AppLayout` (header, navigation, account menu) and the patient screens `/appointments` (overview),
    `/appointments/book` and `/appointments/:id/reschedule` (#25).
-4. **Done, `/staff/appointments` (#178)**: the practice's appointment list (one week, doctor and status filter in the
+4. **Done, `/staff` (#176)**: working hours per weekday (up to 5 ranges, 5-minute steps, Europe/Berlin) and whole-day
+   absences of one doctor. Staff choose the doctor (`?doctor=<id>`); a doctor sees only their own plan, and the
+   backend enforces that as well. The checks in `src/staff/schedule.ts` only save a round trip: the server decides.
+   Errors use the fixed texts of the page, never the server message. Not built: absences with times of day (the API
+   allows them; the page lists them but creates whole days only).
+5. **Done, `/staff/appointments` (#178)**: the practice's appointment list (one week, doctor and status filter in the
    query string), booking for a patient by e-mail or for a guest by name and phone, cancel and reschedule until the
    start (BR-11, BR-22). It reuses `AvailabilityBrowser` and `AppointmentCard`; `StaffTimeDialog` replaces
    `TimeDialog` because the practice speaks about a third person and has no online deadline. The patient or guest is
@@ -340,7 +345,7 @@ effort, including older people and people who are unwell. Code, comments and doc
    URL. Texts come from a fixed map in `src/staff/appointments.ts` (e.g. a `404` on a booking means the patient
    e-mail), never from the server. `DOCTOR` sees the list and may cancel or move, but does not book (A08 is
    `PATIENT` and `STAFF` only).
-5. **Done, `/admin` (#177)**: the accounts with the filters role and status, paging (20 per page, in the query
+6. **Done, `/admin` (#177)**: the accounts with the filters role and status, paging (20 per page, in the query
    string), role change, deactivation and reactivation, each behind a confirmation dialog that shows its own error
    (a toast would be inert behind a modal). **Invitations** (A16) are the only way to create staff, doctor and admin
    accounts: the form asks for name, e-mail address and role (`STAFF`, `DOCTOR`, `ADMIN`, never `PATIENT`). The
@@ -349,7 +354,6 @@ effort, including older people and people who are unwell. Code, comments and doc
    never goes into a URL. A patient account offers the role change too, because the refusal
    (`ROLE_CHANGE_NOT_ALLOWED`) is the backend's decision and its message teaches the admin that practice accounts come
    from invitations. Not built: MFA reset of another account and the audit log view (both optional in #26).
-6. **Next**: the working hours and absences page of doctors (#176) on the same shell.
 7. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 

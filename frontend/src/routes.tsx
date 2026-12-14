@@ -1,6 +1,6 @@
 import { Flex, Spinner } from '@radix-ui/themes';
 import { Outlet, type RouteObject } from 'react-router';
-import { guestOnly, mfaPending, requireRole, toHome } from './auth/guards';
+import { guestOnly, mfaPending, toHome } from './auth/guards';
 import { logoutAction } from './auth/logout';
 import { loadSession } from './auth/session';
 import { ToastRouteSync } from './components/Toasts';
@@ -20,7 +20,7 @@ import {
 } from './pages/patient/AppointmentsPage';
 import { BookPage, bookAction, bookLoader } from './pages/patient/BookPage';
 import { ReschedulePage, rescheduleAction, rescheduleLoader } from './pages/patient/ReschedulePage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
+import { StaffPage, staffAction, staffLoader } from './pages/staff/StaffPage';
 import {
   StaffAppointmentsPage,
   staffAppointmentsAction,
@@ -104,8 +104,9 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'staff',
-            loader: requireRole(['STAFF', 'DOCTOR']),
-            element: <PlaceholderPage title="Praxis" ticket="#26" />,
+            loader: staffLoader,
+            action: staffAction,
+            element: <StaffPage />,
           },
           {
             path: 'staff/appointments',
