@@ -61,6 +61,17 @@ Needs git, docker, cosign (`COSIGN=<path>` if it is not on the PATH) and python3
 
 `make test-package` tests the structure check itself without Docker (eleven cases: a missing file, a changed file, an extra entry, a key, a `.env`, a mismatch of reference and digest, a missing report, a different public key and more).
 
+## Deploying the images of the package
+
+```sh
+unzip team-<nr>.zip -d abgabe && unzip abgabe/repository.zip -d abgabe/repo && cd abgabe/repo/doctorholiday
+make up IMAGE_SOURCE=archive ARCHIVE_DIR=../../Image
+```
+
+`make up` then uses the two `.tar` files instead of building (#186). `scripts/k8s-load-package-images.sh` checks each archive against `SHA256SUMS`, checks that `image-ref.txt` names this project's image by the digest in `digest.txt`, loads it, requires that the loaded image id equals `digest.txt`, and tags it like the local images so the committed manifests stay unchanged. After `kind load`, `scripts/k8s-check-loaded-images.sh` compares the layers of each image in the kind node with those in Docker. A missing or changed file stops it with a message that names the file. It needs no registry, no build, no git and no Python.
+
+The signature is **not** checked on this path: it is made over the registry digest, which a loaded image does not have. Verify it with the key and the bundle of the package while GHCR is reachable (`make package-check` does), or deploy with `IMAGE_SOURCE=registry`, which verifies it first. The base images, the kind node image and the Calico and Traefik manifests are still downloaded, so the path is registry-free, not network-free.
+
 ## Limits
 
 - **Verification of a loaded image needs the registry.** A loaded image has no registry digest, and the signature is over that digest. `cosign verify` therefore checks the reference in `image-ref.txt` against GHCR with the key of the package; `image.bundle` and `attestation.bundle` hold the signature and the SBOM attestation as evidence next to it (no transparency log, D-10).

@@ -65,16 +65,39 @@ from the package, Gitleaks over the extracted package).
 5. **`make up` from the ZIP printed `fatal: not a git repository`** twice, because the image build asks git for the
    revision and `repository.zip` has no `.git` (as `git archive` makes it). Harmless, but alarming to read. The build now
    falls back to the revision label `no-git` without the message.
-6. **The README promised a deployment from the `.tar` files that does not exist.** It said "kommt mit dem Paket aus #51".
-   `make up` knows two image sources: it builds from the checkout (`IMAGE_SOURCE=local`, the default) or pulls the signed
-   images from GHCR by digest (`registry`). It does not use the `.tar` files. The README now says what the package is
-   for: open `repository.zip` and run `make up`, and use the `.tar` files to compare image id and digest and to verify the
-   signature. **Open decision:** a third source `archive` (load the `.tar` files and deploy them, which would run exactly
-   the signed images offline) is a small change; it is not built.
+6. **The README promised a deployment from the `.tar` files that did not exist.** It said "kommt mit dem Paket aus #51".
+   `make up` knew two image sources: it builds from the checkout (`IMAGE_SOURCE=local`, the default) or pulls the signed
+   images from GHCR by digest (`registry`); it never used the `.tar` files. Resolved by #186: a third source `archive`,
+   see path 2b.
+
+### Path 2b: the signed images from the package, 14 December 2026
+
+`make up IMAGE_SOURCE=archive ARCHIVE_DIR=<package>/Image` (#186), in the same kind of fresh container: the repository
+from a `git archive` (no `.git`, like `repository.zip`), the `Image/` folder and `SHA256SUMS` of the package of path 2
+mounted read-only. Log: [`dry-run-archive-2026-12-14.log`](../presentation/dry-run-archive-2026-12-14.log).
+
+| Step | Result |
+| :--- | :--- |
+| `make archive-images` without `ARCHIVE_DIR` | stops: "IMAGE_SOURCE=archive needs ARCHIVE_DIR=..." |
+| `make up IMAGE_SOURCE=archive ARCHIVE_DIR=...` | `Ready` after 218 s; both loaded image ids equal `digest.txt`; the node holds the same layers (7 and 13) |
+| second `make up` | `Ready` after 43 s |
+| `make verify`, `make smoke` | all checks passed, the first login became `ADMIN` |
+| `make down` | ok |
+
+Damaged packages were tried on the loading script alone: a missing archive, an archive that is not the one of
+`SHA256SUMS`, a changed `digest.txt` and a reference to another project each stop it with a message that names the file;
+without `SHA256SUMS` it notes that and still checks the rest. The layer check was tried against the running cluster: it
+fails for an image with other layers, for an image that is not in the node and for a missing node.
+
+7. **The pod's `imageID` is not `digest.txt`, and that is fine.** The first check compared the `imageID` of the pods with
+   `digest.txt` and failed. containerd records its own digest when it imports an archive (`import-<date>@sha256:...`), so it
+   never equals the digest of the registry image. The layer ids (diff ids) stay the same on import and identify the
+   content, so `scripts/k8s-check-loaded-images.sh` compares those. The signature is still not checked on this path
+   (`docs/report/submission.md`, "Deploying the images of the package").
 
 ## What this run did not cover
 
-- **Offline.** Both runs had internet: base images, the kind node image and the Calico and Traefik manifests were
+- **Offline.** All runs had internet: base images, the kind node image and the Calico and Traefik manifests were
   downloaded. Nothing in the README claims otherwise (section "Offline-Weg").
 - **The package with the real team number and a synced `evidence/`.** The run used team 99 and `--allow-unsynced-evidence`
   (D-09). The steps in `submission.md` before the submission are still to be done once.
