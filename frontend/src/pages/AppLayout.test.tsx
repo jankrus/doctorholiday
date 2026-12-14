@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { baseHandlers } from '../test/appointments';
@@ -36,7 +36,9 @@ describe('app layout', () => {
     renderRoute('/appointments');
 
     const account = await screen.findByRole('button', { name: 'Erika Mustermann' });
-    expect(account).toHaveTextContent('EM');
+    // The initials come from the Avatar fallback, which Radix Themes shows only after the image
+    // status has changed to "error" (one tick later), so wait for them.
+    await waitFor(() => expect(account).toHaveTextContent('EM'));
     expect(screen.queryByRole('button', { name: 'Abmelden' })).toBeNull();
 
     await userEvent.click(account);
