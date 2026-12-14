@@ -36,7 +36,7 @@ Doctor Holiday ist ein Terminbuchungssystem für **eine** Arztpraxis mit den Rol
 
 | Schicht | Technik | Entscheidung |
 | :--- | :--- | :--- |
-| Frontend | React 18, TypeScript, Vite 8, Radix Themes, React Router 7, ausgeliefert von `nginx-unprivileged` | [ADR-001](../architecture/adr/ADR-001-tech-stack.md), [ADR-004](../architecture/adr/ADR-004-frontend-libraries.md) |
+| Frontend | React 19, TypeScript, Vite 8, Radix Themes, React Router 8, ausgeliefert von `nginx-unprivileged` | [ADR-001](../architecture/adr/ADR-001-tech-stack.md), [ADR-004](../architecture/adr/ADR-004-frontend-libraries.md) |
 | Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2 (synchron, psycopg 3), Argon2id | ADR-001, [ADR-003](../architecture/adr/ADR-003-synchronous-data-access.md) |
 | Python-Werkzeuge | `uv` mit `uv.lock` | [ADR-002](../architecture/adr/ADR-002-python-package-manager.md) |
 | Datenbank | PostgreSQL 16 | ADR-001, [database.md](../architecture/database.md) |
@@ -287,7 +287,7 @@ Dieses Kapitel nennt alles, was bewusst nicht dem Stand einer Produktivumgebung 
 | **Evidence auf eigenem Branch, nicht auf `main`** (D-09) | Ein Bot mit Schreibrecht auf `main` wäre ein Loch im Ruleset. | Bis zum Zusammenführen vor der Abgabe zeigt `main` nur Platzhalter. | Ein dediziertes Artefakt-Archiv |
 | **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen erst mit Einladungen (#55, #18); Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
 | **Vite 8 und Vitest 5, `argon2-cffi` statt `passlib`** (D-01, D-02) | Neuere Versionen wegen bekannter Lücken bzw. weil `passlib` nicht gepflegt wird. | keines für die Sicherheit | – |
-| **Frontend-Major-Versionen ignoriert** | React 19, ESLint 9, jsdom 30, TypeScript 6 und andere brauchen eine abgestimmte Migration (Tabelle in [.github/workflows/README.md](../../.github/workflows/README.md)). | Technische Schuld bei den Werkzeugen, nicht bei der Laufzeit. | Geplante Migration |
+| **Frontend-Major-Versionen ignoriert** | ESLint 9, jsdom 30, TypeScript 6 und andere brauchen eine abgestimmte Migration (Tabelle in [.github/workflows/README.md](../../.github/workflows/README.md)). | Technische Schuld bei den Werkzeugen, nicht bei der Laufzeit. | Geplante Migration |
 
 ### Scanner-Ausnahmen
 
