@@ -1,5 +1,5 @@
 import { Box, Button, Card, Checkbox, Flex, Text, TextField } from '@radix-ui/themes';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Form,
   redirect,
@@ -121,9 +121,13 @@ export function MfaPage() {
  */
 function useAttemptKey(result: FormResult | undefined): number {
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
+  const [seen, setSeen] = useState(result);
+  // A new result is noticed while rendering (not in an effect, which would render twice): React
+  // re-renders at once with the new state, before anything is committed.
+  if (result !== seen) {
+    setSeen(result);
     if (result?.error || result?.fieldError) setAttempt((n) => n + 1);
-  }, [result]);
+  }
   return attempt;
 }
 
