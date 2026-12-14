@@ -23,6 +23,9 @@ FRONTEND_LOCAL_REF := ghcr.io/jankrus/doctorholiday-frontend:dev
 # reports/images/<component>/image-ref.txt (the deploy job of the pipeline, #43): they are verified
 # with cosign first and the cluster pulls them itself. Set GHCR_USER and GHCR_TOKEN to give the
 # cluster a pull secret (needed as soon as the packages are private).
+# archive = load the signed image archives of the submission package (#186): ARCHIVE_DIR is the
+# Image folder of the unzipped package. Needs no registry and no build; the signature is not
+# checked there (scripts/k8s-load-package-images.sh says what is).
 IMAGE_SOURCE ?= local
 # No provenance attestation in the local image: `kind load` cannot import an image index that carries
 # one. Docker versions without BuildKit do not know the flag at all, so it is only passed if it exists.
@@ -31,6 +34,9 @@ BUILD_FLAGS := $(shell docker build --help 2> /dev/null | grep -q -e --provenanc
 ifeq ($(IMAGE_SOURCE),registry)
 IMAGES_TARGET := registry-images
 K8S_DIR := .cache/k8s-registry
+else ifeq ($(IMAGE_SOURCE),archive)
+IMAGES_TARGET := archive-images
+K8S_DIR := infrastructure/k8s
 else
 IMAGES_TARGET := images
 K8S_DIR := infrastructure/k8s
@@ -94,6 +100,15 @@ db-config: namespace ## ConfigMaps for the database init script and the migratio
 images: ## Build the images and load them into the cluster (#28, #42)
 	docker build $(BUILD_FLAGS) --tag $(BACKEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD) backend
 	docker build $(BUILD_FLAGS) --tag $(FRONTEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD) frontend
+	@mkdir -p .cache
+	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
+	kind load image-archive .cache/images.tar --name $(CLUSTER)
+
+# The signed images of the pipeline from the submission package instead of a build (#186). They are
+# checked against the files of the package, tagged like the local images and loaded the same way.
+archive-images: ## Load the image archives of the submission package into the cluster: ARCHIVE_DIR=<package>/Image (#186)
+	@test -n "$(ARCHIVE_DIR)" || { echo "IMAGE_SOURCE=archive needs ARCHIVE_DIR=<unzipped package>/Image"; exit 1; }
+	scripts/k8s-load-package-images.sh "$(ARCHIVE_DIR)" $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 	@mkdir -p .cache
 	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 	kind load image-archive .cache/images.tar --name $(CLUSTER)
