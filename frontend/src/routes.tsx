@@ -50,7 +50,8 @@ export const routes: RouteObject[] = [
       </Flex>
     ),
     children: [
-      { index: true, loader: toHome },
+      // Redirect only; `element: null` says so (React Router 8 warns about a leaf without one).
+      { index: true, loader: toHome, element: null },
       {
         element: <AuthLayout />,
         children: [

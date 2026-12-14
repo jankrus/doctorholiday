@@ -1,12 +1,12 @@
 # frontend
 
-React 18 + TypeScript SPA built with Vite into static assets, served by nginx-unprivileged (#28).
+React 19 + TypeScript SPA built with Vite into static assets, served by nginx-unprivileged (#28).
 Libraries and versions: [ADR-001](../docs/architecture/adr/ADR-001-tech-stack.md) and
-[ADR-004](../docs/architecture/adr/ADR-004-frontend-libraries.md) (Radix Themes, React Router 7, `openapi-fetch`).
+[ADR-004](../docs/architecture/adr/ADR-004-frontend-libraries.md) (Radix Themes, React Router 8, `openapi-fetch`).
 
 ## Setup
 
-Requires Node.js 22.13+ (`engines` in `package.json`; `.nvmrc` selects it for nvm). Install exactly what the
+Requires Node.js 22.22+ (`engines` in `package.json`, React Router 8 needs it; `.nvmrc` selects it for nvm). Install exactly what the
 lockfile pins:
 
 ```sh
