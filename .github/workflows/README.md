@@ -119,7 +119,6 @@ The Docker entries ignore versions that conflict with the pins fixed elsewhere: 
 | `eslint`, `@eslint/js`, `eslint-plugin-react-hooks` | 9 and later (plugin 6 and later) | ESLint 8 is end of life; the three move together | [#172](https://github.com/jankrus/doctorholiday/issues/172) migrate ESLint |
 | `jsdom` | 30 and later | needed Node 22.14 while the pin was 22.13; the pin is 22.22 since #171 | lift the ignore after a test run with jsdom 30 |
 | `typescript` | 6 and later | `openapi-typescript` 7.13 does not allow TypeScript 6 or 7 in its peer range, `npm ci` fails (#145) | [#152](https://github.com/jankrus/doctorholiday/issues/152), when `openapi-typescript` supports it |
-| `@testing-library/jest-dom` | 7 and later | breaking changes: `@testing-library/dom` becomes a required peer, vitest an optional peer (#146) | [#151](https://github.com/jankrus/doctorholiday/issues/151), adapt the test setup, then lift the ignore |
 
 ## Open points
 
