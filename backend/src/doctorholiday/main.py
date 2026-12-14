@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 
-from doctorholiday.api import appointments, audit, auth, directory, health, schedule
+from doctorholiday.api import appointments, audit, auth, directory, health, schedule, users
 from doctorholiday.auth.policy import enforce_default_deny
 from doctorholiday.config import Settings
 from doctorholiday.db import create_db_engine, create_session_factory
@@ -55,5 +55,6 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(schedule.router)
     app.include_router(appointments.router)
     app.include_router(audit.router)
+    app.include_router(users.router)
     enforce_default_deny(app)
     return app

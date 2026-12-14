@@ -1,4 +1,5 @@
-"""Register, login, logout, the current session and password change (A01, A03, A06, A22, A23).
+"""Register, login, logout, the current session, password change and deletion of the own patient
+account (A01, A03, A06, A22, A23, A24).
 
 The first successful login while no admin exists becomes ADMIN (#15). Not here yet: MFA, CSRF
 protection, invitations. Search for MVP-TEMP to find the temporary shortcuts.
@@ -7,13 +8,19 @@ protection, invitations. Search for MVP-TEMP to find the temporary shortcuts.
 import logging
 import uuid
 from datetime import timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from doctorholiday.api.common import NO_STORE, client_ip
-from doctorholiday.auth.dependencies import ActiveUser, CurrentSession, reject_session
+from doctorholiday.auth.dependencies import (
+    ActiveUser,
+    CurrentSession,
+    reject_session,
+    require_roles,
+)
 from doctorholiday.auth.passwords import (
     hash_password,
     is_common_password,
@@ -38,7 +45,7 @@ from doctorholiday.auth.sessions import (
 )
 from doctorholiday.config import Settings
 from doctorholiday.db import DbSession
-from doctorholiday.errors import ErrorCode, error_response
+from doctorholiday.errors import ErrorCode, error_response, not_found
 from doctorholiday.models import (
     AuditAction,
     AuditOutcome,
@@ -47,7 +54,13 @@ from doctorholiday.models import (
     SessionState,
     User,
 )
-from doctorholiday.repositories import admin_bootstrap, practice_settings, sessions, users
+from doctorholiday.repositories import (
+    admin_bootstrap,
+    appointments,
+    practice_settings,
+    sessions,
+    users,
+)
 from doctorholiday.repositories.audit import audit_target, record_event
 from doctorholiday.repositories.errors import EmailAlreadyRegisteredError
 from doctorholiday.validation import DisplayName, Email, NewPassword, Password, RequestModel
@@ -71,6 +84,13 @@ class LoginRequest(RequestModel):
 class PasswordChangeRequest(RequestModel):
     current_password: Password = Field(alias="currentPassword")
     new_password: NewPassword = Field(alias="newPassword")
+
+
+class AccountDeleteRequest(RequestModel):
+    password: Password
+
+
+PatientUser = Annotated[User, Depends(require_roles(Role.PATIENT))]
 
 
 class CurrentUser(BaseModel):
@@ -412,4 +432,86 @@ def change_password(
     logger.info("password changed", extra={"userId": str(user.id)})
     response = Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)
     set_session_cookie(response, token)
+    return response
+
+
+@router.post(
+    "/account/delete", operation_id="deleteOwnAccount", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_own_account(
+    body: AccountDeleteRequest, user: PatientUser, request: Request, db: DbSession
+) -> Response:
+    """Erase the patient's own account (BR-13, GDPR Art. 17). Staff accounts are deactivated by an
+    admin instead (A18), so only `PATIENT` may call this."""
+    settings: Settings = request.app.state.settings
+    ip = client_ip(request)
+    target = audit_target("user", user.id)
+    # The same per-user limit as the password change: both re-authenticate with the password.
+    limiter = RateLimiter(db, (reauthentication_limit(settings), user_key(user.id)))
+    if (retry_after := limiter.retry_after()) is not None:
+        record_event(
+            db,
+            action=AuditAction.ACCOUNT_DELETED,
+            outcome=AuditOutcome.FAILURE,
+            actor_id=user.id,
+            target=target,
+            ip=ip,
+            details={"reason": "RATE_LIMITED"},
+        )
+        logger.info("account deletion rate limited", extra={"userId": str(user.id)})
+        return _rate_limited(request, retry_after)
+
+    credential = users.get_credential(db, user.id)
+    if credential is None or not verify_password(
+        credential.password_hash, body.password.get_secret_value()
+    ):
+        if locked := limiter.count():
+            logger.warning("re-authentication lockout started", extra={"scopes": locked})
+        record_event(
+            db,
+            action=AuditAction.ACCOUNT_DELETED,
+            outcome=AuditOutcome.FAILURE,
+            actor_id=user.id,
+            target=target,
+            ip=ip,
+            details={"reason": "WRONG_PASSWORD"},
+        )
+        logger.info("account deletion failed: re-authentication", extra={"userId": str(user.id)})
+        # Returned, not raised: raising would roll back the audit event and the counter.
+        return error_response(
+            request,
+            status.HTTP_403_FORBIDDEN,
+            ErrorCode.REAUTHENTICATION_FAILED,
+            "The password is incorrect.",
+        )
+    limiter.reset(RateLimitScope.REAUTHENTICATION_USER)
+
+    # One transaction. The row lock makes a concurrent booking for this patient wait and then see
+    # the deleted account (users.lock_user), so no new appointment escapes the cancellation.
+    row = users.lock_existing_user(db, user.id)
+    if row is None:  # pragma: no cover - the session check above saw the account a moment ago
+        raise not_found()
+    for appointment_id in appointments.cancel_future_for_patient(db, user.id):
+        record_event(
+            db,
+            action=AuditAction.APPOINTMENT_CANCELLED,
+            outcome=AuditOutcome.SUCCESS,
+            actor_id=user.id,
+            target=audit_target("appointment", appointment_id),
+            ip=ip,
+            details={"reason": "ACCOUNT_DELETED"},
+        )
+    users.erase_user(db, row)
+    sessions.delete_all_sessions(db, user_id=user.id)
+    record_event(
+        db,
+        action=AuditAction.ACCOUNT_DELETED,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=user.id,
+        target=target,
+        ip=ip,
+    )
+    logger.info("account deleted", extra={"userId": str(user.id)})
+    response = Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)
+    clear_session_cookie(response)
     return response

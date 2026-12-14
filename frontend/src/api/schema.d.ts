@@ -919,8 +919,8 @@ export interface components {
             appointmentAccessUntil?: components["schemas"]["Timestamp"];
             /**
              * @description `ADMIN` in `ACTIVE` only: `true` while the practice settings were never saved (BR-18).
-             *     The client then shows the setup page; absent otherwise. **MVP-TEMP:** not returned
-             *     yet, because `PUT /api/v1/settings` does not exist yet.
+             *     The client then shows the setup page; absent otherwise. The first successful
+             *     `PUT /api/v1/settings` of any admin ends it for everyone.
              */
             setupRequired?: boolean;
         };
@@ -2075,6 +2075,8 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
+                    /** @description Only if admins change their own account, whose sessions are all deleted. */
+                    "Set-Cookie": components["headers"]["ClearSessionCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2106,6 +2108,8 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
+                    /** @description Only if admins change their own account, whose sessions are all deleted. */
+                    "Set-Cookie": components["headers"]["ClearSessionCookie"];
                     [name: string]: unknown;
                 };
                 content: {

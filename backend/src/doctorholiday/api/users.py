@@ -1,0 +1,345 @@
+"""User management for the admin (#18): list users (A15), change the role (A17), deactivate (A18),
+reactivate (A33) and reset another user's MFA (A25).
+
+Rules: BR-13 (deleted accounts count as nonexistent: `404`), BR-15 and the role assignment rules
+in roles-and-permissions.md (last-admin protection, no promotion of `PATIENT` accounts), BR-16
+(MFA reset). Role change, deactivation and MFA reset delete all sessions of the target at once;
+if admins act on their own account, they are logged out too.
+
+Refusals by a business rule (`409`) are returned, not raised, so their audit event is kept.
+Invitations (A16) are #55, password reset codes (A34) #61.
+"""
+
+import logging
+import uuid
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.responses import JSONResponse
+
+from doctorholiday.api.common import (
+    DEFAULT_LIMIT,
+    NO_STORE,
+    CamelRequest,
+    Limit,
+    Offset,
+    Page,
+    ResponseModel,
+    UtcDatetime,
+    client_ip,
+)
+from doctorholiday.auth.dependencies import require_roles
+from doctorholiday.auth.sessions import clear_session_cookie
+from doctorholiday.db import DbSession
+from doctorholiday.errors import FORBIDDEN_MESSAGE, ErrorCode, error_response, not_found
+from doctorholiday.models import AuditAction, AuditOutcome, Role
+from doctorholiday.models import User as UserRow
+from doctorholiday.repositories import sessions, users
+from doctorholiday.repositories.audit import audit_target, record_event
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/v1/users", tags=["users"])
+
+AdminUser = Annotated[UserRow, Depends(require_roles(Role.ADMIN))]
+
+# Filters of the list (`role`, `isActive` in openapi.yaml).
+RoleFilter = Annotated[Role | None, Query(alias="role")]
+ActiveFilter = Annotated[bool | None, Query(alias="isActive")]
+
+# `PracticeRole` in openapi.yaml: `PATIENT` is never assigned (role assignment rule 2), so it fails
+# validation with `422` like any other value outside the enum.
+PracticeRole = Literal["STAFF", "DOCTOR", "ADMIN"]
+
+
+class User(ResponseModel):
+    """`User` in openapi.yaml. Never carries password hash, MFA secret or recovery codes."""
+
+    id: uuid.UUID
+    email: str
+    display_name: str | None = None
+    role: Role
+    is_active: bool
+    mfa_enabled: bool
+    created_at: UtcDatetime
+
+    @classmethod
+    def of(cls, row: UserRow, *, mfa_enabled: bool) -> "User":
+        return cls(
+            id=row.id,
+            # Deleted accounts, the only ones without an e-mail, are never returned.
+            email=row.email or "",
+            display_name=row.display_name,
+            role=row.role,
+            is_active=row.is_active,
+            mfa_enabled=mfa_enabled,
+            created_at=row.created_at,
+        )
+
+
+class RoleChangeRequest(CamelRequest):
+    role: PracticeRole
+
+
+_MESSAGES = {
+    ErrorCode.LAST_ADMIN: "The last active admin can be neither demoted nor deactivated.",
+    ErrorCode.ROLE_CHANGE_NOT_ALLOWED: "The role of a patient account cannot be changed.",
+    ErrorCode.CONFLICT: "The account is already in this state.",
+    ErrorCode.MFA_NOT_ENABLED: "This account has no two-factor authentication to reset.",
+}
+
+
+def _refuse(
+    db: DbSession,
+    request: Request,
+    *,
+    admin: UserRow,
+    action: AuditAction,
+    target_id: uuid.UUID,
+    code: ErrorCode,
+) -> JSONResponse:
+    """`409` for a business rule, audited as a failure of `action` with the code as reason."""
+    record_event(
+        db,
+        action=action,
+        outcome=AuditOutcome.FAILURE,
+        actor_id=admin.id,
+        target=audit_target("user", target_id),
+        ip=client_ip(request),
+        details={"reason": code.value},
+    )
+    logger.info("user management refused", extra={"action": action, "reason": code})
+    return error_response(request, status.HTTP_409_CONFLICT, code, _MESSAGES[code])
+
+
+def _done(
+    db: DbSession,
+    request: Request,
+    response: Response,
+    *,
+    admin: UserRow,
+    action: AuditAction,
+    target: UserRow,
+    details: dict[str, str] | None = None,
+) -> User:
+    record_event(
+        db,
+        action=action,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=admin.id,
+        target=audit_target("user", target.id),
+        ip=client_ip(request),
+        details=details,
+    )
+    logger.info("user management action", extra={"action": action, "userId": str(target.id)})
+    response.headers.update(NO_STORE)
+    return User.of(target, mfa_enabled=users.is_mfa_enabled(db, target.id))
+
+
+def _end_sessions(db: DbSession, response: Response, *, admin: UserRow, target: UserRow) -> None:
+    """Delete every session of the target (role assignment rule 5). If that includes the caller's
+    own, the response clears the cookie as well."""
+    sessions.delete_all_sessions(db, user_id=target.id)
+    if target.id == admin.id:
+        clear_session_cookie(response)
+
+
+@router.get(
+    "",
+    operation_id="listUsers",
+    response_model=Page[User],
+    response_model_exclude_none=True,
+)
+def list_users(
+    _admin: AdminUser,
+    response: Response,
+    db: DbSession,
+    role: RoleFilter = None,
+    is_active: ActiveFilter = None,
+    limit: Limit = DEFAULT_LIMIT,
+    offset: Offset = 0,
+) -> Page[User]:
+    rows, total = users.page_users(db, limit=limit, offset=offset, role=role, is_active=is_active)
+    response.headers.update(NO_STORE)
+    return Page(
+        limit=limit,
+        offset=offset,
+        total=total,
+        items=[User.of(row, mfa_enabled=mfa_enabled) for row, mfa_enabled in rows],
+    )
+
+
+@router.patch(
+    "/{id}/role",
+    operation_id="changeUserRole",
+    response_model=User,
+    response_model_exclude_none=True,
+)
+def change_role(
+    id: uuid.UUID,  # path parameter name of the contract
+    body: RoleChangeRequest,
+    admin: AdminUser,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> object:
+    # Lock order: the active admins, then the target (users.lock_active_admins).
+    admins = users.lock_active_admins(db)
+    target = users.lock_existing_user(db, id)
+    if target is None:
+        raise not_found()
+    new_role = Role(body.role)
+    refusal = None
+    if target.role is Role.PATIENT:
+        # Patient and staff identities stay separate (role assignment rule 2).
+        refusal = ErrorCode.ROLE_CHANGE_NOT_ALLOWED
+    elif target.role is new_role:
+        refusal = ErrorCode.CONFLICT
+    elif admins == {target.id}:
+        # The only active admin, and the new role is not ADMIN (it differs from the current one).
+        refusal = ErrorCode.LAST_ADMIN
+    if refusal is not None:
+        return _refuse(
+            db,
+            request,
+            admin=admin,
+            action=AuditAction.ROLE_CHANGED,
+            target_id=target.id,
+            code=refusal,
+        )
+
+    old_role = target.role
+    target.role = new_role
+    db.flush()
+    _end_sessions(db, response, admin=admin, target=target)
+    return _done(
+        db,
+        request,
+        response,
+        admin=admin,
+        action=AuditAction.ROLE_CHANGED,
+        target=target,
+        details={"oldRole": old_role.value, "newRole": new_role.value},
+    )
+
+
+@router.post(
+    "/{id}/deactivate",
+    operation_id="deactivateUser",
+    response_model=User,
+    response_model_exclude_none=True,
+)
+def deactivate_user(
+    id: uuid.UUID,  # path parameter name of the contract
+    admin: AdminUser,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> object:
+    admins = users.lock_active_admins(db)
+    target = users.lock_existing_user(db, id)
+    if target is None:
+        raise not_found()
+    refusal = None
+    if not target.is_active:
+        refusal = ErrorCode.CONFLICT
+    elif admins == {target.id}:
+        refusal = ErrorCode.LAST_ADMIN
+    if refusal is not None:
+        return _refuse(
+            db,
+            request,
+            admin=admin,
+            action=AuditAction.USER_DEACTIVATED,
+            target_id=target.id,
+            code=refusal,
+        )
+
+    target.is_active = False
+    db.flush()
+    _end_sessions(db, response, admin=admin, target=target)
+    return _done(
+        db, request, response, admin=admin, action=AuditAction.USER_DEACTIVATED, target=target
+    )
+
+
+@router.post(
+    "/{id}/reactivate",
+    operation_id="reactivateUser",
+    response_model=User,
+    response_model_exclude_none=True,
+)
+def reactivate_user(
+    id: uuid.UUID,  # path parameter name of the contract
+    admin: AdminUser,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> object:
+    target = users.lock_existing_user(db, id)
+    if target is None:
+        raise not_found()
+    if target.is_active:
+        return _refuse(
+            db,
+            request,
+            admin=admin,
+            action=AuditAction.USER_REACTIVATED,
+            target_id=target.id,
+            code=ErrorCode.CONFLICT,
+        )
+    # Role, password and MFA were never touched by the deactivation; no session is restored.
+    target.is_active = True
+    db.flush()
+    return _done(
+        db, request, response, admin=admin, action=AuditAction.USER_REACTIVATED, target=target
+    )
+
+
+@router.post(
+    "/{id}/mfa/reset",
+    operation_id="resetUserMfa",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def reset_mfa(id: uuid.UUID, admin: AdminUser, request: Request, db: DbSession) -> Response:
+    if id == admin.id:
+        # Never the own account, so a stolen admin session cannot replace the admin's second
+        # factor (BR-16). Returned, not raised, so the ACCESS_DENIED event is kept.
+        record_event(
+            db,
+            action=AuditAction.ACCESS_DENIED,
+            outcome=AuditOutcome.DENIED,
+            actor_id=admin.id,
+            target=audit_target("user", admin.id),
+            ip=client_ip(request),
+            details={"operationId": "resetUserMfa", "reason": "OWN_ACCOUNT"},
+        )
+        logger.info("own MFA reset refused", extra={"userId": str(admin.id)})
+        return error_response(
+            request, status.HTTP_403_FORBIDDEN, ErrorCode.FORBIDDEN, FORBIDDEN_MESSAGE
+        )
+    target = users.lock_existing_user(db, id)
+    if target is None:
+        raise not_found()
+    if not users.has_mfa_data(db, target.id):
+        return _refuse(
+            db,
+            request,
+            admin=admin,
+            action=AuditAction.MFA_RESET,
+            target_id=target.id,
+            code=ErrorCode.MFA_NOT_ENABLED,
+        )
+
+    users.reset_mfa(db, target.id)
+    sessions.delete_all_sessions(db, user_id=target.id)
+    record_event(
+        db,
+        action=AuditAction.MFA_RESET,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=admin.id,
+        target=audit_target("user", target.id),
+        ip=client_ip(request),
+    )
+    logger.info("MFA reset", extra={"userId": str(target.id)})
+    return Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)

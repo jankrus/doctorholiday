@@ -1,4 +1,4 @@
-"""Role x endpoint matrix of the operations built in #17, #66, #20 and #175, generated from
+"""Role x endpoint matrix of the operations built in #17, #66, #20, #175 and #18, generated from
 `x-roles` and `x-session-states` in openapi.yaml.
 
 - No session: `401 UNAUTHENTICATED`.
@@ -25,8 +25,19 @@ from tests.db.conftest import ClientFactory, UserFactory
 
 TAGS = {"schedule", "appointments", "directory"}
 # Operations with an ACTIVE session outside those tags (change password A23, audit log A21, practice
-# settings A20, which is tagged `admin`).
-EXTRA = {"changePassword", "listAuditEvents", "updateSettings"}
+# settings A20, which is tagged `admin`), and the user management of #18 (A15, A17, A18, A24, A25,
+# A33; invitations and password reset codes in the `users` tag are #55 and #61).
+EXTRA = {
+    "changePassword",
+    "listAuditEvents",
+    "updateSettings",
+    "listUsers",
+    "changeUserRole",
+    "deactivateUser",
+    "reactivateUser",
+    "resetUserMfa",
+    "deleteOwnAccount",
+}
 
 OPERATIONS = [
     (method, path, operation)
