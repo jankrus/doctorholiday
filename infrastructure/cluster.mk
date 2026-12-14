@@ -112,6 +112,7 @@ archive-images: ## Load the image archives of the submission package into the cl
 	@mkdir -p .cache
 	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 	kind load image-archive .cache/images.tar --name $(CLUSTER)
+	scripts/k8s-check-loaded-images.sh $(CLUSTER) $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 
 # Defence in depth: the pipeline verified the signature in the quality gate; it is checked again
 # right before the images are used. A failed check stops here, before anything is applied.
