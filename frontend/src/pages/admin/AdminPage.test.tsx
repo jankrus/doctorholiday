@@ -1,0 +1,411 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Role } from '../../api/client';
+import type { User } from '../../admin/users';
+import { findToast, renderRoute } from '../../test/render';
+import { activeSession, apiError, stubSession } from '../../test/session';
+import { freezeTime } from '../../test/appointments';
+
+const user = (id: string, role: Role, name: string | undefined, isActive = true): User => ({
+  id: `00000000-0000-4000-8000-${id.padStart(12, '0')}`,
+  email: `${id}@example.test`,
+  ...(name ? { displayName: name } : {}),
+  role,
+  isActive,
+  mfaEnabled: role !== 'PATIENT',
+  createdAt: '2026-10-01T08:00:00.000Z',
+});
+
+const ME = user('1', 'ADMIN', 'Praxis Administration');
+const STAFF = user('11', 'STAFF', 'Sabine Wagner');
+const DOCTOR = user('12', 'DOCTOR', 'Dr. Anna Berger');
+const OFF = user('13', 'DOCTOR', 'Dr. Mehmet Yilmaz', false);
+const PATIENT = user('101', 'PATIENT', 'Erika Mustermann');
+const NO_NAME = user('102', 'PATIENT', undefined);
+const ALL = [ME, STAFF, DOCTOR, OFF, PATIENT, NO_NAME];
+
+const TOKEN = 'A'.repeat(43);
+
+type Call = { method: string; path: string; body?: unknown };
+
+type Setup = {
+  role?: Role;
+  users?: User[];
+  total?: number;
+  list?: () => Response;
+  answers?: Record<string, () => Response>;
+};
+
+function setup(path = '/admin', { role = 'ADMIN', users = ALL, total, list, answers }: Setup = {}) {
+  const queries: URLSearchParams[] = [];
+  const calls: Call[] = [];
+  const handlers: Parameters<typeof stubSession>[1] = {
+    'GET /api/v1/users': (request) => {
+      queries.push(new URL(request.url).searchParams);
+      return list
+        ? list()
+        : Response.json({ items: users, total: total ?? users.length, limit: 20, offset: 0 });
+    },
+    'POST /api/v1/users/invitations': async (request) => {
+      const body = await request.clone().json();
+      calls.push({ method: 'POST', path: 'invitations', body });
+      return (
+        answers?.invite?.() ??
+        Response.json(
+          {
+            id: '00000000-0000-4000-8000-0000000000f1',
+            email: body.email,
+            role: body.role,
+            token: TOKEN,
+            expiresAt: '2026-11-16T09:00:00.000Z',
+          },
+          { status: 201 },
+        )
+      );
+    },
+  };
+  for (const account of ALL) {
+    handlers[`PATCH /api/v1/users/${account.id}/role`] = async (request) => {
+      calls.push({
+        method: 'PATCH',
+        path: `${account.email}/role`,
+        body: await request.clone().json(),
+      });
+      return answers?.[`role:${account.id}`]?.() ?? Response.json({ ...account, role: 'ADMIN' });
+    };
+    for (const action of ['deactivate', 'reactivate']) {
+      handlers[`POST /api/v1/users/${account.id}/${action}`] = () => {
+        calls.push({ method: 'POST', path: `${account.email}/${action}` });
+        return answers?.[`${action}:${account.id}`]?.() ?? Response.json(account);
+      };
+    }
+  }
+  const session = activeSession(role);
+  stubSession(session, handlers);
+  const router = renderRoute(path);
+  return { router, queries, calls };
+}
+
+const typing = () => userEvent.setup();
+const card = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+
+describe('AdminPage', () => {
+  beforeEach(() => freezeTime());
+
+  it('lists the accounts with role and status', async () => {
+    setup();
+
+    expect(await screen.findByText('Konten 1 bis 6 von 6')).toBeVisible();
+    expect(within(card('Sabine Wagner')).getByText('Praxisteam')).toBeVisible();
+    expect(within(card('Dr. Anna Berger')).getByText('Ärztin oder Arzt')).toBeVisible();
+    expect(within(card('Erika Mustermann')).getByText('Patientenkonto')).toBeVisible();
+    expect(within(card('Dr. Mehmet Yilmaz')).getByText('Deaktiviert')).toBeVisible();
+    // An account without a name shows its address.
+    expect(within(card(NO_NAME.email)).getByText('Patientenkonto')).toBeVisible();
+  });
+
+  it('marks the own account', async () => {
+    setup();
+    await screen.findByText('Konten 1 bis 6 von 6');
+
+    expect(within(card('Praxis Administration')).getByText('Sie')).toBeVisible();
+    expect(within(card('Sabine Wagner')).queryByText('Sie')).not.toBeInTheDocument();
+  });
+
+  it('offers deactivation for active accounts and reactivation for deactivated ones', async () => {
+    setup();
+    await screen.findByText('Konten 1 bis 6 von 6');
+
+    expect(
+      within(card('Sabine Wagner')).getByRole('button', { name: /Deaktivieren/ }),
+    ).toBeVisible();
+    const off = card('Dr. Mehmet Yilmaz');
+    expect(within(off).getByRole('button', { name: /Aktivieren/ })).toBeVisible();
+    expect(within(off).queryByRole('button', { name: /Rolle ändern/ })).not.toBeInTheDocument();
+  });
+
+  it('filters by role and status through the query string', async () => {
+    const { router, queries } = setup();
+    await screen.findByText('Konten 1 bis 6 von 6');
+
+    await typing().click(screen.getByRole('combobox', { name: 'Rolle filtern' }));
+    await typing().click(await screen.findByRole('option', { name: 'Ärztin oder Arzt' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?role=DOCTOR'));
+    await waitFor(() => expect(queries.at(-1)?.get('role')).toBe('DOCTOR'));
+
+    await typing().click(screen.getByRole('combobox', { name: 'Status filtern' }));
+    await typing().click(await screen.findByRole('option', { name: 'Deaktiviert' }));
+    await waitFor(() => expect(queries.at(-1)?.get('isActive')).toBe('false'));
+    expect(queries.at(-1)?.get('role')).toBe('DOCTOR');
+    expect(queries.at(-1)?.get('offset')).toBe('0');
+  });
+
+  it('ignores an unknown filter in the query string', async () => {
+    const { queries } = setup('/admin?role=SUPERUSER&status=<x>&offset=-3');
+    await screen.findByText('Konten 1 bis 6 von 6');
+
+    expect(queries[0]?.get('role')).toBeNull();
+    expect(queries[0]?.get('isActive')).toBeNull();
+    expect(queries[0]?.get('offset')).toBe('0');
+  });
+
+  it('pages through the accounts', async () => {
+    const { queries } = setup('/admin', { total: 45 });
+    expect(await screen.findByText('Konten 1 bis 6 von 45')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Zurück' })).toBeDisabled();
+
+    await typing().click(screen.getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(queries.at(-1)?.get('offset')).toBe('20'));
+    expect(queries.at(-1)?.get('limit')).toBe('20');
+  });
+
+  it('tells when no account matches', async () => {
+    setup('/admin', { users: [] });
+    expect(await screen.findByText('Keine Konten mit dieser Auswahl.')).toBeVisible();
+  });
+
+  it('shows a generic message when the accounts cannot be loaded', async () => {
+    setup('/admin', { list: () => apiError('INTERNAL_ERROR', 500) });
+
+    expect(
+      await screen.findByText('Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.'),
+    ).toBeVisible();
+    expect(screen.queryByText('Server text.')).not.toBeInTheDocument();
+  });
+
+  it.each(['PATIENT', 'STAFF', 'DOCTOR'] as const)(
+    'keeps the role %s away and asks for nothing',
+    async (role) => {
+      const { router, queries } = setup('/admin', { role });
+
+      await waitFor(() => expect(router.state.location.pathname).not.toBe('/admin'));
+      expect(queries).toHaveLength(0);
+    },
+  );
+
+  describe('invitation', () => {
+    const fill = async (name: string, email: string) => {
+      await screen.findByText('Konten 1 bis 6 von 6');
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: name } });
+      fireEvent.change(screen.getByLabelText('E-Mail-Adresse'), { target: { value: email } });
+    };
+    const send = () => typing().click(screen.getByRole('button', { name: 'Einladung erstellen' }));
+
+    it('sends the invitation and shows the one-time token', async () => {
+      const { calls, router } = setup();
+      await fill('  Dr. Neu ', ' neu@example.test ');
+      await send();
+
+      expect(await screen.findByTestId('invitation-token')).toHaveTextContent(TOKEN);
+      expect(calls).toEqual([
+        {
+          method: 'POST',
+          path: 'invitations',
+          body: { email: 'neu@example.test', displayName: 'Dr. Neu', role: 'DOCTOR' },
+        },
+      ]);
+      expect(screen.getByText(/nur jetzt angezeigt und danach nicht noch einmal/)).toBeVisible();
+      expect(screen.getByText(/nichts per E-Mail/)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Token kopieren' })).toBeVisible();
+      // The token is never put into the address bar.
+      expect(router.state.location.search).toBe('');
+      expect(router.state.location.pathname).toBe('/admin');
+    });
+
+    it('clears the fields after a sent invitation', async () => {
+      setup();
+      await fill('Dr. Neu', 'neu@example.test');
+      await send();
+      await screen.findByTestId('invitation-token');
+
+      expect(screen.getByLabelText('Name')).toHaveValue('');
+      expect(screen.getByLabelText('E-Mail-Adresse')).toHaveValue('');
+    });
+
+    it('lets the admin choose another role', async () => {
+      const { calls } = setup();
+      await fill('Neu', 'neu@example.test');
+      await typing().click(screen.getByRole('combobox', { name: 'Rolle' }));
+      await typing().click(await screen.findByRole('option', { name: 'Praxisteam' }));
+      await send();
+
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls[0]?.body).toMatchObject({ role: 'STAFF' });
+      // A patient account is never offered.
+      await typing().click(screen.getByRole('combobox', { name: 'Rolle' }));
+      expect(screen.queryByRole('option', { name: 'Patientenkonto' })).not.toBeInTheDocument();
+    });
+
+    it('hides the token on request', async () => {
+      setup();
+      await fill('Neu', 'neu@example.test');
+      await send();
+      await screen.findByTestId('invitation-token');
+      await typing().click(screen.getByRole('button', { name: 'Token ausblenden' }));
+
+      expect(screen.queryByTestId('invitation-token')).not.toBeInTheDocument();
+      expect(screen.queryByText(TOKEN)).not.toBeInTheDocument();
+    });
+
+    it('does not keep the token once the admin moves on', async () => {
+      setup();
+      await fill('Neu', 'neu@example.test');
+      await send();
+      await screen.findByTestId('invitation-token');
+      await typing().click(screen.getByRole('combobox', { name: 'Status filtern' }));
+      await typing().click(await screen.findByRole('option', { name: 'Aktiv' }));
+
+      await waitFor(() => expect(screen.queryByTestId('invitation-token')).not.toBeInTheDocument());
+    });
+
+    it('does not send an incomplete invitation and says what is missing', async () => {
+      const { calls } = setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await send();
+
+      expect(await screen.findByText('Bitte geben Sie den Namen ein.')).toBeVisible();
+      expect(screen.getByText('Bitte geben Sie eine E-Mail-Adresse ein.')).toBeVisible();
+      expect(calls).toHaveLength(0);
+    });
+
+    it('says so when the address is already in use', async () => {
+      setup('/admin', { answers: { invite: () => apiError('CONFLICT', 409) } });
+      await fill('Neu', 'neu@example.test');
+      await send();
+
+      expect(await findToast()).toHaveTextContent(
+        'Möglicherweise gibt es für diese E-Mail-Adresse schon ein Konto',
+      );
+      expect(screen.queryByTestId('invitation-token')).not.toBeInTheDocument();
+      expect(screen.queryByText('Server text.')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('role change', () => {
+    const open = (name: string) =>
+      typing().click(screen.getByRole('button', { name: `Rolle ändern: ${name}` }));
+
+    it('changes the role after a confirmation', async () => {
+      const { calls } = setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await open('Sabine Wagner');
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText(/Alle Anmeldungen der Person werden beendet/)).toBeVisible();
+      await typing().click(within(dialog).getByRole('combobox', { name: 'Neue Rolle' }));
+      await typing().click(await screen.findByRole('option', { name: 'Administration' }));
+      await typing().click(within(dialog).getByRole('button', { name: 'Rolle ändern' }));
+
+      await waitFor(() =>
+        expect(calls).toEqual([
+          { method: 'PATCH', path: `${STAFF.email}/role`, body: { role: 'ADMIN' } },
+        ]),
+      );
+      expect(await findToast()).toHaveTextContent('Die Rolle wurde geändert.');
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    });
+
+    it('sends nothing when the admin cancels', async () => {
+      const { calls } = setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await open('Sabine Wagner');
+      await typing().click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Abbrechen' }),
+      );
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(calls).toHaveLength(0);
+    });
+
+    it('explains that a patient account keeps its role', async () => {
+      setup('/admin', {
+        answers: { [`role:${PATIENT.id}`]: () => apiError('ROLE_CHANGE_NOT_ALLOWED', 409) },
+      });
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await open('Erika Mustermann');
+      const dialog = await screen.findByRole('alertdialog');
+      await typing().click(within(dialog).getByRole('button', { name: 'Rolle ändern' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Bei einem Patientenkonto lässt sich die Rolle nicht ändern.',
+      );
+      expect(within(dialog).queryByText('Server text.')).not.toBeInTheDocument();
+      // The dialog stays open, so the message is read where the action was taken.
+      expect(screen.getByRole('alertdialog')).toBeVisible();
+    });
+
+    it('refuses to demote the last admin', async () => {
+      setup('/admin', { answers: { [`role:${ME.id}`]: () => apiError('LAST_ADMIN', 409) } });
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await open('Praxis Administration');
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText(/Das ist Ihr eigenes Konto/)).toBeVisible();
+      await typing().click(within(dialog).getByRole('button', { name: 'Rolle ändern' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Das ist die letzte aktive Administration.',
+      );
+    });
+  });
+
+  describe('deactivate and reactivate', () => {
+    it('deactivates after a confirmation', async () => {
+      const { calls } = setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await typing().click(screen.getByRole('button', { name: 'Deaktivieren: Sabine Wagner' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText(/kann sich danach nicht mehr anmelden/)).toBeVisible();
+      await typing().click(within(dialog).getByRole('button', { name: 'Konto deaktivieren' }));
+
+      await waitFor(() =>
+        expect(calls).toEqual([{ method: 'POST', path: `${STAFF.email}/deactivate` }]),
+      );
+      expect(await findToast()).toHaveTextContent('Das Konto wurde deaktiviert.');
+    });
+
+    it('refuses to deactivate the last admin', async () => {
+      setup('/admin', { answers: { [`deactivate:${ME.id}`]: () => apiError('LAST_ADMIN', 409) } });
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await typing().click(
+        screen.getByRole('button', { name: 'Deaktivieren: Praxis Administration' }),
+      );
+      const dialog = await screen.findByRole('alertdialog');
+      await typing().click(within(dialog).getByRole('button', { name: 'Konto deaktivieren' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Das ist die letzte aktive Administration.',
+      );
+    });
+
+    it('reactivates a deactivated account', async () => {
+      const { calls } = setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await typing().click(screen.getByRole('button', { name: 'Aktivieren: Dr. Mehmet Yilmaz' }));
+      const dialog = await screen.findByRole('alertdialog');
+      expect(
+        within(dialog).getByText(/mit der bisherigen Rolle, dem Passwort und dem zweiten Faktor/),
+      ).toBeVisible();
+      await typing().click(within(dialog).getByRole('button', { name: 'Konto aktivieren' }));
+
+      await waitFor(() =>
+        expect(calls).toEqual([{ method: 'POST', path: `${OFF.email}/reactivate` }]),
+      );
+      expect(await findToast()).toHaveTextContent('Das Konto wurde wieder aktiviert.');
+    });
+
+    it('shows a fixed text for an unexpected answer', async () => {
+      setup('/admin', {
+        answers: { [`deactivate:${STAFF.id}`]: () => apiError('INTERNAL_ERROR', 500) },
+      });
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await typing().click(screen.getByRole('button', { name: 'Deaktivieren: Sabine Wagner' }));
+      const dialog = await screen.findByRole('alertdialog');
+      await typing().click(within(dialog).getByRole('button', { name: 'Konto deaktivieren' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Etwas ist schiefgelaufen.',
+      );
+      expect(within(dialog).queryByText('Server text.')).not.toBeInTheDocument();
+    });
+  });
+});
