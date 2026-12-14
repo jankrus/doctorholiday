@@ -1,7 +1,7 @@
 """Helpers shared by the API routers: client IP, pagination and the response field types."""
 
 from datetime import UTC, datetime
-from ipaddress import ip_address
+from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Annotated
 
 from fastapi import Query, Request
@@ -14,15 +14,47 @@ from doctorholiday.validation import RequestModel
 NO_STORE = {"Cache-Control": "no-store"}
 
 
-def client_ip(request: Request) -> IPAddress | None:
-    # The direct peer; behind the ingress that is the proxy until forwarded headers are handled
-    # (#75).
-    if request.client is None:
-        return None
+def _parse_ip(value: str) -> IPv4Address | IPv6Address | None:
     try:
-        return ip_address(request.client.host)
+        address = ip_address(value.strip())
     except ValueError:
         return None
+    # `::ffff:1.2.3.4` is the same client as `1.2.3.4`.
+    return (
+        address.ipv4_mapped if isinstance(address, IPv6Address) and address.ipv4_mapped else address
+    )
+
+
+def client_ip(request: Request) -> IPAddress | None:
+    """The address of the client, for rate limits and the audit log (BR-03, BR-19; #75).
+
+    Without trusted proxies (`TRUSTED_PROXIES`, the default) it is the direct peer. If the peer is
+    a trusted proxy (the ingress), the client is the right-most address in `X-Forwarded-For` that
+    is not itself a trusted proxy: every proxy appends the address it saw, so the entries on the
+    left are whatever the client or an earlier hop claimed. A malformed entry means the header is
+    not to be believed, and the peer is used. Anything the client sends is ignored unless the
+    peer is trusted.
+    """
+    if request.client is None:
+        return None
+    peer = _parse_ip(request.client.host)
+    if peer is None:
+        return None
+    trusted = request.app.state.settings.trusted_proxies
+    if not trusted or not any(peer in network for network in trusted):
+        return peer
+    forwarded = [
+        entry
+        for header in request.headers.getlist("x-forwarded-for")
+        for entry in header.split(",")
+    ]
+    for entry in reversed(forwarded):
+        address = _parse_ip(entry)
+        if address is None:
+            return peer
+        if not any(address in network for network in trusted):
+            return address
+    return peer
 
 
 # Pagination of every list (BR-20, `Limit` and `Offset` in openapi.yaml).

@@ -58,7 +58,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 
 | ID | Element | STRIDE | Sel. | Bedrohung | Beispielangriff | Voraussetzungen | Gegenmaßnahmen | SR | Risk | Status | Issues |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TH-11 | P1 Traefik | S | yes | Client spoofs its IP or host so rate limits and audit are wrong or bypassed | Forged `X-Forwarded-For` header | Backend trusts the header blindly | Ingress overwrites the header; backend reads the real client IP only from the trusted proxy | SR-01, SR-10 | Medium | Not impl. (client IP behind the ingress, #75) | #75, #40 |
+| TH-11 | P1 Traefik | S | yes | Client spoofs its IP or host so rate limits and audit are wrong or bypassed | Forged `X-Forwarded-For` header | Backend trusts the header blindly | Ingress overwrites the header; backend reads the real client IP only from the trusted proxy | SR-01, SR-10 | Medium | Implemented (backend and tests in #75; checked end to end in a kind cluster, which needs `externalTrafficPolicy: Local` on the Traefik Service) | #75, #40 |
 | TH-12 | P1 Traefik | T | no | Ingress configuration or controller version is tampered with or vulnerable | Annotation injection; unpatched controller CVE | Write access to Ingress objects; old version | Traefik image pinned by digest, CRDs verified by checksum, only operator and pipeline apply manifests, Trivy scan of the image | SR-06, SR-08 | Medium | Implemented (Traefik image by digest, CRDs by SHA-256) | #40, #33 |
 | TH-13 | P1 Traefik | R | no | Edge requests are not logged | Attack leaves no trace at the edge | Default log level off | Ingress access log plus backend access log with request ID | SR-10 | Low | Part. (backend access log with request ID) | #40, #11 |
 | TH-14 | P1 Traefik | I | yes | Private TLS key or version banner leaks; plain HTTP is served | TLS key in the repository; downgrade to HTTP | Key committed or HTTP allowed | Key generated at `make up` and stored as a Secret, redirect to HTTPS at the entry point, HSTS middleware | SR-05, SR-11 | Medium | Implemented (TLS at the ingress, self-signed, D-06) | #40, #30 |
@@ -89,7 +89,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 | TH-39 | P4 Pipeline | D | no | Runner time exhausted, pipeline blocked | Many runs triggered | Public PRs or loops | `concurrency` group, `paths-ignore` for the evidence commit, private repository | SR-06 | Low | Part. (job timeouts, concurrency groups) | #31 |
 | TH-40 | P4 Pipeline | E | yes | Over-privileged token or job takes over the repository or registry | Token with `contents: write` used by a compromised step | Broad default permissions | Top-level `permissions: {}`, write rights per job only (`packages: write` push job, `contents: write` evidence job) | SR-06 | High | Implemented | #31 |
 | TH-41 | P5 API server + kubelet | S | yes | Stolen kubeconfig used to call the API | Kubeconfig file copied from the operator machine | Local access | Local-only API endpoint, kubeconfig stays on the operator machine (A1) | SR-08 | Low | Accepted | #42 |
-| TH-42 | P5 API server + kubelet | T | no | Unreviewed or malicious manifests are applied | `kubectl apply` of a changed manifest; unsigned image | Operator or pipeline credentials | Manifests only from the repository, images by digest, signature verified before `apply`, quality gate before deploy | SR-07, SR-06 | High | Part. (manifests reviewed in pull requests, digests verified; admission control #45) | #38, #36, #43 |
+| TH-42 | P5 API server + kubelet | T | no | Unreviewed or malicious manifests are applied | `kubectl apply` of a changed manifest; unsigned image | Operator or pipeline credentials | Manifests only from the repository, images by digest, signature verified before `apply`, quality gate before deploy | SR-07, SR-06 | High | Part. (manifests reviewed in pull requests, digests verified, unsigned or foreign images refused at admission #45; a changed manifest of signed images is still accepted) | #38, #36, #43 |
 | TH-43 | P5 API server + kubelet | R | no | Cluster API calls are not audited | Secret read without a record | No audit policy | Not enabled in kind for the demo | – | Low | Accepted | – |
 | TH-44 | P5 API server + kubelet | I | yes | Secrets read through the API or from node and container logs | `kubectl get secret -o yaml`; secret in a log | Cluster access | Secrets only via `secretKeyRef`, no secret logging, minimal ServiceAccounts with no RBAC | SR-05, SR-08 | Medium | Part. (token not mounted, secrets only where needed; runner logs out of scope) | #30, #37 |
 | TH-45 | P5 API server + kubelet | D | no | Node resources exhausted by one pod | Memory leak or fork bomb | No limits | Requests and limits on every container, probes restart hung pods | SR-08 | Medium | Implemented (CPU and memory limits per container) | #38 |
@@ -139,7 +139,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 | TH-79 | DF8 DS3 → P4 | T, I, D | yes | Trigger or checkout manipulated | Fork PR with changed workflow; stale checkout | Unprotected triggers | Trigger only on `main` for build and sign, PR runs scans only, pinned `actions/checkout` | SR-06 | Medium | Implemented | #31 |
 | TH-80 | DF9 DS5 → P4 | T, I, D | yes | Secrets exposed or withheld | Key exfiltration by a step | Broad secret scope | Secrets scoped to the sign job, masked in logs, `GITHUB_TOKEN` per run | SR-05, SR-07 | High | Implemented | #30, #35 |
 | TH-81 | DF10 P4 → DS4 | T, I, D | yes | Image or signature replaced, or push token abused | Overwritten tag; stolen token | Token with broad scope | `packages: write` only on the push job, digest output, signature and SBOM attached to the digest | SR-07, SR-06 | High | Implemented | #34, #35 |
-| TH-82 | DF11 DS4 → P5 | T, I, D | yes | Unsigned or swapped image pulled | Registry or DNS tampering; wrong tag | No verification | Pull by digest, `cosign verify` before loading, fallback `.tar` with digest check | SR-07 | High | Implemented (admission control is a stretch goal, #45) | #35, #42 |
+| TH-82 | DF11 DS4 → P5 | T, I, D | yes | Unsigned or swapped image pulled | Registry or DNS tampering; wrong tag | No verification | Pull by digest, `cosign verify` before loading, fallback `.tar` with digest check | SR-07 | High | Implemented (also checked at admission, #45) | #35, #42 |
 | TH-83 | DF12 P4 → P5 | T, I, D | yes | Manifests or digests tampered with in the deploy step | Deploy job applies a different image | Deploy job compromised | Quality gate before deploy, signature verification again in the deploy job, manifests only from the repository | SR-07, SR-06 | High | Implemented | #36, #43 |
 | TH-84 | DF13 P4 → DS3 | T, I, D | yes | Evidence forged or leaks data; commit loop | Fake report committed; secrets in a report | Write rights on `contents` | `contents: write` only on the evidence job, `paths-ignore` against loops, reports contain findings, never secrets | SR-06, SR-05 | Medium | Implemented (evidence branch, D-09) | #44, #31 |
 | TH-85 | DF14 E5 → P5 | T, I, D | yes | Wrong or malicious cluster setup applied locally | Modified Makefile or manifest | Local repository changed | Repository review, `make up` idempotent and verifying, images by digest | SR-08, SR-07 | Medium | Implemented (upstream manifests checked by SHA-256) | #42 |
@@ -192,7 +192,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | STRIDE category | Threats | Main mitigations and their state |
 | --- | --- | --- |
-| Spoofing | 11 | Authentication, sessions, rate limits, SHA-pinned actions, branch ruleset: done; MFA and client IP open |
+| Spoofing | 11 | Authentication, sessions, rate limits, SHA-pinned actions, branch ruleset: done; MFA open; the client IP behind the ingress is done in code, the check in the cluster is open |
 | Tampering | 28 | Validation, constraints, signatures, digests, pipeline integrity: mostly done |
 | Repudiation | 15 | Evidence (#44) done; audit log (#20) partial |
 | Information disclosure | 27 | Error handling, secrets, TLS, NetworkPolicy: done; a private repository is open |
@@ -201,9 +201,9 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | Status | Threats |
 | --- | --- |
-| Implemented | 34 |
+| Implemented | 35 |
 | Partially | 35 |
-| Not implemented | 7 |
+| Not implemented | 6 |
 | Accepted | 12 |
 
 | Risk (inherent) | Threats |
@@ -216,7 +216,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | Selection | Threats | Implemented | Partially | Not implemented | Accepted |
 | --- | --- | --- | --- | --- | --- |
-| Selected (S, E, I) | 45 | 24 | 12 | 3 | 6 |
+| Selected (S, E, I) | 45 | 25 | 12 | 2 | 6 |
 | Not selected (T, R, D only) | 43 | 10 | 23 | 4 | 6 |
 
 A threat with several categories counts as selected if one of them is selected, so flows with T, I and D belong to the selected group through I.

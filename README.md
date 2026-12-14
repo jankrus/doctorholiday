@@ -30,7 +30,7 @@ Der Schwerpunkt dieses Projekts liegt nicht prim채r auf der reinen Funktionalit�
 
 | Komponente | Technik |
 | :--- | :--- |
-| Frontend | React 18, TypeScript, Vite, ausgeliefert von `nginx-unprivileged` (Port 8080) |
+| Frontend | React 19, TypeScript, Vite, ausgeliefert von `nginx-unprivileged` (Port 8080) |
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 (synchron), Argon2id, TOTP; Paketverwaltung mit `uv` |
 | Datenbank | PostgreSQL 16, getrennte Rollen f체r Schema-Besitzer und Anwendung |
 | Authentifizierung | serverseitige Sessions im Cookie `__Host-dh_session` (`HttpOnly; Secure; SameSite=Strict`), kein JWT im Browser |
@@ -101,7 +101,7 @@ Lokale Entwicklung ohne Cluster (Datenbank, Backend und Frontend aus dem Quellco
 | `make db-up`, `db-down`, `db-reset`, `test-db` | lokale Datenbank f체r die Entwicklung |
 | `make evidence RUN_ID=<id>` | l채dt die Berichte eines Pipeline-Laufs nach `evidence/` (braucht `gh`) |
 | `make evidence-sync` | kopiert den Branch `evidence` nach `evidence/` f체r die Abgabe |
-| `make package` | baut `team-<nr>.zip` (folgt mit [#51](https://github.com/jankrus/doctorholiday/issues/51)) |
+| `make package TEAM=<nr>` | baut `dist/team-<nr>.zip` aus dem letzten signierten Pipeline-Lauf; `make package-check TEAM=<nr>` pr체ft Aufbau, Pr체fsummen, l채dt die Images und sucht Geheimnisse ([submission.md](docs/report/submission.md)) |
 
 ## Tests und Scanner lokal ausf체hren
 
