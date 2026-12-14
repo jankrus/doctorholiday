@@ -11,7 +11,7 @@
 # no capabilities, port 8080. Base images are pinned by digest; Dependabot proposes updates (#46).
 
 # Base images are written out in each FROM line (tag + digest), not behind ARGs, so Dependabot
-# can update them (#46). Resolved on 2026-11-11: node 22.22 (the project needs Node >= 22.13,
+# can update them (#46). Resolved on 2026-11-11: node 22.22 (the project needs Node >= 22.22,
 # see package.json) and nginx-unprivileged `alpine` (mainline nginx 1.31, ADR-001). The 1.28 stable
 # line was rejected: its nginx package has open HIGH/CRITICAL findings without a fix in that repo.
 

@@ -25,7 +25,9 @@ Then open <https://doctorholiday.localhost> (self-signed certificate: accept the
 | `make images` | builds both images and loads them into the cluster |
 | `make deploy` | applies `infrastructure/k8s` with Kustomize and runs the database migrations |
 | `make wait` | waits until database, backend and frontend are Ready and the app answers |
+| `make admission` | only with `IMAGE_SOURCE=registry`, part of `up` there: installs Kyverno and the policies of `infrastructure/admission/`, so only signed images run in the namespace (#45) |
 | `make verify` | proves that the NetworkPolicies are enforced (`scripts/test-netpol.sh`) |
+| `make verify-admission` | proves that unsigned and foreign images are refused and the signed one admitted (`scripts/test-admission.sh`, #45) |
 | `make status`, `make logs` | state and recent logs of the application |
 | `make down` | deletes the cluster and everything in it |
 
@@ -115,7 +117,8 @@ The backend takes the client IP from `X-Forwarded-For` only if the peer is in `T
 ## Known gaps
 
 - **Images by tag, locally:** the local build is tagged `dev` (a build of this checkout, not a registry reference). The pipeline replaces the tag by the digest of the signed image (#43). The database image is pinned by digest.
-- **Calico images by tag:** the upstream manifest references its images by tag, not by digest. The manifest itself is pinned by URL tag and SHA-256.
+- **Calico and Kyverno images by tag:** both upstream manifests reference their images by tag, not by digest. The manifests themselves are pinned by URL tag and SHA-256.
+- **No signature check for the local build:** `make up` builds and loads unsigned images tagged `dev`, so the admission check (#45) is only installed with `IMAGE_SOURCE=registry`. A cluster that has it refuses a later local deployment; run `make down` first.
 - **Traefik is ours to update:** its Deployment is a manifest in this repository (not an upstream bundle), so a new release means a new image digest in `infrastructure/kind/traefik.yaml` and, if the CRDs changed, a new URL and checksum in `versions.env`.
 - **No TLS inside the cluster:** traffic from the ingress to the pods and from the backend to the database is plain, protected by the NetworkPolicies (TH-71, TH-74 in the threat model).
 - **Self-signed certificate:** browsers warn once; there is no public CA for a local name.

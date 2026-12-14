@@ -36,6 +36,20 @@ export function usePracticeSettings(): PracticeSettings | null {
 
 type NavItem = { to: string; label: string; matches: (path: string) => boolean };
 
+const isStaffAppointments = (path: string) => path.startsWith('/staff/appointments');
+
+const PRACTICE_NAV: NavItem = {
+  to: '/staff',
+  label: 'Praxis',
+  matches: (path) => path.startsWith('/staff') && !isStaffAppointments(path),
+};
+
+const APPOINTMENTS_NAV: NavItem = {
+  to: '/staff/appointments',
+  label: 'Termine',
+  matches: isStaffAppointments,
+};
+
 const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   PATIENT: [
     {
@@ -49,8 +63,8 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
       matches: (path) => path === '/appointments/book',
     },
   ],
-  STAFF: [{ to: '/staff', label: 'Praxis', matches: (path) => path.startsWith('/staff') }],
-  DOCTOR: [{ to: '/staff', label: 'Praxis', matches: (path) => path.startsWith('/staff') }],
+  STAFF: [PRACTICE_NAV, APPOINTMENTS_NAV],
+  DOCTOR: [PRACTICE_NAV, APPOINTMENTS_NAV],
   ADMIN: [{ to: '/admin', label: 'Verwaltung', matches: (path) => path.startsWith('/admin') }],
 };
 
