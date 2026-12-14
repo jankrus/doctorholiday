@@ -13,6 +13,11 @@ lockfile pins:
 npm ci
 ```
 
+**Adding or updating a dependency by hand** (`npm install <package>`): check that the version is at least seven days old
+(`npm view <package> time`). The pipeline cannot enforce it: `min-release-age` needs npm 11.10, Node 22 ships npm 10, which
+accepts the setting and silently ignores it (deviations.md, "Scanner exceptions"). Dependabot already waits seven days
+(`.github/dependabot.yml`), and `npm ci` installs exactly what the lockfile pins.
+
 ## Commands
 
 | Task                               | Command                                                          |

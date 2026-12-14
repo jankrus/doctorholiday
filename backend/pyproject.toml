@@ -31,6 +31,11 @@ build-backend = "uv_build"
 [tool.uv]
 # Everyone (developers, CI, Docker build) uses the same uv minor version, see ADR-002.
 required-version = ">=0.12.23,<0.13"
+# Dependency cooldown (#96, SR-06): a version is resolved only seven days after it was published,
+# so a freshly published malicious or broken release is not pulled in by the next `uv lock`. uv
+# stores the span (`exclude-newer-span = "P7D"`) and a constant timestamp in uv.lock, so the lock
+# does not change as time passes and `uv sync --locked` keeps passing. Needs uv 0.9.17 or newer.
+exclude-newer = "7 days"
 
 [tool.uv.build-backend]
 module-name = "doctorholiday"

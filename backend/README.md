@@ -67,7 +67,7 @@ uv remove <package>
 uv lock --upgrade-package <package>   # update one package within the allowed range
 ```
 
-Each command updates `pyproject.toml` **and** `uv.lock`; commit both together. If `uv sync --locked` or `make test` fails with "The lockfile needs to be updated", someone changed `pyproject.toml` without re-locking: run `uv lock` and commit the result. Keep runtime dependencies minimal, because each one widens the SCA surface (Trivy, #33).
+`[tool.uv]` sets `exclude-newer = "7 days"` (#96): uv resolves only versions that were published at least a week ago, so a freshly published malicious or broken release is not pulled in by `uv add` or `uv lock`. uv writes the span (`exclude-newer-span = "P7D"`) and a constant timestamp into `uv.lock`, so the lock does not change as time passes. A package younger than that is not found; wait, or choose the previous version. Each command updates `pyproject.toml` **and** `uv.lock`; commit both together. If `uv sync --locked` or `make test` fails with "The lockfile needs to be updated", someone changed `pyproject.toml` without re-locking: run `uv lock` and commit the result. Keep runtime dependencies minimal, because each one widens the SCA surface (Trivy, #33).
 
 ## Configuration
 
