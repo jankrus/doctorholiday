@@ -34,18 +34,26 @@ BUILD_FLAGS := $(shell docker build --help 2> /dev/null | grep -q -e --provenanc
 ifeq ($(IMAGE_SOURCE),registry)
 IMAGES_TARGET := registry-images
 K8S_DIR := .cache/k8s-registry
+# Signed images by digest: the cluster itself refuses anything else in the namespace (#45).
+ADMISSION_TARGET := admission
 else ifeq ($(IMAGE_SOURCE),archive)
 IMAGES_TARGET := archive-images
 K8S_DIR := infrastructure/k8s
+# The images of the package are loaded by tag and have no registry digest, so Kyverno could not
+# verify them: the signature check is not installed (#186, #45). Run `make down` first if an
+# earlier `IMAGE_SOURCE=registry` cluster has it.
+ADMISSION_TARGET :=
 else
 IMAGES_TARGET := images
 K8S_DIR := infrastructure/k8s
+# The local build (tag `dev`) is not signed, so the signature check is not installed (#45).
+ADMISSION_TARGET :=
 endif
 
 # The targets of `up` must run in this order.
 .NOTPARALLEL:
 
-up: check-tools cluster cni namespace ingress secrets db-config $(IMAGES_TARGET) deploy wait ## Create the kind cluster and deploy the app; prints Ready (#42)
+up: check-tools cluster cni namespace ingress secrets db-config $(IMAGES_TARGET) $(ADMISSION_TARGET) deploy wait ## Create the kind cluster and deploy the app; prints Ready (#42)
 	@echo
 	@echo "Ready"
 	@echo "  $(APP_URL)  (self-signed certificate: accept the browser warning or use curl -k)"
@@ -126,6 +134,10 @@ registry-images: namespace ## Verify the signed images of reports/images and pre
 		scripts/k8s-registry-overlay.sh; \
 	fi
 
+# Installed before `deploy`, so not even the first pod of the release starts unchecked.
+admission: namespace ## Install Kyverno and the policies: only signed images run in the namespace (IMAGE_SOURCE=registry, #45)
+	scripts/k8s-admission.sh $(CTX)
+
 # A finished Job cannot be changed, so it is deleted first; migrate.sh applies each migration once.
 deploy: ## Apply the manifests and run the database migrations (#37-#41)
 	$(KUBECTL_NS) delete job db-migrate --ignore-not-found
@@ -154,3 +166,6 @@ smoke: ## Smoke test of the running app through the ingress (#43)
 
 verify: ## Prove that the NetworkPolicies are enforced (#41)
 	scripts/test-netpol.sh $(CTX) $(NS)
+
+verify-admission: ## Prove that unsigned and foreign images are refused, signed ones admitted (#45)
+	scripts/test-admission.sh $(CTX) $(NS)
