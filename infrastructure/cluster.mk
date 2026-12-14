@@ -63,6 +63,7 @@ check-tools: ## Check that the tools for `make up` are installed (#42)
 	@docker info > /dev/null 2>&1 || { echo "Docker is installed but its daemon is not running."; exit 1; }
 	@echo "kind $$(kind version -q 2> /dev/null || kind version | head -1) (pinned: $(KIND_VERSION))"
 	@echo "kubectl $$(kubectl version --client -o json 2> /dev/null | sed -n 's/.*"gitVersion": "\(.*\)".*/\1/p' | head -1)"
+	@if ! { command -v python3 > /dev/null 2>&1 && python3 -c 'pass' > /dev/null 2>&1; } && ! { command -v python > /dev/null 2>&1 && python -c 'pass' > /dev/null 2>&1; }; then echo "note: python3 not found; 'make smoke' needs it ('make up' does not)"; fi
 
 cluster: ## Create the kind cluster if it does not exist (#40)
 	@if kind get clusters 2> /dev/null | grep -qx $(CLUSTER); then \
@@ -98,8 +99,8 @@ db-config: namespace ## ConfigMaps for the database init script and the migratio
 	$(KUBECTL_NS) label configmap postgres-init db-migrate-script db-migrations app.kubernetes.io/part-of=doctorholiday --overwrite
 
 images: ## Build the images and load them into the cluster (#28, #42)
-	docker build $(BUILD_FLAGS) --tag $(BACKEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD) backend
-	docker build $(BUILD_FLAGS) --tag $(FRONTEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD) frontend
+	docker build $(BUILD_FLAGS) --tag $(BACKEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD 2> /dev/null || echo no-git) backend
+	docker build $(BUILD_FLAGS) --tag $(FRONTEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD 2> /dev/null || echo no-git) frontend
 	@mkdir -p .cache
 	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 	kind load image-archive .cache/images.tar --name $(CLUSTER)
