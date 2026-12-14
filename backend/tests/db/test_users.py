@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select, text, update
+from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
 
 from doctorholiday.auth.passwords import hash_password
@@ -40,7 +40,7 @@ from doctorholiday.repositories import users
 from doctorholiday.repositories.users import create_user
 from tests import contract
 from tests.db.conftest import ClientFactory, UserFactory, database_now
-from tests.db.helpers import audit_events, book, get_appointment
+from tests.db.helpers import audit_events, book, get_appointment, wait_until_waiting_for_locks
 
 PASSWORD = "correct horse battery staple"
 MFA_SECRET = b"encrypted-totp-secret-for-tests"
@@ -410,25 +410,6 @@ def test_an_admin_can_deactivate_themselves_if_another_admin_remains(
     assert session_count(db_engine, admin) == 0
 
 
-def _wait_until_blocked_on_a_lock(engine: Engine) -> None:
-    """Wait until another session of the application role waits for a row lock."""
-    deadline = time.monotonic() + 5
-    with engine.connect() as connection:
-        while time.monotonic() < deadline:
-            waiting = connection.execute(
-                text(
-                    "SELECT count(*) FROM pg_stat_activity "
-                    "WHERE usename = current_user AND wait_event_type = 'Lock'"
-                )
-            ).scalar_one()
-            # pg_stat_activity is a snapshot per transaction: end it, or every poll sees the first.
-            connection.rollback()
-            if waiting:
-                return
-            time.sleep(0.02)
-    pytest.fail("the second request never waited for the first transaction")
-
-
 @pytest.mark.parametrize("second", ["demote", "deactivate"])
 def test_two_concurrent_requests_cannot_remove_the_last_admin(
     client_as: ClientFactory, make_committed_user: UserFactory, db_engine: Engine, second: str
@@ -454,7 +435,7 @@ def test_two_concurrent_requests_cannot_remove_the_last_admin(
                 pending = pool.submit(change_role, client_b, admin_b, "STAFF")
             else:
                 pending = pool.submit(client_b.post, f"/api/v1/users/{admin_b.id}/deactivate")
-            _wait_until_blocked_on_a_lock(db_engine)
+            wait_until_waiting_for_locks(db_engine)
             first.commit()
             response = pending.result(timeout=10)
         finally:
@@ -494,10 +475,72 @@ def test_concurrent_mutual_demotions_leave_exactly_one_admin(
             ).all()
 
     assert len(admins) == 1
-    # The winner demoted the other one. The loser's session was deleted with the demotion, so
-    # it either got 401 (it had not authenticated yet) or 409 LAST_ADMIN.
+    # The winner demoted the other one and deleted their sessions, so the loser either got 401
+    # (it had not authenticated yet) or 403 (it was no longer an admin once it had the locks).
     assert results[0] == 200
-    assert results[1] in {401, 409}
+    assert results[1] in {401, 403}
+
+
+def _pending_admin_action(client: TestClient, action: str, user: User) -> Any:
+    if action == "promote":
+        return change_role(client, user, "ADMIN")
+    if action == "mfa/reset":
+        return client.post(f"/api/v1/users/{user.id}/mfa/reset")
+    return client.post(f"/api/v1/users/{user.id}/{action}")
+
+
+@pytest.mark.parametrize("action", ["promote", "deactivate", "reactivate", "mfa/reset"])
+def test_an_admin_demoted_meanwhile_cannot_finish_a_pending_action(
+    client_as: ClientFactory, make_committed_user: UserFactory, db_engine: Engine, action: str
+) -> None:
+    """Admin A's request has passed the role check and waits for the admin locks while another
+    transaction demotes A. Once that commits, A's request must not act with the lost role."""
+    admin_a = make_committed_user(Role.ADMIN)
+    admin_b = make_committed_user(Role.ADMIN)
+    staff = make_committed_user(Role.STAFF)
+    if action == "reactivate":
+        with Session(db_engine) as session, session.begin():
+            session.execute(update(User).where(User.id == staff.id).values(is_active=False))
+    if action == "mfa/reset":
+        set_mfa(db_engine, staff, enabled=True, recovery_codes=1)
+    client_a = client_as(admin_a)
+    before = reload(db_engine, staff)
+
+    with only_active_admins(db_engine, admin_a, admin_b):
+        first = Session(db_engine)
+        pool = ThreadPoolExecutor(max_workers=1)
+        try:
+            first.begin()
+            assert users.lock_active_admins(first) == {admin_a.id, admin_b.id}
+            row = users.lock_existing_user(first, admin_a.id)
+            assert row is not None
+            row.role = Role.STAFF
+            first.flush()
+
+            pending = pool.submit(_pending_admin_action, client_a, action, staff)
+            wait_until_waiting_for_locks(db_engine)
+            first.commit()
+            response = pending.result(timeout=10)
+        finally:
+            first.close()
+            pool.shutdown(wait=True)
+
+    assert response.status_code == 403
+    assert error_code(response) == "FORBIDDEN"
+    after = reload(db_engine, staff)
+    assert (after.role, after.is_active) == (before.role, before.is_active)
+    if action == "mfa/reset":
+        assert credential(db_engine, staff).mfa_enabled is True  # type: ignore[union-attr]
+        assert recovery_code_count(db_engine, staff) == 1
+    with Session(db_engine) as session:
+        [event] = session.scalars(
+            select(AuditEvent).where(
+                AuditEvent.action == AuditAction.ACCESS_DENIED, AuditEvent.actor_id == admin_a.id
+            )
+        ).all()
+    assert event.outcome is AuditOutcome.DENIED
+    assert event.details is not None
+    assert event.details["reason"] == "NOT_ADMIN"
 
 
 # ---------- A18 deactivate, A33 reactivate ----------
@@ -815,6 +858,46 @@ def test_a_role_denial_is_audited_as_access_denied(
         ).all()
     assert event.outcome is AuditOutcome.DENIED
     assert event.details == {"operationId": "listUsers"}
+
+
+def test_a_flood_of_role_denials_is_audited_and_leaves_the_database_usable(
+    client_as: ClientFactory,
+    as_admin: TestClient,
+    make_committed_user: UserFactory,
+    db_engine: Engine,
+) -> None:
+    """More parallel denied requests than the connection pool holds (5 + 10): each is audited,
+    and an admin's request in the middle of the flood still works. The denial is audited only
+    after the request transaction has given its connection back, so no request waits for a
+    second connection while holding one (#18 review)."""
+    patient = make_committed_user(Role.PATIENT)
+    flood = [client_as(patient) for _ in range(30)]
+    start = threading.Barrier(len(flood) + 1)
+
+    def denied(client: TestClient) -> int:
+        start.wait(timeout=10)
+        return client.get("/api/v1/users").status_code
+
+    def admin_request() -> int:
+        start.wait(timeout=10)
+        time.sleep(0.05)
+        return as_admin.get("/api/v1/users").status_code
+
+    with ThreadPoolExecutor(max_workers=len(flood) + 1) as pool:
+        admin_result = pool.submit(admin_request)
+        results = list(pool.map(denied, flood, timeout=30))
+
+    assert results == [403] * len(flood)
+    assert admin_result.result(timeout=10) == 200
+    with Session(db_engine) as session:
+        audited = session.scalar(
+            select(func.count())
+            .select_from(AuditEvent)
+            .where(
+                AuditEvent.action == AuditAction.ACCESS_DENIED, AuditEvent.actor_id == patient.id
+            )
+        )
+    assert audited == len(flood)
 
 
 def test_no_log_line_contains_a_password_hash_or_mfa_data(

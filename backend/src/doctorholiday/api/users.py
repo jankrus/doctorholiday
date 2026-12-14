@@ -6,6 +6,10 @@ in roles-and-permissions.md (last-admin protection, no promotion of `PATIENT` ac
 (MFA reset). Role change, deactivation and MFA reset delete all sessions of the target at once;
 if admins act on their own account, they are logged out too.
 
+`require_roles` checks the caller's role when the request starts, without a lock. Every change
+here therefore starts with `_lock_admins`, which locks the active admins and re-checks the caller
+under that lock, so an admin demoted or deactivated meanwhile cannot finish a pending action.
+
 Refusals by a business rule (`409`) are returned, not raised, so their audit event is kept.
 Invitations (A16) are #55, password reset codes (A34) #61.
 """
@@ -28,10 +32,10 @@ from doctorholiday.api.common import (
     UtcDatetime,
     client_ip,
 )
-from doctorholiday.auth.dependencies import require_roles
+from doctorholiday.auth.dependencies import AccessDeniedError, require_roles
 from doctorholiday.auth.sessions import clear_session_cookie
 from doctorholiday.db import DbSession
-from doctorholiday.errors import FORBIDDEN_MESSAGE, ErrorCode, error_response, not_found
+from doctorholiday.errors import ErrorCode, error_response, not_found
 from doctorholiday.models import AuditAction, AuditOutcome, Role
 from doctorholiday.models import User as UserRow
 from doctorholiday.repositories import sessions, users
@@ -87,6 +91,22 @@ _MESSAGES = {
     ErrorCode.CONFLICT: "The account is already in this state.",
     ErrorCode.MFA_NOT_ENABLED: "This account has no two-factor authentication to reset.",
 }
+
+
+def _lock_admins(db: DbSession, admin: UserRow) -> set[uuid.UUID]:
+    """Lock the rows of all active admins (`users.lock_active_admins`) and return their IDs, or
+    `403` if the caller is no longer one of them.
+
+    Another admin may have demoted or deactivated the caller while this request waited for the
+    locks; that change has also deleted the caller's sessions. Audited as `ACCESS_DENIED` with
+    `reason: NOT_ADMIN`. Called first by every change, so all of them take their locks in the
+    same order (the admins by ID, then the target) and two of them cannot deadlock.
+    """
+    admins = users.lock_active_admins(db)
+    if admin.id not in admins:
+        logger.info("caller is no longer an active admin", extra={"userId": str(admin.id)})
+        raise AccessDeniedError(admin.id, reason="NOT_ADMIN")
+    return admins
 
 
 def _refuse(
@@ -183,8 +203,7 @@ def change_role(
     response: Response,
     db: DbSession,
 ) -> object:
-    # Lock order: the active admins, then the target (users.lock_active_admins).
-    admins = users.lock_active_admins(db)
+    admins = _lock_admins(db, admin)
     target = users.lock_existing_user(db, id)
     if target is None:
         raise not_found()
@@ -236,7 +255,7 @@ def deactivate_user(
     response: Response,
     db: DbSession,
 ) -> object:
-    admins = users.lock_active_admins(db)
+    admins = _lock_admins(db, admin)
     target = users.lock_existing_user(db, id)
     if target is None:
         raise not_found()
@@ -276,6 +295,7 @@ def reactivate_user(
     response: Response,
     db: DbSession,
 ) -> object:
+    _lock_admins(db, admin)
     target = users.lock_existing_user(db, id)
     if target is None:
         raise not_found()
@@ -304,20 +324,12 @@ def reactivate_user(
 def reset_mfa(id: uuid.UUID, admin: AdminUser, request: Request, db: DbSession) -> Response:
     if id == admin.id:
         # Never the own account, so a stolen admin session cannot replace the admin's second
-        # factor (BR-16). Returned, not raised, so the ACCESS_DENIED event is kept.
-        record_event(
-            db,
-            action=AuditAction.ACCESS_DENIED,
-            outcome=AuditOutcome.DENIED,
-            actor_id=admin.id,
-            target=audit_target("user", admin.id),
-            ip=client_ip(request),
-            details={"operationId": "resetUserMfa", "reason": "OWN_ACCOUNT"},
-        )
+        # factor (BR-16).
         logger.info("own MFA reset refused", extra={"userId": str(admin.id)})
-        return error_response(
-            request, status.HTTP_403_FORBIDDEN, ErrorCode.FORBIDDEN, FORBIDDEN_MESSAGE
+        raise AccessDeniedError(
+            admin.id, reason="OWN_ACCOUNT", target=audit_target("user", admin.id)
         )
+    _lock_admins(db, admin)
     target = users.lock_existing_user(db, id)
     if target is None:
         raise not_found()
