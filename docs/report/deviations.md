@@ -62,6 +62,6 @@ Findings are never hidden silently. Every ignore entry lives in one of the files
 
 | ID | Topic | Note |
 | :--- | :--- | :--- |
-| D-05 | Signature verification at cluster admission (#45) | Stretch goal. If skipped, signatures are verified only in the pipeline quality gate; the brief asks for exactly that. |
+| D-05 | Signature verification at cluster admission (#45) | Done for `IMAGE_SOURCE=registry` (the deploy job): Kyverno and a ValidatingAdmissionPolicy, see [signing.md](../architecture/signing.md). Not for the local, unsigned `dev` build of `make up`. Kyverno's own images are referenced by tag in its release manifest (like Calico); the manifest is pinned by SHA-256. |
 | D-06 | Self-signed TLS certificate on the kind ingress (#40) | No public CA for a local cluster. Clients must trust the certificate manually. |
 | D-07 | First-admin bootstrap without a setup token | Brief §4 demands that the first login becomes admin. Residual risk is documented in roles-and-permissions.md. |

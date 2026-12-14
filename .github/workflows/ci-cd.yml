@@ -643,6 +643,10 @@ jobs:
       - name: NetworkPolicy test
         run: make verify
 
+      # The cluster itself refuses unsigned and foreign images (#45); the refusals are evidence.
+      - name: Admission check of the image signatures
+        run: make verify-admission
+
       - name: Pod security check
         run: |
           mkdir -p reports/deploy
