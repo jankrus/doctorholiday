@@ -20,6 +20,7 @@ import {
 import { BookPage, bookAction, bookLoader } from './pages/patient/BookPage';
 import { ReschedulePage, rescheduleAction, rescheduleLoader } from './pages/patient/ReschedulePage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { StaffPage, staffAction, staffLoader } from './pages/staff/StaffPage';
 import {
   StaffAppointmentsPage,
   staffAppointmentsAction,
@@ -103,8 +104,9 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'staff',
-            loader: requireRole(['STAFF', 'DOCTOR']),
-            element: <PlaceholderPage title="Praxis" ticket="#26" />,
+            loader: staffLoader,
+            action: staffAction,
+            element: <StaffPage />,
           },
           {
             path: 'staff/appointments',
