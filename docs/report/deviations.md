@@ -8,7 +8,7 @@ Brief §5e ("Erklärung aller nicht-sicheren Parts mit Begründung") draws on th
 
 - **Decided in:** [ADR-004 §3.1](../architecture/adr/ADR-004-frontend-libraries.md), deviating from [ADR-001 §3.1](../architecture/adr/ADR-001-tech-stack.md).
 - **Why:** `npm audit` reports HIGH (Vite) and CRITICAL (Vitest/tinypool) advisories against the latest Vite 5 and Vitest 3 that are fixed only in newer majors. A project whose quality gate blocks on CVSS ≥ 7.0 should not start on vulnerable tooling.
-- **Consequence:** Node.js ≥ 22.13 is required. React stays at 18 and ESLint at 8 as decided in ADR-001. Both tools are build and test tooling only and never reach the nginx image.
+- **Consequence:** Node.js ≥ 22.13 is required (≥ 22.22 since D-13). React stayed at 18 and ESLint at 8 as decided in ADR-001; React moved to 19 later (D-13). Both tools are build and test tooling only and never reach the nginx image.
 - **Follow-up:** ADR-001 §3.1 still names Vite 5. Mark it as superseded by ADR-004.
 
 ## D-02: `argon2-cffi` directly instead of `passlib`
@@ -45,6 +45,12 @@ The issue asks for a smoke test that registers the first admin, sets a doctor's 
 ## D-12: The history scan of Gitleaks skips the `evidence` branch; its files are scanned before they are published (#33, #44)
 The `secrets` job scanned all refs twice (JSON and SARIF report). The `evidence` branch holds the reports of every run and grows with it: 204 MB after two weeks, almost all of the 200 MB that Gitleaks had to read. One pass took 6 to 7.5 minutes, the job reached its limit of 15 minutes and every pull request failed its `scan (secrets)` check (all open pull requests on 2026-12-04, while the release runs on `main` were at 12 minutes). The history scan now excludes `refs/remotes/*/evidence` and `refs/heads/evidence` and takes about 3 seconds per pass. The branch is not left unchecked: the `evidence` job (and that of the gate demonstration) runs `scripts/scan.sh evidence evidence-out` on the files of the run **before** `scripts/publish-evidence.sh`; a finding stops the job and nothing is published. Every file on the branch has therefore been scanned once, when it was created, and the files that `make evidence-sync` brings into `main` are scanned again as part of that pull request. Consequence: a secret that someone pushes to the evidence branch by hand is not found by the pipeline. The branch can only be written by the `evidence` job (the ruleset protects `main` only); restricting it further is an open point. Tested on a clone of the repository: 161 commits in 3 seconds instead of 6 minutes, a planted token in a normal file is still found, and the real files of run 144 pass the directory scan while a planted token in the same directory fails it.
 
+## D-13: React 19 and React Router 8 instead of React 18 (#171)
+
+- **Decided in:** [#171](https://github.com/jankrus/doctorholiday/issues/171), deviating from [ADR-001 §3.1](../architecture/adr/ADR-001-tech-stack.md) (React v18); recorded in [ADR-004 §5](../architecture/adr/ADR-004-frontend-libraries.md).
+- **Why:** Dependabot could not update React or React Router any more (React Router 8 needs React ≥ 19.2.7 and Node ≥ 22.22), so security fixes of the router would only come as backports to 7. All UI libraries in use declare React 19 in their peer ranges (Radix Themes 3.3, `@radix-ui/react-toast` 1.3, Testing Library 16.3), so the upgrade needs no `--legacy-peer-deps` and no `overrides`.
+- **Consequence:** Node.js ≥ 22.22 for development and CI (`frontend/.nvmrc`, `engines`); the frontend image already builds with Node 22.23. Versions chosen with the 7-day cooldown of #96: React 19.3.1, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, React Router 8.5.3 (8.5.4 was 5 days old). The code needed no change; the bundle is the same set of runtime packages.
+
 ## Scanner exceptions (#33)
 
 Findings are never hidden silently. Every ignore entry lives in one of the files below, with a justification, and is listed here. Anything not listed is scanned and counted.
@@ -62,6 +68,6 @@ Findings are never hidden silently. Every ignore entry lives in one of the files
 
 | ID | Topic | Note |
 | :--- | :--- | :--- |
-| D-05 | Signature verification at cluster admission (#45) | Stretch goal. If skipped, signatures are verified only in the pipeline quality gate; the brief asks for exactly that. |
+| D-05 | Signature verification at cluster admission (#45) | Done for `IMAGE_SOURCE=registry` (the deploy job): Kyverno and a ValidatingAdmissionPolicy, see [signing.md](../architecture/signing.md). Not for the local, unsigned `dev` build of `make up`. Kyverno's own images are referenced by tag in its release manifest (like Calico); the manifest is pinned by SHA-256. |
 | D-06 | Self-signed TLS certificate on the kind ingress (#40) | No public CA for a local cluster. Clients must trust the certificate manually. |
 | D-07 | First-admin bootstrap without a setup token | Brief §4 demands that the first login becomes admin. Residual risk is documented in roles-and-permissions.md. |

@@ -238,6 +238,10 @@ metadata:
     app.kubernetes.io/part-of: doctorholiday
 spec:
   type: NodePort
+  # Keep the client's source address: with the default `Cluster` policy kube-proxy rewrites it to
+  # the node's tunnel address (inside the pod network = TRUSTED_PROXIES), and the backend sees
+  # only the ingress (#75). One node, so `Local` drops no traffic.
+  externalTrafficPolicy: Local
   selector:
     app.kubernetes.io/name: traefik
   ports:

@@ -36,7 +36,7 @@ Doctor Holiday ist ein Terminbuchungssystem für **eine** Arztpraxis mit den Rol
 
 | Schicht | Technik | Entscheidung |
 | :--- | :--- | :--- |
-| Frontend | React 18, TypeScript, Vite 8, Radix Themes, React Router 7, ausgeliefert von `nginx-unprivileged` | [ADR-001](../architecture/adr/ADR-001-tech-stack.md), [ADR-004](../architecture/adr/ADR-004-frontend-libraries.md) |
+| Frontend | React 19, TypeScript, Vite 8, Radix Themes, React Router 8, ausgeliefert von `nginx-unprivileged` | [ADR-001](../architecture/adr/ADR-001-tech-stack.md), [ADR-004](../architecture/adr/ADR-004-frontend-libraries.md) |
 | Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2 (synchron, psycopg 3), Argon2id | ADR-001, [ADR-003](../architecture/adr/ADR-003-synchronous-data-access.md) |
 | Python-Werkzeuge | `uv` mit `uv.lock` | [ADR-002](../architecture/adr/ADR-002-python-package-manager.md) |
 | Datenbank | PostgreSQL 16 | ADR-001, [database.md](../architecture/database.md) |
@@ -121,9 +121,9 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 | Status | Alle 88 | davon gewählt (45) | davon nicht gewählt (43) |
 | :--- | :---: | :---: | :---: |
-| Umgesetzt | 34 | 24 | 10 |
+| Umgesetzt | 35 | 25 | 10 |
 | Teilweise | 35 | 12 | 23 |
-| Nicht umgesetzt | 7 | 3 | 4 |
+| Nicht umgesetzt | 6 | 2 | 4 |
 | Akzeptiert | 12 | 6 | 6 |
 
 ### Attack-Tree
@@ -148,7 +148,7 @@ Die elf Sicherheitsanforderungen ([security-requirements.md](../architecture/sec
 
 **Nachweis.** Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
 
-**Lücken.** Passwort-Reset (#61) und MFA fehlen; hinter dem Ingress sehen alle Clients die IP des Ingress-Pods, deshalb greifen die IP-Limits nur eingeschränkt (#75).
+**Lücken.** Passwort-Reset (#61) und MFA fehlen; die Grenzen für MFA, Einladungen und Passwort-Reset folgen mit deren Endpunkten (#76 bis #78). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
 
 ### SR-02 Autorisierung mit Default-Deny und Objektprüfung
 
@@ -189,7 +189,7 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 ### SR-06 SBOM, Scans und blockierendes Quality Gate
 
-**Wie es funktioniert.** Jeder Push auf `main` erzeugt je Komponente ein CycloneDX-SBOM (Syft), führt SAST (Semgrep), SCA (Trivy auf Lockfiles), einen Image-Scan (Trivy) und den Geheimnis-Scan (Gitleaks) aus. Das **Quality Gate** (`scripts/quality_gate.py`) bricht ab bei: einem Geheimnis, einem Fund mit HIGH oder CRITICAL oder CVSS ≥ 7,0, einem Semgrep-Fund der Stufe ERROR (Semgrep kennt kein CVSS, ERROR steht für HIGH), einer fehlenden oder ungültigen Signatur, einem fehlenden oder kaputten Bericht und einem Job, der nicht erfolgreich war. Das Gate **schlägt fehl, statt durchzulassen**, wenn etwas fehlt. Alle Abhängigkeiten sind über Lockfiles, alle Actions per Commit-SHA und alle Images per Digest festgelegt; `scripts/check-pinning.sh` prüft das in jedem Lauf.
+**Wie es funktioniert.** Jeder Push auf `main` erzeugt je Komponente ein CycloneDX-SBOM (Syft), führt SAST (Semgrep), SCA (Trivy auf Lockfiles, Entwicklungsabhängigkeiten eingeschlossen), einen Image-Scan (Trivy) und den Geheimnis-Scan (Gitleaks) aus. Das **Quality Gate** (`scripts/quality_gate.py`) bricht ab bei: einem Geheimnis, einem Fund mit HIGH oder CRITICAL oder CVSS ≥ 7,0, einem Semgrep-Fund der Stufe ERROR (Semgrep kennt kein CVSS, ERROR steht für HIGH), einer fehlenden oder ungültigen Signatur, einem fehlenden oder kaputten Bericht und einem Job, der nicht erfolgreich war. Das Gate **schlägt fehl, statt durchzulassen**, wenn etwas fehlt. Alle Abhängigkeiten sind über Lockfiles, alle Actions per Commit-SHA und alle Images per Digest festgelegt; `scripts/check-pinning.sh` prüft das in jedem Lauf.
 
 ```
 ### Quality gate: BLOCKED
@@ -214,7 +214,7 @@ cosign verify --key infrastructure/signing/cosign.pub --insecure-ignore-tlog=tru
 
 **Nachweis.** `evidence/backend/signing/00095-d01d074-verify-backend.json`, `…-signature-backend.bundle`, `…-attestation-backend.bundle`, `…-tree-backend.txt`; [Demo-Lauf „unsigned“](https://github.com/jankrus/doctorholiday/actions/runs/45626616466). Einzelheiten: [signing.md](../architecture/signing.md).
 
-**Lücke.** Eine Prüfung der Signatur beim Zulassen im Cluster (Kyverno, #45) ist ein Zusatzziel und nicht gebaut.
+**Prüfung im Cluster (#45).** Beim Deployment der signierten Images (`IMAGE_SOURCE=registry`, Deploy-Job) installiert `make up` zusätzlich Kyverno: Ein Pod im Namespace `doctorholiday` mit einem unserer Images startet nur, wenn dessen Signatur zu `cosign.pub` passt; ein Tag wird dabei durch den geprüften Digest ersetzt. Eine `ValidatingAdmissionPolicy` lässt sonst nur das per Digest gepinnte PostgreSQL-Image zu. `make verify-admission` belegt es: dasselbe Image unter dem unsignierten Digest seines Plattform-Manifests und ein fremdes `nginx` werden abgelehnt, das signierte zugelassen. **Lücke:** Der lokale Build von `make up` (Tag `dev`, unsigniert) wird nicht geprüft.
 
 ### SR-08 Kubernetes Least Privilege
 
@@ -283,11 +283,11 @@ Dieses Kapitel nennt alles, was bewusst nicht dem Stand einer Produktivumgebung 
 | **Backend-Image mit Shell** (D-03) | Es gibt kein kostenloses Distroless- oder Chainguard-Image für Python 3.12. | Bei Codeausführung im Pod gibt es eine Shell und `apk`. | Distroless mit passender Python-Version |
 | **`apk upgrade` im Build** (D-04) | Sonst blockiert das Gate jeden Build wegen bereits behobener Alpine-Lücken. | Die Digests zweier Builds an verschiedenen Tagen unterscheiden sich; Reproduzierbarkeit über den Digest des gebauten Images und das SBOM. | Zeitgesteuerter Neubau mit Basis-Image-Updates über Dependabot |
 | **Kein Eintrag im öffentlichen Transparenzlog** (D-10) | Schlüsselbasierte Signatur, kein öffentlicher Bezug; offline prüfbar. | Niemand kann nachträglich beweisen, *wann* signiert wurde. | Rekor oder ein eigenes Transparenzlog |
-| **Keine Signaturprüfung bei der Zulassung im Cluster** (D-05) | Zusatzziel; die Aufgabe verlangt die Prüfung in der Pipeline. | Wer direkt `kubectl apply` ausführt, umgeht die Prüfung. | Kyverno oder policy-controller |
+| **Signaturprüfung im Cluster nur für signierte Deployments** (D-05) | Der lokale Build (`make up`, Tag `dev`) ist unsigniert; die Prüfung wird nur mit `IMAGE_SOURCE=registry` installiert. Kyverno-Images per Tag im Upstream-Manifest. | Auf einem lokalen Entwicklungs-Cluster kann jedes Image laufen. | Lokale Builds signieren oder Kyverno-Images per Digest |
 | **Evidence auf eigenem Branch, nicht auf `main`** (D-09) | Ein Bot mit Schreibrecht auf `main` wäre ein Loch im Ruleset. | Bis zum Zusammenführen vor der Abgabe zeigt `main` nur Platzhalter. | Ein dediziertes Artefakt-Archiv |
 | **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen erst mit Einladungen (#55, #18); Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
 | **Vite 8 und Vitest 5, `argon2-cffi` statt `passlib`** (D-01, D-02) | Neuere Versionen wegen bekannter Lücken bzw. weil `passlib` nicht gepflegt wird. | keines für die Sicherheit | – |
-| **Frontend-Major-Versionen ignoriert** | React 19, ESLint 9, jsdom 30, TypeScript 6 und andere brauchen eine abgestimmte Migration (Tabelle in [.github/workflows/README.md](../../.github/workflows/README.md)). | Technische Schuld bei den Werkzeugen, nicht bei der Laufzeit. | Geplante Migration |
+| **Frontend-Major-Versionen ignoriert** | ESLint 9, jsdom 30, TypeScript 6 und andere brauchen eine abgestimmte Migration (Tabelle in [.github/workflows/README.md](../../.github/workflows/README.md)). | Technische Schuld bei den Werkzeugen, nicht bei der Laufzeit. | Geplante Migration |
 
 ### Scanner-Ausnahmen
 
@@ -305,7 +305,6 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 | **Admin-Verwaltung und TBAC** (#18, #55) | nicht gebaut | Es gibt keine Einladungen, Rollenwechsel und keine zeitlich begrenzte Freigabe von Termindaten für den Admin. |
 | **Passwort-Reset** (#61) | nicht gebaut | |
 | **Audit-Log** (#20, #100) | teilweise | Admin-Ereignisse und Verweigerungen werden nicht erfasst. |
-| **Client-IP hinter dem Ingress** (#75) | nicht gebaut | IP-Limits und Audit-IP zeigen die IP des Ingress-Pods. |
 | **Content-Security-Policy im Frontend** (#27) | nicht gebaut | Weitere Header sind gesetzt. |
 | **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |

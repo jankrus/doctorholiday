@@ -1,12 +1,12 @@
 # frontend
 
-React 18 + TypeScript SPA built with Vite into static assets, served by nginx-unprivileged (#28).
+React 19 + TypeScript SPA built with Vite into static assets, served by nginx-unprivileged (#28).
 Libraries and versions: [ADR-001](../docs/architecture/adr/ADR-001-tech-stack.md) and
-[ADR-004](../docs/architecture/adr/ADR-004-frontend-libraries.md) (Radix Themes, React Router 7, `openapi-fetch`).
+[ADR-004](../docs/architecture/adr/ADR-004-frontend-libraries.md) (Radix Themes, React Router 8, `openapi-fetch`).
 
 ## Setup
 
-Requires Node.js 22.13+ (`engines` in `package.json`; `.nvmrc` selects it for nvm). Install exactly what the
+Requires Node.js 22.22+ (`engines` in `package.json`, React Router 8 needs it; `.nvmrc` selects it for nvm). Install exactly what the
 lockfile pins:
 
 ```sh
@@ -95,8 +95,8 @@ src/
   components/appointments/  availability browser, booking/reschedule dialog, appointment card, history
   pages/auth/        split-screen auth layout; login, register, MFA and setup pages
   pages/patient/     appointment overview, booking and rescheduling (#25)
-  pages/staff/       working hours and absences of the doctors (#176)
-  staff/             schedule types and the client-side checks of hours and absences
+  pages/staff/       working hours and absences of the doctors (#176); practice appointment list, booking for patients and guests, rescheduling (#178)
+  staff/             schedule types and checks of hours and absences; practice-side checks and texts (booking party, error map)
   pages/             app layout, error and placeholder pages
   routes.tsx         route table
 ```
@@ -108,17 +108,20 @@ Colours, typography, layout and form patterns are described in the
 
 ## Routes
 
-| Path                           | Who                                                                     | Built in |
-| :----------------------------- | :---------------------------------------------------------------------- | :------- |
-| `/login`, `/register`          | no session                                                              | #24      |
-| `/mfa`                         | MFA verification or enrolment pending, or a patient's MFA offer (BR-26) | #24      |
-| `/setup`                       | `ADMIN` whose practice setup is pending (BR-18)                         | #24      |
-| `/logout`                      | form target (`POST`) of every logout button and the account menu        | #24      |
-| `/appointments`                | `PATIENT`: overview of own appointments and history, cancel (A11, A09)  | #25      |
-| `/appointments/book`           | `PATIENT`: availability browser and booking (A07, A08)                  | #25      |
-| `/appointments/:id/reschedule` | `PATIENT`: move an own appointment (A30)                                | #25      |
-| `/staff`                       | `STAFF`, `DOCTOR`                                                       | #26      |
-| `/admin`                       | `ADMIN`                                                                 | #26      |
+| Path                                 | Who                                                                       | Built in |
+| :----------------------------------- | :------------------------------------------------------------------------ | :------- |
+| `/login`, `/register`                | no session                                                                | #24      |
+| `/mfa`                               | MFA verification or enrolment pending, or a patient's MFA offer (BR-26)   | #24      |
+| `/setup`                             | `ADMIN` whose practice setup is pending (BR-18)                           | #24      |
+| `/logout`                            | form target (`POST`) of every logout button and the account menu          | #24      |
+| `/appointments`                      | `PATIENT`: overview of own appointments and history, cancel (A11, A09)    | #25      |
+| `/appointments/book`                 | `PATIENT`: availability browser and booking (A07, A08)                    | #25      |
+| `/appointments/:id/reschedule`       | `PATIENT`: move an own appointment (A30)                                  | #25      |
+| `/staff`                             | `STAFF`, `DOCTOR`                                                         | #26      |
+| `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10) | #178     |
+| `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)       | #178     |
+| `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)              | #178     |
+| `/admin`                             | `ADMIN`                                                                   | #26      |
 
 Without a session every protected route redirects to `/login`; other roles are sent to their own start page.
 The booking and reschedule pages keep the shown week and the doctor filter in the query string

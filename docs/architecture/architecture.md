@@ -18,7 +18,7 @@ Doctor Holiday is a booking system for **one** medical practice (patients, staff
 
 | Layer | Technology | Decision |
 | --- | --- | --- |
-| Frontend | React 18, TypeScript, Vite 8, Radix Themes, React Router 7, served by `nginxinc/nginx-unprivileged` | [ADR-001](adr/ADR-001-tech-stack.md), [ADR-004](adr/ADR-004-frontend-libraries.md) |
+| Frontend | React 19, TypeScript, Vite 8, Radix Themes, React Router 8, served by `nginxinc/nginx-unprivileged` | [ADR-001](adr/ADR-001-tech-stack.md), [ADR-004](adr/ADR-004-frontend-libraries.md) |
 | Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2 (synchronous, psycopg 3), Argon2id, TOTP (`pyotp`) | ADR-001, [ADR-003](adr/ADR-003-synchronous-data-access.md) |
 | Python tooling | `uv` with `uv.lock` | [ADR-002](adr/ADR-002-python-package-manager.md) |
 | Database | PostgreSQL 16 | ADR-001, [database.md](database.md) |

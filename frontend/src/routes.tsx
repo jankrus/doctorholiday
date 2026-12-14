@@ -21,6 +21,17 @@ import { BookPage, bookAction, bookLoader } from './pages/patient/BookPage';
 import { ReschedulePage, rescheduleAction, rescheduleLoader } from './pages/patient/ReschedulePage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { StaffPage, staffAction, staffLoader } from './pages/staff/StaffPage';
+import {
+  StaffAppointmentsPage,
+  staffAppointmentsAction,
+  staffAppointmentsLoader,
+} from './pages/staff/StaffAppointmentsPage';
+import { StaffBookPage, staffBookAction, staffBookLoader } from './pages/staff/StaffBookPage';
+import {
+  StaffReschedulePage,
+  staffRescheduleAction,
+  staffRescheduleLoader,
+} from './pages/staff/StaffReschedulePage';
 
 export const routes: RouteObject[] = [
   {
@@ -40,7 +51,8 @@ export const routes: RouteObject[] = [
       </Flex>
     ),
     children: [
-      { index: true, loader: toHome },
+      // Redirect only; `element: null` says so (React Router 8 warns about a leaf without one).
+      { index: true, loader: toHome, element: null },
       {
         element: <AuthLayout />,
         children: [
@@ -95,6 +107,24 @@ export const routes: RouteObject[] = [
             loader: staffLoader,
             action: staffAction,
             element: <StaffPage />,
+          },
+          {
+            path: 'staff/appointments',
+            loader: staffAppointmentsLoader,
+            action: staffAppointmentsAction,
+            element: <StaffAppointmentsPage />,
+          },
+          {
+            path: 'staff/appointments/book',
+            loader: staffBookLoader,
+            action: staffBookAction,
+            element: <StaffBookPage />,
+          },
+          {
+            path: 'staff/appointments/:id/reschedule',
+            loader: staffRescheduleLoader,
+            action: staffRescheduleAction,
+            element: <StaffReschedulePage />,
           },
           {
             path: 'admin',

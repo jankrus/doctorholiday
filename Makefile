@@ -1,4 +1,4 @@
-.PHONY: dev dev-down test-secret-rules report check-traceability registry-images smoke test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
+.PHONY: admission verify-admission package-check test-package dev dev-down test-secret-rules report check-traceability registry-images smoke test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
 .DEFAULT_GOAL := help
 
 # bash with strict flags, so a failing step stops the target with a clear error (#42).
@@ -68,8 +68,16 @@ evidence-sync: ## Copy the evidence branch into evidence/ of this checkout, for 
 	git checkout origin/evidence -- evidence
 	@echo "Copied evidence/ from origin/evidence; review it, commit it on a branch and open a pull request."
 
-package: ## Build the team-<nr>.zip submission (#51)
-	@echo "TODO: package"
+package: ## Build dist/team-<nr>.zip from the latest signed release run: make package TEAM=<nr> [PACKAGE_ARGS=...] (#51)
+	@test -n "$(TEAM)" || { echo "usage: make package TEAM=<team number> [PACKAGE_ARGS=--allow-unsynced-evidence]"; exit 1; }
+	python3 scripts/package.py build --team "$(TEAM)" $(PACKAGE_ARGS)
+
+package-check: ## Check dist/team-<nr>.zip: structure, checksums, images load and verify, no secrets (#51)
+	@test -n "$(TEAM)" || { echo "usage: make package-check TEAM=<team number>"; exit 1; }
+	python3 scripts/package.py check "dist/team-$(TEAM).zip" --images --secrets
+
+test-package: ## Test the structure check of the package script (#51)
+	python3 scripts/test_package.py
 
 DB_SECRETS := .secrets/db_superuser_password .secrets/db_owner_password .secrets/db_app_password
 
