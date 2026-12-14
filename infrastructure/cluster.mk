@@ -23,6 +23,9 @@ FRONTEND_LOCAL_REF := ghcr.io/jankrus/doctorholiday-frontend:dev
 # reports/images/<component>/image-ref.txt (the deploy job of the pipeline, #43): they are verified
 # with cosign first and the cluster pulls them itself. Set GHCR_USER and GHCR_TOKEN to give the
 # cluster a pull secret (needed as soon as the packages are private).
+# archive = load the signed image archives of the submission package (#186): ARCHIVE_DIR is the
+# Image folder of the unzipped package. Needs no registry and no build; the signature is not
+# checked there (scripts/k8s-load-package-images.sh says what is).
 IMAGE_SOURCE ?= local
 # No provenance attestation in the local image: `kind load` cannot import an image index that carries
 # one. Docker versions without BuildKit do not know the flag at all, so it is only passed if it exists.
@@ -33,6 +36,13 @@ IMAGES_TARGET := registry-images
 K8S_DIR := .cache/k8s-registry
 # Signed images by digest: the cluster itself refuses anything else in the namespace (#45).
 ADMISSION_TARGET := admission
+else ifeq ($(IMAGE_SOURCE),archive)
+IMAGES_TARGET := archive-images
+K8S_DIR := infrastructure/k8s
+# The images of the package are loaded by tag and have no registry digest, so Kyverno could not
+# verify them: the signature check is not installed (#186, #45). Run `make down` first if an
+# earlier `IMAGE_SOURCE=registry` cluster has it.
+ADMISSION_TARGET :=
 else
 IMAGES_TARGET := images
 K8S_DIR := infrastructure/k8s
@@ -102,6 +112,16 @@ images: ## Build the images and load them into the cluster (#28, #42)
 	@mkdir -p .cache
 	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 	kind load image-archive .cache/images.tar --name $(CLUSTER)
+
+# The signed images of the pipeline from the submission package instead of a build (#186). They are
+# checked against the files of the package, tagged like the local images and loaded the same way.
+archive-images: ## Load the image archives of the submission package into the cluster: ARCHIVE_DIR=<package>/Image (#186)
+	@test -n "$(ARCHIVE_DIR)" || { echo "IMAGE_SOURCE=archive needs ARCHIVE_DIR=<unzipped package>/Image"; exit 1; }
+	scripts/k8s-load-package-images.sh "$(ARCHIVE_DIR)" $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
+	@mkdir -p .cache
+	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
+	kind load image-archive .cache/images.tar --name $(CLUSTER)
+	scripts/k8s-check-loaded-images.sh $(CLUSTER) $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 
 # Defence in depth: the pipeline verified the signature in the quality gate; it is checked again
 # right before the images are used. A failed check stops here, before anything is applied.
