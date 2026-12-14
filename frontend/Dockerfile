@@ -15,7 +15,7 @@
 # see package.json) and nginx-unprivileged `alpine` (mainline nginx 1.31, ADR-001). The 1.28 stable
 # line was rejected: its nginx package has open HIGH/CRITICAL findings without a fix in that repo.
 
-FROM node:22.23-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS build
+FROM node:22.24-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
 WORKDIR /app
 # Layer 1: dependencies from the lockfile. `npm ci` installs exactly package-lock.json (with
 # integrity hashes) and fails if package.json and the lockfile disagree. --ignore-scripts: no
