@@ -37,6 +37,7 @@ import {
   mondayOf,
   startOfDay,
 } from '../../appointments/time';
+import { useNow } from '../../appointments/useNow';
 import { requireRole } from '../../auth/guards';
 import { AppointmentCard } from '../../components/appointments/AppointmentCard';
 import {
@@ -279,9 +280,10 @@ function Filters({ data }: { data: ListData }) {
 
 function StaffAppointmentCard({ appointment, today }: { appointment: Appointment; today: string }) {
   const party = partyLabel(appointment);
+  const now = useNow();
   // The practice may act until the start (BR-11, BR-22); the server checks it again.
   const changeable =
-    appointment.status === 'BOOKED' && new Date(appointment.startsAt).getTime() > Date.now();
+    appointment.status === 'BOOKED' && new Date(appointment.startsAt).getTime() > now;
 
   return (
     <AppointmentCard

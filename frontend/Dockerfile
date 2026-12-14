@@ -36,9 +36,12 @@ LABEL org.opencontainers.image.title="doctorholiday-frontend" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"
 
-# apk upgrade: take the security fixes Alpine published after the pinned base image was built
-# (the Trivy gate blocks HIGH and CRITICAL findings, brief §3e). The exact package versions end up
-# in the SBOM of every build (#32). Needs root, so the user is set back right after.
+# apk upgrade: take the security fixes Alpine published after the base image was built (the Trivy
+# gate blocks HIGH and CRITICAL findings, brief §3e). It stays here and is removed from the backend
+# (#98, D-04): measured on 2026-12-14, every tag of nginx-unprivileged was last built on 2026-10-19
+# and carries 10 (`alpine-slim`) to 33 HIGH or CRITICAL findings, the official `nginx:alpine` of
+# 2026-12-09 still 3. The exact package versions end up in the SBOM of every build (#32). Needs
+# root, so the user is set back right after.
 USER root
 RUN apk upgrade --no-cache
 
