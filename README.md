@@ -132,7 +132,7 @@ Jede Änderung an `main` startet [`.github/workflows/ci-cd.yml`](.github/workflo
 
 ## Offline-Weg und Fehlerbehebung
 
-**Ohne GHCR:** `make up` zieht keine Anwendungs-Images aus einer Registry, es baut sie aus dem Checkout und lädt sie mit `kind load` in den Cluster. Nötig bleiben die Downloads der Basis-Images, des kind-Knoten-Images und der Calico-/Traefik-Manifeste. Ein vollständiger Offline-Weg aus dem `.tar` der Abgabe (alle Images vorab geladen) kommt mit dem Paket aus [#51](https://github.com/jankrus/doctorholiday/issues/51).
+**Ohne GHCR:** `make up` zieht keine Anwendungs-Images aus einer Registry, es baut sie aus dem Checkout und lädt sie mit `kind load` in den Cluster. Nötig bleiben die Downloads der Basis-Images, des kind-Knoten-Images und der Calico-/Traefik-Manifeste. **Aus dem Abgabepaket:** `repository.zip` entpacken (Ordner `doctorholiday/`, ohne `.git`) und dort `make up` ausführen, es gilt derselbe Weg wie oben. Die `.tar`-Dateien unter `Image/` sind die signierten Images der Pipeline: `docker load -i …`, die Image-ID ist der Wert in `digest.txt`, und `cosign verify` prüft die Signatur mit `cosign.pub` (siehe [submission.md](docs/report/submission.md)). `make up` setzt sie nicht ein, es baut die Images aus dem Quellcode; ein Deployment direkt aus den `.tar`-Dateien gibt es nicht (siehe [dry-run.md](docs/report/dry-run.md)).
 
 | Problem | Lösung |
 | :--- | :--- |
