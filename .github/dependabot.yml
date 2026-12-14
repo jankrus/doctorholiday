@@ -1,6 +1,9 @@
 # Automated dependency updates (#46). One weekly update PR per ecosystem and component; minor and
 # patch versions are grouped, major versions come as separate PRs. Update PRs run the scan jobs of
 # the pipeline (pull_request trigger); they never deploy or sign (only runs on main are release runs).
+# Dependency cooldown (#96, SR-06): a new version gets an update pull request only seven days after it
+# was published, so a freshly published malicious or broken release is detected and yanked before it
+# reaches the project. Security updates are exempt from the cooldown (Dependabot never delays them).
 # Dependabot rewrites lockfiles together with the manifest (uv.lock, package-lock.json), keeps the
 # `@sha256:` digest of Docker base images and the `# vX.Y.Z` comment of SHA-pinned actions in sync.
 version: 2
@@ -9,6 +12,8 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       backend-minor-patch:
         update-types: [minor, patch]
@@ -22,6 +27,8 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       frontend-minor-patch:
         update-types: [minor, patch]
@@ -69,6 +76,8 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # Pins fixed elsewhere: requires-python >=3.12,<3.13 and backend/.python-version (D-03 in
     # docs/report/deviations.md), required-version >=0.12.23,<0.13 in backend/pyproject.toml.
     ignore:
@@ -81,6 +90,8 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # Node 22 is fixed in frontend/.nvmrc and AGENTS.md.
     ignore:
       - dependency-name: node
@@ -90,6 +101,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions-minor-patch:
         update-types: [minor, patch]
