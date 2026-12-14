@@ -488,11 +488,16 @@ function ActionDialog({
   const failure = fetcher.data?.error;
   const done = fetcher.data?.done;
 
-  // The row stays after the change, so the dialog closes itself and a toast confirms.
+  // The row stays after the change, so the dialog closes itself and a toast confirms. The dialog
+  // closes while rendering (not in an effect, which would render twice); the toast stays in the
+  // effect because it is a side effect.
+  const [seenDone, setSeenDone] = useState(done);
+  if (done !== seenDone) {
+    setSeenDone(done);
+    if (done) setOpen(false);
+  }
   useEffect(() => {
-    if (!done) return;
-    setOpen(false);
-    toast.success(DONE_TEXT[done]);
+    if (done) toast.success(DONE_TEXT[done]);
   }, [done, toast]);
 
   return (
