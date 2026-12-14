@@ -214,7 +214,7 @@ cosign verify --key infrastructure/signing/cosign.pub --insecure-ignore-tlog=tru
 
 **Nachweis.** `evidence/backend/signing/00095-d01d074-verify-backend.json`, `…-signature-backend.bundle`, `…-attestation-backend.bundle`, `…-tree-backend.txt`; [Demo-Lauf „unsigned“](https://github.com/jankrus/doctorholiday/actions/runs/45626616466). Einzelheiten: [signing.md](../architecture/signing.md).
 
-**Lücke.** Eine Prüfung der Signatur beim Zulassen im Cluster (Kyverno, #45) ist ein Zusatzziel und nicht gebaut.
+**Prüfung im Cluster (#45).** Beim Deployment der signierten Images (`IMAGE_SOURCE=registry`, Deploy-Job) installiert `make up` zusätzlich Kyverno: Ein Pod im Namespace `doctorholiday` mit einem unserer Images startet nur, wenn dessen Signatur zu `cosign.pub` passt; ein Tag wird dabei durch den geprüften Digest ersetzt. Eine `ValidatingAdmissionPolicy` lässt sonst nur das per Digest gepinnte PostgreSQL-Image zu. `make verify-admission` belegt es: dasselbe Image unter dem unsignierten Digest seines Plattform-Manifests und ein fremdes `nginx` werden abgelehnt, das signierte zugelassen. **Lücke:** Der lokale Build von `make up` (Tag `dev`, unsigniert) wird nicht geprüft.
 
 ### SR-08 Kubernetes Least Privilege
 
@@ -283,7 +283,7 @@ Dieses Kapitel nennt alles, was bewusst nicht dem Stand einer Produktivumgebung 
 | **Backend-Image mit Shell** (D-03) | Es gibt kein kostenloses Distroless- oder Chainguard-Image für Python 3.12. | Bei Codeausführung im Pod gibt es eine Shell und `apk`. | Distroless mit passender Python-Version |
 | **`apk upgrade` im Build** (D-04) | Sonst blockiert das Gate jeden Build wegen bereits behobener Alpine-Lücken. | Die Digests zweier Builds an verschiedenen Tagen unterscheiden sich; Reproduzierbarkeit über den Digest des gebauten Images und das SBOM. | Zeitgesteuerter Neubau mit Basis-Image-Updates über Dependabot |
 | **Kein Eintrag im öffentlichen Transparenzlog** (D-10) | Schlüsselbasierte Signatur, kein öffentlicher Bezug; offline prüfbar. | Niemand kann nachträglich beweisen, *wann* signiert wurde. | Rekor oder ein eigenes Transparenzlog |
-| **Keine Signaturprüfung bei der Zulassung im Cluster** (D-05) | Zusatzziel; die Aufgabe verlangt die Prüfung in der Pipeline. | Wer direkt `kubectl apply` ausführt, umgeht die Prüfung. | Kyverno oder policy-controller |
+| **Signaturprüfung im Cluster nur für signierte Deployments** (D-05) | Der lokale Build (`make up`, Tag `dev`) ist unsigniert; die Prüfung wird nur mit `IMAGE_SOURCE=registry` installiert. Kyverno-Images per Tag im Upstream-Manifest. | Auf einem lokalen Entwicklungs-Cluster kann jedes Image laufen. | Lokale Builds signieren oder Kyverno-Images per Digest |
 | **Evidence auf eigenem Branch, nicht auf `main`** (D-09) | Ein Bot mit Schreibrecht auf `main` wäre ein Loch im Ruleset. | Bis zum Zusammenführen vor der Abgabe zeigt `main` nur Platzhalter. | Ein dediziertes Artefakt-Archiv |
 | **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen erst mit Einladungen (#55, #18); Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
 | **Vite 8 und Vitest 5, `argon2-cffi` statt `passlib`** (D-01, D-02) | Neuere Versionen wegen bekannter Lücken bzw. weil `passlib` nicht gepflegt wird. | keines für die Sicherheit | – |
