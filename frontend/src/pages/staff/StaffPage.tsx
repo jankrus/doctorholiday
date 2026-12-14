@@ -413,10 +413,15 @@ function Absences({
   const intent = navigation.state === 'submitting' ? navigation.formData?.get('intent') : null;
   useFocusFirstError(formRef, errors);
 
+  // The form checks first; this only shows what the action found if a request got past it. A new
+  // result is noticed while rendering (not in an effect, which would render twice).
+  const [seenResult, setSeenResult] = useState<StaffResult | undefined>(undefined);
+  if (result !== seenResult) {
+    setSeenResult(result);
+    if (result?.absenceErrors) setErrors(result.absenceErrors);
+  }
   useEffect(() => {
     if (result?.saved === 'absence') formRef.current?.reset();
-    // The form checks first; this only shows what the action found if a request got past it.
-    if (result?.absenceErrors) setErrors(result.absenceErrors);
   }, [result]);
 
   return (
