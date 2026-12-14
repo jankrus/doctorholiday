@@ -189,7 +189,7 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 ### SR-06 SBOM, Scans und blockierendes Quality Gate
 
-**Wie es funktioniert.** Jeder Push auf `main` erzeugt je Komponente ein CycloneDX-SBOM (Syft), führt SAST (Semgrep), SCA (Trivy auf Lockfiles), einen Image-Scan (Trivy) und den Geheimnis-Scan (Gitleaks) aus. Das **Quality Gate** (`scripts/quality_gate.py`) bricht ab bei: einem Geheimnis, einem Fund mit HIGH oder CRITICAL oder CVSS ≥ 7,0, einem Semgrep-Fund der Stufe ERROR (Semgrep kennt kein CVSS, ERROR steht für HIGH), einer fehlenden oder ungültigen Signatur, einem fehlenden oder kaputten Bericht und einem Job, der nicht erfolgreich war. Das Gate **schlägt fehl, statt durchzulassen**, wenn etwas fehlt. Alle Abhängigkeiten sind über Lockfiles, alle Actions per Commit-SHA und alle Images per Digest festgelegt; `scripts/check-pinning.sh` prüft das in jedem Lauf.
+**Wie es funktioniert.** Jeder Push auf `main` erzeugt je Komponente ein CycloneDX-SBOM (Syft), führt SAST (Semgrep), SCA (Trivy auf Lockfiles, Entwicklungsabhängigkeiten eingeschlossen), einen Image-Scan (Trivy) und den Geheimnis-Scan (Gitleaks) aus. Das **Quality Gate** (`scripts/quality_gate.py`) bricht ab bei: einem Geheimnis, einem Fund mit HIGH oder CRITICAL oder CVSS ≥ 7,0, einem Semgrep-Fund der Stufe ERROR (Semgrep kennt kein CVSS, ERROR steht für HIGH), einer fehlenden oder ungültigen Signatur, einem fehlenden oder kaputten Bericht und einem Job, der nicht erfolgreich war. Das Gate **schlägt fehl, statt durchzulassen**, wenn etwas fehlt. Alle Abhängigkeiten sind über Lockfiles, alle Actions per Commit-SHA und alle Images per Digest festgelegt; `scripts/check-pinning.sh` prüft das in jedem Lauf.
 
 ```
 ### Quality gate: BLOCKED

@@ -38,7 +38,7 @@ meta ─┬─ test-backend ──┐
 | `test-frontend` | – | **real:** `npm ci --ignore-scripts`, lint, tests, build | #31 |
 | `sbom` | (a) | **real:** CycloneDX SBOM of `frontend/` and `backend/` (Syft), validated with the CycloneDX CLI, artifact `sbom`. SBOM per built image follows with #34/#35 | #32 |
 | `sast` | (b) | **real:** Semgrep (registry packs + `.semgrep/`), JSON and SARIF per component, artifact `sast` | #33 |
-| `sca` | (b) | **real:** Trivy on the lockfiles (`package-lock.json`, `uv.lock`), full report, the gate counts HIGH and CRITICAL, artifact `sca`. `trivy image` runs in the quality gate (#36) | #33 |
+| `sca` | (b) | **real:** Trivy on the lockfiles (`package-lock.json`, `uv.lock`) including the dev dependencies (#161), full report, the gate counts HIGH and CRITICAL, artifact `sca`. `trivy image` runs in the quality gate (#36) | #33 |
 | `secrets` | (b) | **real:** Gitleaks over the history of every ref except the `evidence` branch (D-12) with `.gitleaks.toml`, values redacted, artifact `secrets`; about 3 seconds per pass | #33 |
 | `build` | (c) | **real:** builds, pushes to GHCR, records the digest; matrix `frontend` / `backend`; artifacts `image-frontend`, `image-backend` (`digest.txt`, `image-ref.txt`); outputs `frontend` and `backend` (digest) | #34 |
 | `sign` | (d) | **real:** matrix `frontend` / `backend`; cosign (key-based) signs the image digest and attaches the CycloneDX SBOM as an attestation (`scripts/sign-image.sh`), then verifies both with the committed public key (`scripts/verify-image.sh`); artifact `signing-<image>` | #35 |

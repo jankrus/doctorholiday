@@ -143,8 +143,11 @@ sca() {
   summary "| --- | --- | --- |"
   for component in "${COMPONENTS[@]}"; do
     # Full report with every severity; the gate counts HIGH and CRITICAL only (brief §3e).
+    # --include-dev-deps: Trivy skips the dev dependencies of package-lock.json and the dev group
+    # of uv.lock by default. They run in the pipeline and in the frontend build stage (vite, the
+    # test tools) and can change what is built, so they are scanned and gated too (#161).
     docker_run "$TRIVY_IMAGE" fs --scanners vuln --no-progress --skip-version-check \
-      --ignorefile .trivyignore --exit-code 0 \
+      --include-dev-deps --ignorefile .trivyignore --exit-code 0 \
       --format json --output "$REPORTS/sca/trivy-fs-$component.json" "$component"
     docker_run "$TRIVY_IMAGE" convert --format sarif \
       --output "$REPORTS/sca/trivy-fs-$component.sarif" "$REPORTS/sca/trivy-fs-$component.json"
