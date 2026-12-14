@@ -49,6 +49,7 @@ Getestet auf Linux und macOS. **Unter Windows WSL2 (Ubuntu) mit der WSL-Integrat
 | kind | `v0.33.0` (festgelegt in `infrastructure/kind/versions.env`) | <https://kind.sigs.k8s.io/docs/user/quick-start/#installation> |
 | kubectl | höchstens eine Minor-Version Abstand zu Kubernetes 1.35 | <https://kubernetes.io/docs/tasks/tools/> |
 | make, bash, openssl, curl, git | übliche Versionen | Paketverwaltung des Systems |
+| python3 | 3.x, nur für `make smoke` und die Auswertung der Scanner (`make up` braucht es nicht) | Paketverwaltung des Systems |
 | cosign | 2.x, nur zum manuellen Prüfen der Signaturen (folgt mit [#35](https://github.com/jankrus/doctorholiday/issues/35)) | <https://docs.sigstore.dev/cosign/system_config/installation/> |
 | gh | optional, nur für `make evidence` | <https://cli.github.com/> |
 
@@ -71,7 +72,7 @@ Ready
   https://doctorholiday.localhost  (self-signed certificate: accept the browser warning or use curl -k)
 ```
 
-Der erste Lauf dauert einige Minuten (Image-Downloads, Docker-Builds); ein zweiter Lauf verändert nichts.
+Der erste Lauf dauert rund **15 Minuten** (Image-Downloads und die Docker-Builds von Frontend und Backend; gemessen mit warmem Docker-Cache, [Trockenlauf](docs/report/dry-run.md)); ein zweiter Lauf verändert nichts und braucht etwa 35 Sekunden.
 
 1. **<https://doctorholiday.localhost> öffnen** (`*.localhost` löst überall auf `127.0.0.1` auf, ein Eintrag in der hosts-Datei ist nicht nötig). Das Zertifikat ist selbstsigniert, die Browserwarnung muss einmal bestätigt werden (Abweichung D-06).
 2. **Direkt danach ein Konto registrieren und anmelden.** Der erste erfolgreiche Login auf einem frischen System macht dieses Konto zum `ADMIN` (Prüfungsvorgabe §4, [#15](https://github.com/jankrus/doctorholiday/issues/15)); jede Registrierung legt ein `PATIENT`-Konto an, alle späteren Logins behalten ihre Rolle.
