@@ -31,15 +31,19 @@ BUILD_FLAGS := $(shell docker build --help 2> /dev/null | grep -q -e --provenanc
 ifeq ($(IMAGE_SOURCE),registry)
 IMAGES_TARGET := registry-images
 K8S_DIR := .cache/k8s-registry
+# Signed images by digest: the cluster itself refuses anything else in the namespace (#45).
+ADMISSION_TARGET := admission
 else
 IMAGES_TARGET := images
 K8S_DIR := infrastructure/k8s
+# The local build (tag `dev`) is not signed, so the signature check is not installed (#45).
+ADMISSION_TARGET :=
 endif
 
 # The targets of `up` must run in this order.
 .NOTPARALLEL:
 
-up: check-tools cluster cni namespace ingress secrets db-config $(IMAGES_TARGET) deploy wait ## Create the kind cluster and deploy the app; prints Ready (#42)
+up: check-tools cluster cni namespace ingress secrets db-config $(IMAGES_TARGET) $(ADMISSION_TARGET) deploy wait ## Create the kind cluster and deploy the app; prints Ready (#42)
 	@echo
 	@echo "Ready"
 	@echo "  $(APP_URL)  (self-signed certificate: accept the browser warning or use curl -k)"
@@ -57,6 +61,7 @@ check-tools: ## Check that the tools for `make up` are installed (#42)
 	@docker info > /dev/null 2>&1 || { echo "Docker is installed but its daemon is not running."; exit 1; }
 	@echo "kind $$(kind version -q 2> /dev/null || kind version | head -1) (pinned: $(KIND_VERSION))"
 	@echo "kubectl $$(kubectl version --client -o json 2> /dev/null | sed -n 's/.*"gitVersion": "\(.*\)".*/\1/p' | head -1)"
+	@if ! { command -v python3 > /dev/null 2>&1 && python3 -c 'pass' > /dev/null 2>&1; } && ! { command -v python > /dev/null 2>&1 && python -c 'pass' > /dev/null 2>&1; }; then echo "note: python3 not found; 'make smoke' needs it ('make up' does not)"; fi
 
 cluster: ## Create the kind cluster if it does not exist (#40)
 	@if kind get clusters 2> /dev/null | grep -qx $(CLUSTER); then \
@@ -92,8 +97,8 @@ db-config: namespace ## ConfigMaps for the database init script and the migratio
 	$(KUBECTL_NS) label configmap postgres-init db-migrate-script db-migrations app.kubernetes.io/part-of=doctorholiday --overwrite
 
 images: ## Build the images and load them into the cluster (#28, #42)
-	docker build $(BUILD_FLAGS) --tag $(BACKEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD) backend
-	docker build $(BUILD_FLAGS) --tag $(FRONTEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD) frontend
+	docker build $(BUILD_FLAGS) --tag $(BACKEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD 2> /dev/null || echo no-git) backend
+	docker build $(BUILD_FLAGS) --tag $(FRONTEND_LOCAL_REF) --build-arg VERSION=$$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$$(git rev-parse HEAD 2> /dev/null || echo no-git) frontend
 	@mkdir -p .cache
 	docker save --output .cache/images.tar $(BACKEND_LOCAL_REF) $(FRONTEND_LOCAL_REF)
 	kind load image-archive .cache/images.tar --name $(CLUSTER)
@@ -108,6 +113,10 @@ registry-images: namespace ## Verify the signed images of reports/images and pre
 	else \
 		scripts/k8s-registry-overlay.sh; \
 	fi
+
+# Installed before `deploy`, so not even the first pod of the release starts unchecked.
+admission: namespace ## Install Kyverno and the policies: only signed images run in the namespace (IMAGE_SOURCE=registry, #45)
+	scripts/k8s-admission.sh $(CTX)
 
 # A finished Job cannot be changed, so it is deleted first; migrate.sh applies each migration once.
 deploy: ## Apply the manifests and run the database migrations (#37-#41)
@@ -137,3 +146,6 @@ smoke: ## Smoke test of the running app through the ingress (#43)
 
 verify: ## Prove that the NetworkPolicies are enforced (#41)
 	scripts/test-netpol.sh $(CTX) $(NS)
+
+verify-admission: ## Prove that unsigned and foreign images are refused, signed ones admitted (#45)
+	scripts/test-admission.sh $(CTX) $(NS)

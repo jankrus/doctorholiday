@@ -12,6 +12,7 @@ import { errorMessage, isTimeConflict } from '../../api/errors';
 import { fetchMyAppointments, type Appointment } from '../../appointments/api';
 import { loadAvailability, type BrowserData } from '../../appointments/availability';
 import { changeDeadline, dateKey, mondayOf } from '../../appointments/time';
+import { useNow } from '../../appointments/useNow';
 import { requireRole } from '../../auth/guards';
 import { AppointmentCard } from '../../components/appointments/AppointmentCard';
 import {
@@ -78,6 +79,7 @@ export function ReschedulePage() {
   const data = useLoaderData<RescheduleData>();
   const settings = usePracticeSettings();
   const navigate = useNavigate();
+  const now = useNow();
   const [option, setOption] = useState<TimeOption | null>(null);
   const deadlineHours = settings?.cancellationDeadlineHours ?? null;
 
@@ -107,7 +109,7 @@ export function ReschedulePage() {
 
   const current = data.current;
   const deadline = deadlineHours === null ? null : changeDeadline(current.startsAt, deadlineHours);
-  const locked = deadline !== null && Date.now() > deadline.getTime();
+  const locked = deadline !== null && now > deadline.getTime();
 
   return (
     <Flex direction="column" gap="6">

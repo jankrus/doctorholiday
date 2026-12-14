@@ -34,6 +34,7 @@ import io
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -242,6 +243,20 @@ def copy_documents(root: Path, out: Path, allow_stale_pdf: bool) -> None:
     print(f"Dokumentation: documentation.pdf, documentation.md and {count} files of docs/; Threat Modelling: {n} files")
 
 
+def zip_entry(name: str, mode: int) -> zipfile.ZipInfo:
+    """A ZIP entry that unzip on Linux and macOS restores with `mode`.
+
+    `zipfile` writes create_system 0 (MS-DOS) on Windows, and unzip then ignores the Unix mode: every
+    script came out without its executable bit and `make up` stopped with "Permission denied" (found
+    in the dry run of #52). So the system is set to Unix explicitly, and the type bits are part of it.
+    """
+    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = 3
+    info.external_attr = (stat.S_IFREG | (mode & 0o777)) << 16
+    return info
+
+
 def build_repository_zip(root: Path, source: str, target: Path) -> None:
     tar_bytes = git(root, "archive", "--format=tar", "--prefix=doctorholiday/", "HEAD")
     names = set()
@@ -250,10 +265,7 @@ def build_repository_zip(root: Path, source: str, target: Path) -> None:
             if member.isdir():
                 continue
             data = tf.extractfile(member).read() if member.isfile() else b""
-            info = zipfile.ZipInfo(member.name, date_time=(1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = (member.mode & 0xFFFF) << 16
-            zf.writestr(info, data)
+            zf.writestr(zip_entry(member.name, member.mode), data)
             names.add(member.name)
         if source != "HEAD":
             added = 0
@@ -262,10 +274,7 @@ def build_repository_zip(root: Path, source: str, target: Path) -> None:
                 for member in ev:
                     if not member.isfile() or member.name in names:
                         continue
-                    info = zipfile.ZipInfo(member.name, date_time=(1980, 1, 1, 0, 0, 0))
-                    info.compress_type = zipfile.ZIP_DEFLATED
-                    info.external_attr = 0o644 << 16
-                    zf.writestr(info, ev.extractfile(member).read())
+                    zf.writestr(zip_entry(member.name, 0o644), ev.extractfile(member).read())
                     added += 1
             print(f"repository.zip: {added} evidence files added from {source}")
     print(f"repository.zip: {target.stat().st_size // 1024 // 1024} MiB")
@@ -396,6 +405,15 @@ def check_zip(path: Path, root: Path, images: bool, secrets: bool) -> list[str]:
                 for n in rnames:
                     if FORBIDDEN.search(n):
                         problems.append(f"repository.zip: forbidden file {n}")
+                # Scripts must come out of unzip executable on Linux and macOS (the make targets run them).
+                for info in rz.infolist():
+                    if re.search(r"^doctorholiday/(scripts|infrastructure)/.*\.sh$", info.filename):
+                        mode = (info.external_attr >> 16) & 0o777
+                        if info.create_system != 3 or not mode & 0o100:
+                            problems.append(
+                                f"repository.zip: {info.filename} would not be executable after unzip "
+                                f"(create_system {info.create_system}, mode {oct(mode)})"
+                            )
                 pub = rz.read("doctorholiday/infrastructure/signing/cosign.pub") if "doctorholiday/infrastructure/signing/cosign.pub" in rz.namelist() else b""
                 for image in IMAGES:
                     member = f"Image/{image}/cosign.pub"

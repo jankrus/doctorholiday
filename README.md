@@ -30,7 +30,7 @@ Der Schwerpunkt dieses Projekts liegt nicht primär auf der reinen Funktionalit�
 
 | Komponente | Technik |
 | :--- | :--- |
-| Frontend | React 18, TypeScript, Vite, ausgeliefert von `nginx-unprivileged` (Port 8080) |
+| Frontend | React 19, TypeScript, Vite, ausgeliefert von `nginx-unprivileged` (Port 8080) |
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 (synchron), Argon2id, TOTP; Paketverwaltung mit `uv` |
 | Datenbank | PostgreSQL 16, getrennte Rollen für Schema-Besitzer und Anwendung |
 | Authentifizierung | serverseitige Sessions im Cookie `__Host-dh_session` (`HttpOnly; Secure; SameSite=Strict`), kein JWT im Browser |
@@ -49,6 +49,7 @@ Getestet auf Linux und macOS. **Unter Windows WSL2 (Ubuntu) mit der WSL-Integrat
 | kind | `v0.33.0` (festgelegt in `infrastructure/kind/versions.env`) | <https://kind.sigs.k8s.io/docs/user/quick-start/#installation> |
 | kubectl | höchstens eine Minor-Version Abstand zu Kubernetes 1.35 | <https://kubernetes.io/docs/tasks/tools/> |
 | make, bash, openssl, curl, git | übliche Versionen | Paketverwaltung des Systems |
+| python3 | 3.x, nur für `make smoke` und die Auswertung der Scanner (`make up` braucht es nicht) | Paketverwaltung des Systems |
 | cosign | 2.x, nur zum manuellen Prüfen der Signaturen (folgt mit [#35](https://github.com/jankrus/doctorholiday/issues/35)) | <https://docs.sigstore.dev/cosign/system_config/installation/> |
 | gh | optional, nur für `make evidence` | <https://cli.github.com/> |
 
@@ -71,7 +72,7 @@ Ready
   https://doctorholiday.localhost  (self-signed certificate: accept the browser warning or use curl -k)
 ```
 
-Der erste Lauf dauert einige Minuten (Image-Downloads, Docker-Builds); ein zweiter Lauf verändert nichts.
+Der erste Lauf dauert rund **15 Minuten** (Image-Downloads und die Docker-Builds von Frontend und Backend; gemessen mit warmem Docker-Cache, [Trockenlauf](docs/report/dry-run.md)); ein zweiter Lauf verändert nichts und braucht etwa 35 Sekunden.
 
 1. **<https://doctorholiday.localhost> öffnen** (`*.localhost` löst überall auf `127.0.0.1` auf, ein Eintrag in der hosts-Datei ist nicht nötig). Das Zertifikat ist selbstsigniert, die Browserwarnung muss einmal bestätigt werden (Abweichung D-06).
 2. **Direkt danach ein Konto registrieren und anmelden.** Der erste erfolgreiche Login auf einem frischen System macht dieses Konto zum `ADMIN` (Prüfungsvorgabe §4, [#15](https://github.com/jankrus/doctorholiday/issues/15)); jede Registrierung legt ein `PATIENT`-Konto an, alle späteren Logins behalten ihre Rolle.
@@ -132,7 +133,7 @@ Jede Änderung an `main` startet [`.github/workflows/ci-cd.yml`](.github/workflo
 
 ## Offline-Weg und Fehlerbehebung
 
-**Ohne GHCR:** `make up` zieht keine Anwendungs-Images aus einer Registry, es baut sie aus dem Checkout und lädt sie mit `kind load` in den Cluster. Nötig bleiben die Downloads der Basis-Images, des kind-Knoten-Images und der Calico-/Traefik-Manifeste. Ein vollständiger Offline-Weg aus dem `.tar` der Abgabe (alle Images vorab geladen) kommt mit dem Paket aus [#51](https://github.com/jankrus/doctorholiday/issues/51).
+**Ohne GHCR:** `make up` zieht keine Anwendungs-Images aus einer Registry, es baut sie aus dem Checkout und lädt sie mit `kind load` in den Cluster. Nötig bleiben die Downloads der Basis-Images, des kind-Knoten-Images und der Calico-/Traefik-Manifeste. **Aus dem Abgabepaket:** `repository.zip` entpacken (Ordner `doctorholiday/`, ohne `.git`) und dort `make up` ausführen, es gilt derselbe Weg wie oben. Die `.tar`-Dateien unter `Image/` sind die signierten Images der Pipeline: `docker load -i …`, die Image-ID ist der Wert in `digest.txt`, und `cosign verify` prüft die Signatur mit `cosign.pub` (siehe [submission.md](docs/report/submission.md)). `make up` setzt sie nicht ein, es baut die Images aus dem Quellcode; ein Deployment direkt aus den `.tar`-Dateien gibt es nicht (siehe [dry-run.md](docs/report/dry-run.md)).
 
 | Problem | Lösung |
 | :--- | :--- |

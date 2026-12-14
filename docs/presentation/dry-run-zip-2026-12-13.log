@@ -1,0 +1,585 @@
+
+=== [23:43:35] Prerequisites (README: make, bash, openssl, curl, git, Docker; unzip to open the ZIP; python3 for make smoke)
+apk ok
+docker client 28.3.3, daemon 29.9.3
+kind v0.33.0 go1.26.7 linux/amd64
+Client Version: v1.35.12
+
+=== [23:44:04] Open the ZIP
+total 30528
+drwxr-xr-x 5 root root     4096 Dec 13 23:44 .
+drwx------ 1 root root     4096 Dec 13 23:44 ..
+drwxr-xr-x 3 root root     4096 Dec 13 23:44 Dokumentation
+drwxr-xr-x 4 root root     4096 Dec 13 23:44 Image
+-rw-rw-rw- 1 root root    16901 Dec 14  2026 SHA256SUMS
+drwxr-xr-x 2 root root     4096 Dec 13 23:44 Threat Modelling
+-rw-rw-rw- 1 root root 31218576 Dec 14  2026 repository.zip
+
+.
+./Dokumentation
+./Dokumentation/docs
+./Dokumentation/documentation.md
+./Dokumentation/documentation.pdf
+./Image
+./Image/backend
+./Image/backend/README.txt
+./Image/backend/attestation.bundle
+./Image/backend/backend.tar
+./Image/backend/cosign.pub
+./Image/backend/digest.txt
+./Image/backend/image-ref.txt
+./Image/backend/image.bundle
+./Image/backend/reports
+./Image/frontend
+./Image/frontend/README.txt
+./Image/frontend/attestation.bundle
+./Image/frontend/cosign.pub
+./Image/frontend/digest.txt
+./Image/frontend/frontend.tar
+./Image/frontend/image-ref.txt
+./Image/frontend/image.bundle
+./Image/frontend/reports
+./SHA256SUMS
+./Threat Modelling
+./Threat Modelling/README.md
+./Threat Modelling/attack-tree.md
+./Threat Modelling/attack-tree.mmd
+./Threat Modelling/attack-tree.png
+./Threat Modelling/attack-tree.svg
+./Threat Modelling/dfd-level0.mmd
+./Threat Modelling/dfd-level0.png
+./Threat Modelling/dfd-level0.svg
+./Threat Modelling/dfd.mmd
+./Threat Modelling/dfd.png
+./Threat Modelling/dfd.svg
+./Threat Modelling/stride-selection.md
+./Threat Modelling/stride.md
+./Threat Modelling/system-model.md
+./repository.zip
+
+SHA256SUMS check:
+sha256sum exit=0
+all checksums match
+
+=== [23:44:09] repository.zip -> the repository, as an examiner would open it
+doctorholiday
+AGENTS.md
+CLAUDE.md
+Makefile
+README.md
+VERSION.txt
+backend
+compose.yaml
+docs
+evidence
+frontend
+infrastructure
+scripts
+README.md present
+0.1.0
+(repository.zip has no .git:)
+fatal: not a git repository (or any of the parent directories): .git
+
+=== [23:44:10] make check-tools
+kind 0.33.0 (pinned: v0.33.0)
+kubectl v1.35.12
+exit=0
+
+=== [23:44:10] make up (first run)
+kind 0.33.0 (pinned: v0.33.0)
+kubectl v1.35.12
+Creating cluster "doctorholiday" ...
+ • Ensuring node image (kindest/node:v1.35.8) 🖼️  ...
+ ✓ Ensuring node image (kindest/node:v1.35.8) 🖼️
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+Set kubectl context to "kind-doctorholiday"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-doctorholiday
+
+Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community 🙂
+scripts/k8s-apply-pinned.sh kind-doctorholiday "https://raw.githubusercontent.com/projectcalico/calico/v3.32.3/manifests/calico.yaml" "3db4c55514b678be853be49b8cb102bed0a00bc0343eec05ac191652dc7211e0"
+poddisruptionbudget.policy/calico-kube-controllers created
+serviceaccount/calico-kube-controllers created
+serviceaccount/calico-node created
+serviceaccount/calico-cni-plugin created
+configmap/calico-config created
+customresourcedefinition.apiextensions.k8s.io/bgpconfigurations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/bgpfilters.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/bgppeers.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/blockaffinities.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/caliconodestatuses.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/clusterinformations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/felixconfigurations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/globalnetworkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/globalnetworksets.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/hostendpoints.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ipamblocks.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ipamconfigs.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ipamhandles.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ippools.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ipreservations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/kubecontrollersconfigurations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/networkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/networksets.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/stagedglobalnetworkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/stagedkubernetesnetworkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/stagednetworkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/tiers.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/clusternetworkpolicies.policy.networking.k8s.io created
+clusterrole.rbac.authorization.k8s.io/calico-kube-controllers created
+clusterrole.rbac.authorization.k8s.io/calico-node created
+clusterrole.rbac.authorization.k8s.io/calico-cni-plugin created
+clusterrole.rbac.authorization.k8s.io/calico-tier-getter created
+clusterrolebinding.rbac.authorization.k8s.io/calico-kube-controllers created
+clusterrolebinding.rbac.authorization.k8s.io/calico-node created
+clusterrolebinding.rbac.authorization.k8s.io/calico-cni-plugin created
+clusterrolebinding.rbac.authorization.k8s.io/calico-tier-getter created
+daemonset.apps/calico-node created
+deployment.apps/calico-kube-controllers created
+kubectl --context kind-doctorholiday --namespace kube-system rollout status daemonset/calico-node --timeout=300s
+Waiting for daemon set "calico-node" rollout to finish: 0 of 1 updated pods are available...
+daemon set "calico-node" successfully rolled out
+kubectl --context kind-doctorholiday wait --for=condition=Ready nodes --all --timeout=300s
+node/doctorholiday-control-plane condition met
+kubectl --context kind-doctorholiday apply --filename infrastructure/k8s/namespace.yaml
+namespace/doctorholiday created
+scripts/k8s-apply-pinned.sh kind-doctorholiday "https://raw.githubusercontent.com/traefik/traefik/v3.7.17/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml" "ecbe44ea9b011cda1b562716175b882d59cf6561fe6d3e5832df7ee072687d17" server-side
+customresourcedefinition.apiextensions.k8s.io/ingressroutes.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/ingressroutetcps.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/ingressrouteudps.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/middlewares.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/middlewaretcps.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/serverstransports.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/serverstransporttcps.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/tlsoptions.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/tlsstores.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/traefikservices.traefik.io serverside-applied
+kubectl --context kind-doctorholiday wait --for=condition=Established crd/middlewares.traefik.io --timeout=120s
+customresourcedefinition.apiextensions.k8s.io/middlewares.traefik.io condition met
+kubectl --context kind-doctorholiday apply --filename infrastructure/kind/traefik.yaml
+namespace/traefik created
+serviceaccount/traefik created
+clusterrole.rbac.authorization.k8s.io/traefik-cluster-reader created
+clusterrolebinding.rbac.authorization.k8s.io/traefik-cluster-reader created
+role.rbac.authorization.k8s.io/traefik-ingress-controller created
+rolebinding.rbac.authorization.k8s.io/traefik-ingress-controller created
+ingressclass.networking.k8s.io/traefik created
+deployment.apps/traefik created
+service/traefik created
+kubectl --context kind-doctorholiday --namespace traefik rollout status deployment/traefik --timeout=300s
+Waiting for deployment "traefik" rollout to finish: 0 of 1 updated replicas are available...
+deployment "traefik" successfully rolled out
+scripts/k8s-secrets.sh kind-doctorholiday doctorholiday
+secret db-credentials created
+secret backend-secrets created
+secret doctorholiday-tls created (self-signed, valid 365 days)
+kubectl --context kind-doctorholiday --namespace doctorholiday create configmap postgres-init --from-file=infrastructure/postgres/init/00-roles.sh --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+configmap/postgres-init created
+kubectl --context kind-doctorholiday --namespace doctorholiday create configmap db-migrate-script --from-file=infrastructure/postgres/migrate.sh --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+configmap/db-migrate-script created
+kubectl --context kind-doctorholiday --namespace doctorholiday create configmap db-migrations --from-file=backend/migrations --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+configmap/db-migrations created
+kubectl --context kind-doctorholiday --namespace doctorholiday label configmap postgres-init db-migrate-script db-migrations app.kubernetes.io/part-of=doctorholiday --overwrite
+configmap/postgres-init labeled
+configmap/db-migrate-script labeled
+configmap/db-migrations labeled
+docker build  --tag ghcr.io/jankrus/doctorholiday-backend:dev --build-arg VERSION=$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$(git rev-parse HEAD) backend
+fatal: not a git repository (or any of the parent directories): .git
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+Sending build context to Docker daemon  664.6kB
+
+Step 1/20 : FROM ghcr.io/astral-sh/uv:0.12.24@sha256:3af4716e991d6956a41e573eab705d0ee08500cd829ed30293eb8472f372c65a AS uv
+ ---> 3af4716e991d
+Step 2/20 : FROM python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS build
+ ---> c5ba3deef00c
+Step 3/20 : COPY --from=uv /uv /usr/local/bin/uv
+ ---> Using cache
+ ---> 187edfe87df0
+Step 4/20 : WORKDIR /app
+ ---> Using cache
+ ---> b3e9da1eb715
+Step 5/20 : ENV UV_PYTHON_DOWNLOADS=never     UV_PYTHON_PREFERENCE=only-system     UV_COMPILE_BYTECODE=1     UV_LINK_MODE=copy     UV_NO_BUILD=1     UV_PROJECT_ENVIRONMENT=/app/.venv
+ ---> Using cache
+ ---> 84f99cfc2218
+Step 6/20 : COPY pyproject.toml uv.lock .python-version README.md ./
+ ---> dedee22e1dd2
+Step 7/20 : RUN uv sync --locked --no-dev --no-install-project
+ ---> Running in 56662813e3d7
+Using CPython 3.12.16 interpreter at: /usr/local/bin/python3.12
+Creating virtual environment at: .venv
+Resolved 44 packages in 1ms
+Downloading sqlalchemy (4.4MiB)
+Downloading pydantic-core (2.2MiB)
+Downloading psycopg-binary (4.1MiB)
+ Downloaded pydantic-core
+ Downloaded psycopg-binary
+ Downloaded sqlalchemy
+Prepared 25 packages in 2.88s
+Installed 25 packages in 228ms
+Bytecode compiled 943 files in 2.39s
+ + annotated-doc==0.0.5
+ + annotated-types==0.8.0
+ + anyio==4.15.1
+ + argon2-cffi==25.1.0
+ + argon2-cffi-bindings==26.1.0
+ + cffi==2.1.1
+ + click==8.5.0
+ + dnspython==2.9.2
+ + email-validator==2.3.0
+ + fastapi==0.142.2
+ + h11==0.16.0
+ + idna==3.20
+ + opentelemetry-api==1.45.2
+ + psycopg==3.3.6
+ + psycopg-binary==3.3.6
+ + pycparser==3.12
+ + pydantic==2.13.5
+ + pydantic-core==2.46.5
+ + pydantic-settings==2.15.0
+ + python-dotenv==1.2.4
+ + sqlalchemy==2.1.3
+ + starlette==1.7.0
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.4
+ + uvicorn==0.54.0
+ ---> Removed intermediate container 56662813e3d7
+ ---> d34bba531c46
+Step 8/20 : COPY src ./src
+ ---> 9d0a507310df
+Step 9/20 : RUN uv sync --locked --no-dev --no-editable
+ ---> Running in fe37b428f9f8
+Resolved 44 packages in 1ms
+   Building doctorholiday-backend @ file:///app
+      Built doctorholiday-backend @ file:///app
+Prepared 1 package in 69ms
+Installed 1 package in 19ms
+Bytecode compiled 984 files in 294ms
+ + doctorholiday-backend==0.1.0 (from file:///app)
+ ---> Removed intermediate container fe37b428f9f8
+ ---> d32f5f4bf5b0
+Step 10/20 : FROM python:3.12-alpine@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS runtime
+ ---> c5ba3deef00c
+Step 11/20 : ARG VERSION=0.0.0-dev
+ ---> Using cache
+ ---> 17becd0eee07
+Step 12/20 : ARG REVISION=unknown
+ ---> Using cache
+ ---> 1e4716892fce
+Step 13/20 : LABEL org.opencontainers.image.title="doctorholiday-backend"       org.opencontainers.image.description="Doctor Holiday REST API (FastAPI)"       org.opencontainers.image.source="https://github.com/jankrus/doctorholiday"       org.opencontainers.image.version="${VERSION}"       org.opencontainers.image.revision="${REVISION}"
+ ---> Running in dfe3d4d7afbb
+ ---> Removed intermediate container dfe3d4d7afbb
+ ---> da400af58714
+Step 14/20 : RUN apk upgrade --no-cache     && addgroup -g 10001 app     && adduser -D -H -u 10001 -G app -s /sbin/nologin app     && python -m pip uninstall -y pip setuptools wheel     && rm -rf /root/.cache
+ ---> Running in e21abdf8c1bb
+Preupgrading:
+(1/2) Upgrading libapk (3.0.9-r0 -> 3.0.12-r0)
+(2/2) Upgrading apk-tools (3.0.9-r0 -> 3.0.12-r0)
+Executing busybox-1.37.0-r31.trigger
+Continuing with the main upgrade transaction:
+( 1/10) Upgrading libcrypto3 (3.5.9-r0 -> 3.5.10-r0)
+( 2/10) Upgrading libffi (3.5.2-r1 -> 3.8.3-r0)
+( 3/10) Upgrading xz-libs (5.8.4-r0 -> 5.8.5-r0)
+( 4/10) Upgrading libssl3 (3.5.9-r0 -> 3.5.10-r0)
+( 5/10) Upgrading krb5-libs (1.22.2-r1 -> 1.22.3-r0)
+( 6/10) Upgrading sqlite-libs (3.53.4-r0 -> 3.54.1-r0)
+( 7/10) Upgrading zlib (1.3.2-r1 -> 1.4-r0)
+( 8/10) Upgrading busybox (1.37.0-r31 -> 1.37.0-r32)
+  Executing busybox-1.37.0-r32.post-upgrade
+( 9/10) Upgrading ssl_client (1.37.0-r31 -> 1.37.0-r32)
+(10/10) Upgrading busybox-binsh (1.37.0-r31 -> 1.37.0-r32)
+Executing busybox-1.37.0-r32.trigger
+Executing ca-certificates-20261020-r0.trigger
+OK: 13.5 MiB in 38 packages
+Found existing installation: pip 25.0.1
+Uninstalling pip-25.0.1:
+  Successfully uninstalled pip-25.0.1
+WARNING: Skipping setuptools as it is not installed.
+WARNING: Skipping wheel as it is not installed.
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+ ---> Removed intermediate container e21abdf8c1bb
+ ---> 55f6992b8302
+Step 15/20 : COPY --from=build --chown=0:0 /app/.venv /app/.venv
+ ---> 994013a95ba0
+Step 16/20 : ENV PATH="/app/.venv/bin:${PATH}"     PYTHONUNBUFFERED=1     PYTHONDONTWRITEBYTECODE=1     PYTHONHASHSEED=random     HOST=0.0.0.0
+ ---> Running in a3c4998a83e0
+ ---> Removed intermediate container a3c4998a83e0
+ ---> 33130d93ec40
+Step 17/20 : USER 10001:10001
+ ---> Running in 361254b9a114
+ ---> Removed intermediate container 361254b9a114
+ ---> 2196b964c184
+Step 18/20 : WORKDIR /tmp
+ ---> Running in b56396503681
+ ---> Removed intermediate container b56396503681
+ ---> 76f1222b1c4c
+Step 19/20 : EXPOSE 8080
+ ---> Running in 59d0bcbae4bb
+ ---> Removed intermediate container 59d0bcbae4bb
+ ---> 20101af40468
+Step 20/20 : ENTRYPOINT ["python", "-m", "doctorholiday"]
+ ---> Running in c52105564f70
+ ---> Removed intermediate container c52105564f70
+ ---> d908c3d51bd0
+Successfully built d908c3d51bd0
+Successfully tagged ghcr.io/jankrus/doctorholiday-backend:dev
+docker build  --tag ghcr.io/jankrus/doctorholiday-frontend:dev --build-arg VERSION=$(tr -d '[:space:]' < VERSION.txt) --build-arg REVISION=$(git rev-parse HEAD) frontend
+fatal: not a git repository (or any of the parent directories): .git
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+Sending build context to Docker daemon  590.8kB
+
+Step 1/18 : FROM node:22.23-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS build
+ ---> 4e5e4d771c83
+Step 2/18 : WORKDIR /app
+ ---> Using cache
+ ---> 2942694eddfb
+Step 3/18 : COPY package.json package-lock.json .npmrc ./
+ ---> ef71204b67ba
+Step 4/18 : RUN npm ci --ignore-scripts
+ ---> Running in 7304711d3732
+npm warn deprecated rimraf@3.0.2: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated @humanwhocodes/config-array@0.13.0: Use @eslint/config-array instead
+npm warn deprecated @humanwhocodes/object-schema@2.0.3: Use @eslint/object-schema instead
+npm warn deprecated eslint@8.57.1: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 350 packages, and audited 351 packages in 18s
+
+5 moderate severity vulnerabilities
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+npm notice
+npm notice New major version of npm available! 10.9.9 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+ ---> Removed intermediate container 7304711d3732
+ ---> 9d488a20b753
+Step 5/18 : COPY . .
+ ---> 312d2a5286e5
+Step 6/18 : RUN npm run build
+ ---> Running in b5d088a7f365
+
+> doctorholiday-frontend@0.0.0 build
+> npm run typecheck && vite build
+
+
+> doctorholiday-frontend@0.0.0 typecheck
+> tsc -p tsconfig.json && tsc -p tsconfig.node.json
+
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 347 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:   0.28 kB
+dist/assets/index-DrP4Bq7W.css  697.66 kB │ gzip:  85.28 kB
+dist/assets/index-C9TQLr30.js   553.15 kB │ gzip: 169.88 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 537ms
+ ---> Removed intermediate container b5d088a7f365
+ ---> 9ba787a37e92
+Step 7/18 : FROM nginxinc/nginx-unprivileged:alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
+ ---> b5047b9b7684
+Step 8/18 : ARG VERSION=0.0.0-dev
+ ---> Using cache
+ ---> 6e3fcf7f4e05
+Step 9/18 : ARG REVISION=unknown
+ ---> Using cache
+ ---> 7a0a993c5280
+Step 10/18 : LABEL org.opencontainers.image.title="doctorholiday-frontend"       org.opencontainers.image.description="Doctor Holiday single-page application (React) on nginx"       org.opencontainers.image.source="https://github.com/jankrus/doctorholiday"       org.opencontainers.image.version="${VERSION}"       org.opencontainers.image.revision="${REVISION}"
+ ---> Running in b4937a0ab04f
+ ---> Removed intermediate container b4937a0ab04f
+ ---> 325cffe082a0
+Step 11/18 : USER root
+ ---> Running in 71fb96e35e28
+ ---> Removed intermediate container 71fb96e35e28
+ ---> 1376446f8507
+Step 12/18 : RUN apk upgrade --no-cache
+ ---> Running in 025a71bce841
+Preupgrading:
+(1/2) Upgrading libapk (3.0.8-r0 -> 3.0.12-r0)
+(2/2) Upgrading apk-tools (3.0.8-r0 -> 3.0.12-r0)
+Executing busybox-1.37.0-r31.trigger
+Continuing with the main upgrade transaction:
+( 1/21) Upgrading musl (1.2.6-r2 -> 1.2.6-r3)
+( 2/21) Upgrading busybox (1.37.0-r31 -> 1.37.0-r32)
+  Executing busybox-1.37.0-r32.post-upgrade
+( 3/21) Upgrading busybox-binsh (1.37.0-r31 -> 1.37.0-r32)
+( 4/21) Upgrading alpine-release (3.24.2-r0 -> 3.24.4-r0)
+( 5/21) Upgrading libcrypto3 (3.5.9-r0 -> 3.5.10-r0)
+( 6/21) Upgrading libssl3 (3.5.9-r0 -> 3.5.10-r0)
+( 7/21) Upgrading ssl_client (1.37.0-r31 -> 1.37.0-r32)
+( 8/21) Upgrading zlib (1.3.2-r0 -> 1.4-r0)
+( 9/21) Upgrading ca-certificates-bundle (20260909-r0 -> 20261020-r0)
+(10/21) Upgrading ca-certificates (20260909-r0 -> 20261020-r0)
+(11/21) Upgrading brotli-libs (1.2.0-r1 -> 1.2.1-r0)
+(12/21) Upgrading c-ares (1.34.8-r0 -> 1.34.9-r0)
+(13/21) Upgrading zstd-libs (1.5.7-r2 -> 1.6.0-r1)
+(14/21) Upgrading libcurl (8.22.0-r0 -> 8.23.0-r0)
+(15/21) Upgrading curl (8.22.0-r0 -> 8.23.0-r0)
+(16/21) Upgrading musl-utils (1.2.6-r2 -> 1.2.6-r3)
+(17/21) Upgrading libexpat (2.9.0-r0 -> 2.11.0-r0)
+(18/21) Upgrading xz-libs (5.8.4-r0 -> 5.8.5-r0)
+(19/21) Upgrading libxml2 (2.13.9-r2 -> 2.13.9-r5)
+(20/21) Upgrading libxslt (1.1.43-r3 -> 1.1.43-r4)
+(21/21) Upgrading tzdata (2026e-r0 -> 2026f-r0)
+Executing busybox-1.37.0-r32.trigger
+Executing ca-certificates-20261020-r0.trigger
+OK: 51.9 MiB in 71 packages
+ ---> Removed intermediate container 025a71bce841
+ ---> 2897993c67eb
+Step 13/18 : COPY --chown=0:0 nginx.conf /etc/nginx/nginx.conf
+ ---> 720563cafbf1
+Step 14/18 : COPY --chown=0:0 security-headers.conf /etc/nginx/security-headers.conf
+ ---> 8d714ebcfb92
+Step 15/18 : COPY --from=build --chown=0:0 /app/dist /usr/share/nginx/html
+ ---> 3204913b4538
+Step 16/18 : USER 101:101
+ ---> Running in 129989d6c8eb
+ ---> Removed intermediate container 129989d6c8eb
+ ---> 9b3b2ebdb60d
+Step 17/18 : EXPOSE 8080
+ ---> Running in efab5d30d373
+ ---> Removed intermediate container efab5d30d373
+ ---> cb9c293b2844
+Step 18/18 : ENTRYPOINT ["nginx", "-g", "daemon off;"]
+ ---> Running in 1320af420432
+ ---> Removed intermediate container 1320af420432
+ ---> c26172037008
+Successfully built c26172037008
+Successfully tagged ghcr.io/jankrus/doctorholiday-frontend:dev
+docker save --output .cache/images.tar ghcr.io/jankrus/doctorholiday-backend:dev ghcr.io/jankrus/doctorholiday-frontend:dev
+kind load image-archive .cache/images.tar --name doctorholiday
+kubectl --context kind-doctorholiday --namespace doctorholiday delete job db-migrate --ignore-not-found
+kubectl --context kind-doctorholiday apply --kustomize infrastructure/k8s
+namespace/doctorholiday unchanged
+serviceaccount/backend created
+serviceaccount/db-migrate created
+serviceaccount/frontend created
+serviceaccount/postgres created
+configmap/backend-config created
+service/backend created
+service/frontend created
+service/postgres created
+deployment.apps/backend created
+deployment.apps/frontend created
+statefulset.apps/postgres created
+job.batch/db-migrate created
+ingress.networking.k8s.io/doctorholiday created
+networkpolicy.networking.k8s.io/allow-dns-egress created
+networkpolicy.networking.k8s.io/backend-allow-egress-postgres created
+networkpolicy.networking.k8s.io/backend-allow-ingress-controller created
+networkpolicy.networking.k8s.io/db-migrate-allow-egress-postgres created
+networkpolicy.networking.k8s.io/default-deny-all created
+networkpolicy.networking.k8s.io/frontend-allow-ingress-controller created
+networkpolicy.networking.k8s.io/postgres-allow-backend-and-migrate created
+middleware.traefik.io/rate-limit created
+middleware.traefik.io/request-limit created
+middleware.traefik.io/security-headers created
+kubectl --context kind-doctorholiday --namespace doctorholiday wait --for=condition=complete job/db-migrate --timeout=300s
+job.batch/db-migrate condition met
+kubectl --context kind-doctorholiday --namespace doctorholiday rollout status statefulset/postgres --timeout=300s
+partitioned roll out complete: 1 new pods have been updated...
+kubectl --context kind-doctorholiday --namespace doctorholiday rollout status deployment/backend --timeout=300s
+deployment "backend" successfully rolled out
+kubectl --context kind-doctorholiday --namespace doctorholiday rollout status deployment/frontend --timeout=300s
+deployment "frontend" successfully rolled out
+kubectl --context kind-doctorholiday --namespace doctorholiday wait --for=condition=Ready pod --selector='app.kubernetes.io/name in (postgres,backend,frontend)' --timeout=300s
+pod/backend-85459d8474-5pv4l condition met
+pod/frontend-76bffb546c-r6zjk condition met
+pod/postgres-0 condition met
+https://doctorholiday.localhost answers
+
+Ready
+  https://doctorholiday.localhost  (self-signed certificate: accept the browser warning or use curl -k)
+  The first login becomes the admin: register and log in right now (README, #15).
+make up exit=0 after 420 s
+
+=== [23:51:10] make up (second run)
+pod/postgres-0 condition met
+https://doctorholiday.localhost answers
+
+Ready
+  https://doctorholiday.localhost  (self-signed certificate: accept the browser warning or use curl -k)
+  The first login becomes the admin: register and log in right now (README, #15).
+second make up after 28 s
+
+=== [23:51:38] make verify
+policy backend-allow-ingress-controller
+policy db-migrate-allow-egress-postgres
+policy default-deny-all
+policy frontend-allow-ingress-controller
+policy postgres-allow-backend-and-migrate
+
+--- controls (a blocked connection only proves something if the tool works)
+PASS  nc exists in the throwaway pod
+PASS  nc connects to a listening port (frontend -> 127.0.0.1:8080)
+
+--- must be blocked
+PASS  throwaway pod -> postgres:5432 is blocked
+PASS  frontend -> postgres:5432 is blocked
+PASS  backend -> example.com:443 is blocked
+
+--- must work
+PASS  backend -> postgres:5432 works
+PASS  backend resolves names through kube-dns
+PASS  https://doctorholiday.localhost/ answers 200 through the ingress
+PASS  https://doctorholiday.localhost/api/v1/auth/me reaches the backend (401 without a session)
+
+All checks passed. Report: reports/netpol/test-netpol-20261213T235138Z.txt
+verify exit=0
+
+=== [23:51:53] make smoke (first account becomes ADMIN on a fresh system)
+scripts/smoke-test.sh https://doctorholiday.localhost
+Smoke test against https://doctorholiday.localhost
+PASS  frontend answers on / (200)
+PASS  frontend serves the single-page app
+PASS  API refuses a request without a session (401)
+PASS  HSTS header on the API response
+PASS  cross-site write is refused (403)
+PASS  first account registers (202)
+PASS  first account logs in (200)
+PASS  session is valid (200)
+PASS  first login on a fresh system became ADMIN
+PASS  second account registers (202)
+PASS  second account logs in (200)
+PASS  patient session is valid (200)
+PASS  second account is PATIENT
+PASS  patient lists doctors (200)
+PASS  patient lists its own appointments (200)
+PASS  patient cannot read the audit log (403)
+PASS  logout (204)
+PASS  session is gone after logout (401)
+
+Smoke test passed.
+
+=== [23:51:58] make down
+Deleting cluster "doctorholiday" ...
+Deleted nodes: ["doctorholiday-control-plane"]
+down exit=0
+No kind clusters found.
+
+=== [23:52:02] done

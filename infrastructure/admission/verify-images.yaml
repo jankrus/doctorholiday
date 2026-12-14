@@ -1,0 +1,59 @@
+# Admission check of the image signatures (issue #45, defence in depth for brief §3e-iii).
+#
+# Kyverno refuses every pod in the namespace `doctorholiday` whose image is one of ours
+# (ghcr.io/jankrus/doctorholiday-*) and does not carry a signature by our cosign key, also when
+# someone bypasses the pipeline and applies a manifest by hand. The pipeline checks the same
+# signature in the quality gate and in the deploy job (scripts/verify-image.sh); this is the third
+# check, in the cluster itself.
+#
+# - The key is not written here: `scripts/k8s-admission.sh` puts the content of
+#   infrastructure/signing/cosign.pub in place of PUBLIC_KEY, so the public key has one source.
+# - No transparency log: our signatures are not uploaded to Rekor (deviations.md, D-10), the same
+#   as `cosign verify --insecure-ignore-tlog` in scripts/verify-image.sh.
+# - mutateDigest and verifyDigest: a tag is replaced by the digest that was verified, so the
+#   kubelet runs exactly the signed image; a tag cannot be moved between check and pull.
+# - failurePolicy Fail: if Kyverno or the registry cannot be reached, the pod is refused, not let
+#   through (fail closed, like the quality gate).
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: doctorholiday-signed-images
+spec:
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  evaluation:
+    background:
+      enabled: false
+  validationActions:
+    - Deny
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: doctorholiday
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: ghcr.io/jankrus/doctorholiday-*
+  attestors:
+    - name: doctorholiday
+      cosign:
+        key:
+          data: PUBLIC_KEY
+        ctlog:
+          insecureIgnoreTlog: true
+          insecureIgnoreSCT: true
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: true
+    required: true
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.doctorholiday])).all(e, e > 0)
+        && images.initContainers.map(image, verifyImageSignatures(image, [attestors.doctorholiday])).all(e, e > 0)
+      message: >-
+        image of ghcr.io/jankrus/doctorholiday-* is not signed with the Doctor Holiday cosign key
+        (infrastructure/signing/cosign.pub)

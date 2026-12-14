@@ -14,7 +14,7 @@ Deviations from the brief are allowed only if justified in `docs/report/deviatio
 ## Directory map (layout fixed by exam brief §7a)
 | Path | Content |
 | :--- | :--- |
-| `frontend/` | React 18 + TypeScript + Vite SPA, served by nginx-unprivileged |
+| `frontend/` | React 19 + TypeScript + Vite SPA, served by nginx-unprivileged |
 | `backend/` | Python 3.12 + FastAPI REST API (`backend/openapi.yaml` = API contract) |
 | `infrastructure/k8s/` | Kubernetes manifests (Kustomize) |
 | `infrastructure/kind/` | kind cluster config |
@@ -29,7 +29,7 @@ Deviations from the brief are allowed only if justified in `docs/report/deviatio
 | `Makefile` | Project blueprint: `make up` must yield a healthy cluster and print `Ready` |
 
 ## Stack (details in ADR-001 to ADR-004)
-- Frontend: React 18, TypeScript 5, Vite 8, Radix Themes, React Router 7, `openapi-fetch` (types generated from `backend/openapi.yaml`), ESLint 8, Prettier, Vitest 5; Node.js 22.13+
+- Frontend: React 19, TypeScript 5, Vite 8, Radix Themes, React Router 8, `openapi-fetch` (types generated from `backend/openapi.yaml`), ESLint 10, Prettier, Vitest 5; Node.js 22.22+
 - Backend: FastAPI 0.110+, SQLAlchemy 2 (synchronous, psycopg 3), Pydantic 2 (+ `email-validator`), `argon2-cffi` (Argon2id, no `passlib`), `pyotp` (TOTP), `ruff`, `pytest`
 - Backend tooling: **`uv`** manages Python 3.12, the virtualenv and `backend/uv.lock`. Never use `pip install` or hand-edit `uv.lock`; add dependencies with `uv add` (see `backend/README.md`)
 - DB: PostgreSQL 16
@@ -81,6 +81,7 @@ Deviations from the brief are allowed only if justified in `docs/report/deviatio
 | SBOM and scans (Docker) | `scripts/scan.sh sbom` / `sast` / `sca` / `secrets`, reports in `reports/` |
 | Pinning check / workflow lint | `make check-pinning` / `make lint-actions` (needs Docker) |
 | Cluster up / down / verify | `make up` / `make down` / `make verify` (needs Docker, kind, kubectl; see `infrastructure/k8s/README.md`) |
+| Signed images only, checked at admission | `make up IMAGE_SOURCE=registry` installs Kyverno and the policies; `make verify-admission` proves it (#45) |
 | Local DB up (+ migrations) / down / reset | `make db-up` / `make db-down` / `make db-reset` |
 | Full local stack + manual test scenarios | [docs/development/local-testing.md](docs/development/local-testing.md) |
 

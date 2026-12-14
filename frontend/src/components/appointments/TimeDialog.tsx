@@ -15,6 +15,7 @@ import {
   formatDay,
   formatTimeRange,
 } from '../../appointments/time';
+import { useNow } from '../../appointments/useNow';
 import { AlertIcon, InfoIcon, SuccessIcon } from '../icons';
 import '../FormField.css';
 import { Notice } from '../Notice';
@@ -57,6 +58,7 @@ const TEXT = {
  */
 export function TimeDialog({ mode, option, current, deadlineHours, today, onClose }: Props) {
   const fetcher = useFetcher<TimeActionResult>();
+  const now = useNow();
   const result = fetcher.data;
   const done = result && 'appointment' in result ? result.appointment : undefined;
   const failure = result && 'error' in result ? result : undefined;
@@ -75,7 +77,7 @@ export function TimeDialog({ mode, option, current, deadlineHours, today, onClos
   }, [reasonError, result]);
 
   const deadline = deadlineHours === null ? null : changeDeadline(option.startsAt, deadlineHours);
-  const deadlinePassed = deadline !== null && deadline.getTime() < Date.now();
+  const deadlinePassed = deadline !== null && deadline.getTime() < now;
   const day = formatDay(dateKey(new Date(option.startsAt)), today);
   const doctor = option.doctors.find(({ id }) => id === doctorId);
   const fasting = needsFasting(mode === 'book' ? reason || undefined : current?.reason);
