@@ -19,6 +19,8 @@ function session(role: Role, user: Partial<NonNullable<SessionInfo['user']>> = {
 type Answers = {
   password?: () => Response;
   remove?: () => Response;
+  /** Holds the answer to the deletion back until it is released, to look at the dialog meanwhile. */
+  gate?: Promise<void>;
 };
 
 function setup(
@@ -34,6 +36,7 @@ function setup(
     },
     'POST /api/v1/auth/account/delete': async (request, setSession) => {
       calls.push({ path: 'delete', body: await request.clone().json() });
+      await answers.gate;
       const answer = answers.remove?.();
       if (answer) return answer;
       setSession(null);
@@ -221,6 +224,46 @@ describe('AccountPage', () => {
       expect(await findToast()).toHaveTextContent('Ihr Konto wurde gelöscht.');
       expect(localStorage.length).toBe(0);
       expect(sessionStorage.length).toBe(0);
+    });
+
+    it('cannot be closed while the deletion runs, so the success is not lost', async () => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const { router, calls } = setup(undefined, { gate });
+      const dialog = await openDialog();
+      fireEvent.change(within(dialog).getByLabelText('Passwort'), { target: { value: CURRENT } });
+      await user().click(within(dialog).getByRole('button', { name: 'Konto endgültig löschen' }));
+      await waitFor(() => expect(calls).toHaveLength(1));
+
+      // The request is on its way: Escape and "Abbrechen" must do nothing.
+      await user().keyboard('{Escape}');
+      expect(within(dialog).getByRole('button', { name: 'Abbrechen' })).toBeDisabled();
+      await user().click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+      expect(screen.getByRole('alertdialog')).toBe(dialog);
+      expect(router.state.location.pathname).toBe('/account');
+
+      release();
+      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+      expect(await findToast()).toHaveTextContent('Ihr Konto wurde gelöscht.');
+    });
+
+    it('can be closed again once the answer is a refusal', async () => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      setup(undefined, { gate, remove: () => apiError('REAUTHENTICATION_FAILED', 403) });
+      const dialog = await openDialog();
+      fireEvent.change(within(dialog).getByLabelText('Passwort'), { target: { value: 'wrong' } });
+      await user().click(within(dialog).getByRole('button', { name: 'Konto endgültig löschen' }));
+      release();
+      expect(await within(dialog).findByRole('alert')).toBeVisible();
+
+      await user().keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     });
 
     it('keeps the dialog open with a fixed text for a wrong password', async () => {

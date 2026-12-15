@@ -293,6 +293,10 @@ function DeleteSection() {
         <AlertDialog.Root
           open={open}
           onOpenChange={(next) => {
+            // While the deletion runs the dialog stays: closing now would reset the fetcher and drop the
+            // redirect and the notice of a success, although the backend may already have deleted the
+            // account and ended the session, and the person would think they had cancelled.
+            if (!next && fetcher.state !== 'idle') return;
             setOpen(next);
             // An old error must not show up when the dialog opens again.
             if (!next) fetcher.reset();
@@ -329,7 +333,13 @@ function DeleteSection() {
                 {failure && <Notice tone="error">{failure}</Notice>}
                 <Flex direction={{ initial: 'column-reverse', xs: 'row' }} gap="3" justify="end">
                   <AlertDialog.Cancel>
-                    <Button type="button" variant="soft" color="gray" size="3">
+                    <Button
+                      type="button"
+                      variant="soft"
+                      color="gray"
+                      size="3"
+                      disabled={submitting}
+                    >
                       Abbrechen
                     </Button>
                   </AlertDialog.Cancel>
