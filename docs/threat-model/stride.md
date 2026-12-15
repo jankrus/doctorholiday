@@ -81,7 +81,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 | TH-31 | P3 Backend | D | no | Booking abuse blocks slots | Script books all free times | Registered account | Maximum 5 open appointments per patient and per guest phone, rate limits, audit of bookings, staff can cancel | SR-02, SR-10 | Medium | Not impl. (#17, #20) | #17, #20 |
 | TH-32 | P3 Backend | E | yes | Horizontal or vertical privilege escalation | IDOR: read another patient's appointment; patient calls an admin endpoint | Valid session | Default-deny RBAC from the permission matrix, object-level checks against the session, foreign objects return `404`, role × endpoint test matrix | SR-02 | High | Part. (default deny, role matrix, IDOR test, admin API done; denial audit beyond roles open, #100) | #16, #22 |
 | TH-33 | P3 Backend | E | yes | Admin bootstrap race or role self-assignment | Two simultaneous first logins both become admin; `role` field in a request | First login after deployment | Single-row lock `SELECT … FOR UPDATE` in one transaction, roles only via invitation and admin endpoint, last-admin protection | SR-02 | High | Part. (bootstrap race and last-admin protection tested; invitations open, #55) | #15, #18, #55 |
-| TH-34 | P3 Backend | E | yes | Admin reads health data without need | Admin lists all appointments | Admin account (or stolen admin session) | TBAC: 30-minute grant with a stated purpose, checked on every request, audit of grant and each access | SR-02, SR-10 | Medium | Not impl. (TBAC, #55) | #55, #20 |
+| TH-34 | P3 Backend | E | yes | Admin reads health data without need | Admin lists all appointments | Admin account (or stolen admin session) | TBAC: 30-minute grant with a stated purpose, checked on every request, audit of grant and each access | SR-02, SR-10 | Medium | Part. (grant check and audit of the accesses done; issuing a grant open, #55) | #55, #20 |
 | TH-35 | P4 Pipeline | S | yes | A third-party action or dependency impersonates a trusted one | Typosquatted action; moved tag | Unpinned actions | Actions pinned by full commit SHA, minimal workflow permissions, Dependabot for actions | SR-06 | High | Implemented (actions pinned by SHA, checked in `meta`) | #31, #46 |
 | TH-36 | P4 Pipeline | T | no | Workflow, scan configuration or build inputs are tampered with so findings are hidden | PR weakens the quality gate; poisoned dependency | Write access or unreviewed change | Review for changes to `.github/` and `scripts/`, gate logic in a versioned script with tests, gate demo on throwaway branches as evidence | SR-06, SR-07 | High | Part. (reviewed pull requests, SHA pins, job permissions; no required status checks) | #31, #36 |
 | TH-37 | P4 Pipeline | R | no | A run cannot be attributed or reproduced | Image of unknown origin | No logs or provenance | Run logs and reports stored as evidence per run, build provenance, SBOM per image | SR-06 | Low | Implemented (evidence per run with run number and commit) | #34, #44 |
@@ -197,13 +197,13 @@ Every applicable pair of element and STRIDE category has at least one threat row
 | Repudiation | 15 | Evidence (#44) done; audit log (#20) partial |
 | Information disclosure | 27 | Error handling, secrets, TLS, NetworkPolicy: done; a private repository is open |
 | Denial of service | 28 | Rate limits, resource limits, constraints: partly done |
-| Elevation of privilege | 7 | Default deny, object-level checks, security context: done; admin API and TBAC open |
+| Elevation of privilege | 7 | Default deny, object-level checks, security context: done; admin API done, issuing TBAC grants (#55) open |
 
 | Status | Threats |
 | --- | --- |
 | Implemented | 35 |
-| Partially | 35 |
-| Not implemented | 6 |
+| Partially | 36 |
+| Not implemented | 5 |
 | Accepted | 12 |
 
 | Risk (inherent) | Threats |
@@ -216,7 +216,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | Selection | Threats | Implemented | Partially | Not implemented | Accepted |
 | --- | --- | --- | --- | --- | --- |
-| Selected (S, E, I) | 45 | 25 | 12 | 2 | 6 |
+| Selected (S, E, I) | 45 | 25 | 13 | 1 | 6 |
 | Not selected (T, R, D only) | 43 | 10 | 23 | 4 | 6 |
 
 A threat with several categories counts as selected if one of them is selected, so flows with T, I and D belong to the selected group through I.

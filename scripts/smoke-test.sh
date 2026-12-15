@@ -14,7 +14,7 @@
 #   5. the patient cannot reach admin data, and logout ends the session
 #
 # Not checked: setting a doctor's working hours and booking an appointment. Doctor accounts only
-# exist through invitations and role changes (#55, #18), which are not implemented yet; the booking
+# exist through invitations (#55), which are not implemented yet; the booking
 # flow is covered by the database tests of the backend (docs/report/deviations.md, D-11).
 #
 # Environment: EXPECT_FIRST_ADMIN=1 asserts the ADMIN role of the first account; CURL_OPTS adds curl

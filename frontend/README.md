@@ -110,7 +110,7 @@ src/
   staff/             schedule types and checks of hours and absences; practice-side checks and texts (booking party, error map)
   pages/admin/       accounts, role change, invitations (#177)
   admin/             account types, role labels and the checks of the invitation form
-  pages/             app layout, error and placeholder pages
+  pages/             app layout, error and not-found pages
   routes.tsx         route table
 ```
 
@@ -130,11 +130,11 @@ Colours, typography, layout and form patterns are described in the
 | `/appointments`                      | `PATIENT`: overview of own appointments and history, cancel (A11, A09)    | #25      |
 | `/appointments/book`                 | `PATIENT`: availability browser and booking (A07, A08)                    | #25      |
 | `/appointments/:id/reschedule`       | `PATIENT`: move an own appointment (A30)                                  | #25      |
-| `/staff`                             | `STAFF`, `DOCTOR`                                                         | #26      |
+| `/staff`                             | `STAFF`, `DOCTOR`: working hours and absences of a doctor (A13, A14, A31) | #176     |
 | `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10) | #178     |
 | `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)       | #178     |
 | `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)              | #178     |
-| `/admin`                             | `ADMIN`                                                                   | #26      |
+| `/admin`                             | `ADMIN`: accounts, role change, deactivate and reactivate, invitations    | #177     |
 
 Without a session every protected route redirects to `/login`; other roles are sent to their own start page.
 The booking and reschedule pages keep the shown week and the doctor filter in the query string

@@ -26,4 +26,3 @@ Helper scripts used by the Makefile and the pipeline (quality gate, packaging).
 | [`k8s-registry-overlay.sh`](k8s-registry-overlay.sh), [`k8s-pull-secret.sh`](k8s-pull-secret.sh) | `IMAGE_SOURCE=registry`: write a Kustomize overlay that replaces the application images by the digests of `image-ref.txt` (only `ghcr.io/jankrus/doctorholiday-*` by digest are accepted), and create the GHCR pull secret from `GHCR_USER` / `GHCR_TOKEN`. | #43 |
 | [`gate-demo.sh`](gate-demo.sh) | Gate demonstration (workflow `gate-demo.yml`): `prepare` puts one fault into the checkout (`secret`, `vulnerability`, `unsigned`; `clean` is the control), `assert` checks that the gate blocked for exactly that reason. Nothing is committed or pushed. | #36 |
 
-Planned: packaging (#51).

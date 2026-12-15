@@ -58,8 +58,8 @@ Jede Komponente mit Zweck, Technik, den Geheimnissen, die sie hält, und den Sic
 | Komponente | Rolle im System | Sicherheitsmaßnahmen |
 | :--- | :--- | :--- |
 | **Patient** | registriert sich selbst, bucht eigene Termine; nutzt einen Browser | Argon2id-Passwort, Rate-Limit, nur eigene Termine sichtbar (C-01.x, C-02.3) |
-| **Staff / Doctor** | wird vom Admin eingeladen; pflegt Arbeitszeiten, Ärzte nur ihren eigenen Plan | Rollenmatrix (C-02.2); MFA und Einladungen sind geplant (SR-09, #21, #55) |
-| **Admin** | erster Nutzer, der sich einloggt (Vorgabe §4); verwaltet Konten | Bootstrap in einer gesperrten Transaktion (C-01.5); Zugriff auf Termindaten nur über eine zeitlich begrenzte Freigabe (geplant, #55) |
+| **Staff / Doctor** | wird vom Admin eingeladen (Einladungen fehlen noch, #55); pflegt Arbeitszeiten und Abwesenheiten, bucht für Patienten und Gäste (Staff), Ärzte nur ihren eigenen Plan | Rollenmatrix (C-02.2); MFA und Einladungen sind geplant (SR-09, #21, #55) |
+| **Admin** | erster Nutzer, der sich einloggt (Vorgabe §4); verwaltet Konten (Rollen, Deaktivieren, MFA-Reset) auf der Verwaltungsseite | Bootstrap in einer gesperrten Transaktion (C-01.5); Schutz des letzten Admins (C-02.4); Zugriff auf Termindaten nur mit zeitlich begrenzter Freigabe, die Prüfung ist gebaut, das Erteilen einer Freigabe fehlt (C-02.5, #55) |
 | **Betreiber** | führt `make up` aus, erzeugt Cluster und Secrets | gilt als vertrauenswürdig (Annahme, Kapitel e) |
 | **Entwickler** | arbeitet über Branches und Pull Requests, nie direkt auf `main` | Ruleset `protect-main`, Review durch eine zweite Person, SHA-gepinnte Actions (C-06.5) |
 
@@ -163,9 +163,9 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 *(`backend/src/doctorholiday/auth/policy.py`)*
 
-**Nachweis.** `test_the_real_app_has_a_rule_on_every_route`, `test_every_route_of_the_app_matches_the_permission_matrix`, `test_patient_a_cannot_read_cancel_or_modify_the_appointment_of_patient_b`.
+**Nachweis.** `test_the_real_app_has_a_rule_on_every_route`, `test_every_route_of_the_app_matches_the_permission_matrix`, `test_patient_a_cannot_read_cancel_or_modify_the_appointment_of_patient_b`, `test_two_concurrent_requests_cannot_remove_the_last_admin`, `test_a_patient_is_never_promoted`.
 
-**Lücken.** Admin-Verwaltung mit Schutz des letzten Admins (#18) und zeitlich begrenzter Zugriff auf Termindaten (TBAC, #55) fehlen.
+**Lücken.** Die Prüfung der zeitlich begrenzten Freigabe für Admins (TBAC) ist gebaut und getestet (C-02.5), aber es gibt noch keinen Endpunkt, der eine Freigabe erteilt (#55). Die Admin-Verwaltung mit Schutz des letzten Admins (#18) ist umgesetzt (C-02.4).
 
 ### SR-03 Eingabevalidierung und sichere Datenzugriffe
 
@@ -256,7 +256,7 @@ securityContext:
 
 **Nachweis.** `test_audit_events`, `test_failed_login_for_unknown_email_is_audited_without_the_email`, `test_password_change_is_audited`.
 
-**Lücken.** Ereignisse der Admin-Funktionen, Zugriffsverweigerungen und die Lese-Schnittstelle fehlen (#20, #100); es gibt keinen Test, dass die Anwendungsrolle die Tabelle nicht ändern kann.
+**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, Rollenverweigerungen (`ACCESS_DENIED`) und die Lese-Schnittstelle für Admins sind umgesetzt. Es fehlen Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen (#100) sowie die Ereignisse der noch nicht gebauten Endpunkte für Einladungen, MFA und Passwort-Reset.
 
 ### SR-11 HTTP-Härtung gegen Browser-Angriffe
 
@@ -264,7 +264,7 @@ securityContext:
 
 **Nachweis.** `test_cross_site_post_with_foreign_origin_is_rejected`, `test_security_headers_on_every_response`; im Smoke-Test des Deployments `PASS  cross-site write is refused (403)` und `PASS  HSTS header on the API response`.
 
-**Lücke.** Dem Frontend fehlt die Content-Security-Policy (#27); `nosniff`, Frame-Verbot, Referrer- und Permissions-Policy sind gesetzt.
+**Stand.** Das Frontend setzt die Content-Security-Policy (`default-src 'self'`, kein Inline-Skript und kein Inline-Stil, #27) zusammen mit `nosniff`, Frame-Verbot, Referrer- und Permissions-Policy; ein Test prüft die Header-Datei (`frontend/src/securityHeaders.test.ts`). Gegen den laufenden Cluster wird der Header nicht geprüft.
 
 ---
 
@@ -287,7 +287,7 @@ Dieses Kapitel nennt alles, was bewusst nicht dem Stand einer Produktivumgebung 
 | **Kein Eintrag im öffentlichen Transparenzlog** (D-10) | Schlüsselbasierte Signatur, kein öffentlicher Bezug; offline prüfbar. | Niemand kann nachträglich beweisen, *wann* signiert wurde. | Rekor oder ein eigenes Transparenzlog |
 | **Signaturprüfung im Cluster nur für signierte Deployments** (D-05) | Der lokale Build (`make up`, Tag `dev`) ist unsigniert; die Prüfung wird nur mit `IMAGE_SOURCE=registry` installiert. Kyverno-Images per Tag im Upstream-Manifest. | Auf einem lokalen Entwicklungs-Cluster kann jedes Image laufen. | Lokale Builds signieren oder Kyverno-Images per Digest |
 | **Evidence auf eigenem Branch, nicht auf `main`** (D-09) | Ein Bot mit Schreibrecht auf `main` wäre ein Loch im Ruleset. | Bis zum Zusammenführen vor der Abgabe zeigt `main` nur Platzhalter. | Ein dediziertes Artefakt-Archiv |
-| **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen erst mit Einladungen (#55, #18); Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
+| **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen erst mit Einladungen (#55); Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
 | **Vite 8 und Vitest 5, `argon2-cffi` statt `passlib`** (D-01, D-02) | Neuere Versionen wegen bekannter Lücken bzw. weil `passlib` nicht gepflegt wird. | keines für die Sicherheit | – |
 | **Frontend-Major-Versionen ignoriert** | jsdom 30, TypeScript 6 und andere brauchen eine abgestimmte Migration (Tabelle in [.github/workflows/README.md](../../.github/workflows/README.md)). | Technische Schuld bei den Werkzeugen, nicht bei der Laufzeit. | Geplante Migration |
 
@@ -304,11 +304,10 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 | Teil | Stand | Folge |
 | :--- | :--- | :--- |
 | **MFA mit TOTP** (SR-09, #21) | Grundlagen vorhanden, Ablauf fehlt | Staff, Doctor und Admin haben nur ein Passwort; TOTP wäre ohnehin phishbar (Produktion: WebAuthn). |
-| **Admin-Verwaltung und TBAC** (#18, #55) | nicht gebaut | Es gibt keine Einladungen, Rollenwechsel und keine zeitlich begrenzte Freigabe von Termindaten für den Admin. |
+| **Einladungen und das Erteilen von TBAC-Freigaben** (#55) | nicht gebaut | Rollenwechsel, Deaktivieren und MFA-Reset sind gebaut (#18, mit Verwaltungsseite), aber Staff- und Doctor-Konten können nicht eingeladen werden und der Admin kann keine zeitlich begrenzte Freigabe von Termindaten erteilen. Im Cluster gibt es deshalb keine Ärztinnen und Ärzte; lokal kommen sie aus den Seed-Daten. |
 | **Passwort-Reset** (#61) | nicht gebaut | |
-| **Audit-Log** (#20, #100) | teilweise | Admin-Ereignisse und Verweigerungen werden nicht erfasst. |
-| **Content-Security-Policy im Frontend** (#27) | nicht gebaut | Weitere Header sind gesetzt. |
-| **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)). |
+| **Audit-Log** (#100) | teilweise | Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen werden nicht erfasst; Admin-Ereignisse, Rollenverweigerungen und das Lesen des Logs sind umgesetzt. |
+| **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |
 
 Die vollständige Liste der Lücken mit den betroffenen Bedrohungen ist am Ende von [traceability.md](traceability.md#known-gaps).
