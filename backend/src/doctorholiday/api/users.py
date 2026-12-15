@@ -11,7 +11,8 @@ here therefore starts with `_lock_admins`, which locks the active admins and re-
 under that lock, so an admin demoted or deactivated meanwhile cannot finish a pending action.
 
 Refusals by a business rule (`409`) are returned, not raised, so their audit event is kept.
-Invitations (A16) are #55, password reset codes (A34) #61.
+Invitations (A16, BR-14, #55) are created here and accepted in `api/auth.py` (A02); password reset
+codes (A34) are #61.
 """
 
 import logging
@@ -33,13 +34,15 @@ from doctorholiday.api.common import (
     client_ip,
 )
 from doctorholiday.auth.dependencies import AccessDeniedError, require_roles
-from doctorholiday.auth.sessions import clear_session_cookie
+from doctorholiday.auth.sessions import clear_session_cookie, hash_token, new_token
 from doctorholiday.db import DbSession
 from doctorholiday.errors import ErrorCode, error_response, not_found
 from doctorholiday.models import AuditAction, AuditOutcome, Role
 from doctorholiday.models import User as UserRow
-from doctorholiday.repositories import sessions, users
+from doctorholiday.repositories import invitations, sessions, users
 from doctorholiday.repositories.audit import audit_target, record_event
+from doctorholiday.repositories.errors import OpenInvitationExistsError
+from doctorholiday.validation import DisplayName, Email
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +86,22 @@ class User(ResponseModel):
 
 class RoleChangeRequest(CamelRequest):
     role: PracticeRole
+
+
+class InvitationCreateRequest(CamelRequest):
+    email: Email
+    role: PracticeRole
+    display_name: DisplayName
+
+
+class InvitationCreated(ResponseModel):
+    """`InvitationCreated` in openapi.yaml: the only place the token is ever shown."""
+
+    id: uuid.UUID
+    email: str
+    role: Role
+    token: str
+    expires_at: UtcDatetime
 
 
 _MESSAGES = {
@@ -355,3 +374,84 @@ def reset_mfa(id: uuid.UUID, admin: AdminUser, request: Request, db: DbSession) 
     )
     logger.info("MFA reset", extra={"userId": str(target.id)})
     return Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)
+
+
+# ---------- Invitations (A16, BR-14, #55) ----------
+
+
+def _refuse_invitation(
+    db: DbSession, request: Request, *, admin: UserRow, reason: str
+) -> JSONResponse:
+    """`409 CONFLICT` for an invitation, audited without the e-mail (no target exists yet)."""
+    record_event(
+        db,
+        action=AuditAction.INVITATION_CREATED,
+        outcome=AuditOutcome.FAILURE,
+        actor_id=admin.id,
+        ip=client_ip(request),
+        details={"reason": reason},
+    )
+    logger.info("invitation refused", extra={"reason": reason})
+    return error_response(
+        request,
+        status.HTTP_409_CONFLICT,
+        ErrorCode.CONFLICT,
+        "An account or an invitation with this e-mail address exists.",
+    )
+
+
+@router.post(
+    "/invitations",
+    operation_id="inviteUser",
+    status_code=status.HTTP_201_CREATED,
+    response_model=InvitationCreated,
+)
+def invite_user(
+    body: InvitationCreateRequest,
+    admin: AdminUser,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> object:
+    """Invite a practice member (BR-14). A new invitation for an e-mail replaces its open one, so
+    a lost token or a wrong role is fixed by inviting again. The token is returned exactly once and
+    only its SHA-256 hash is stored."""
+    _lock_admins(db, admin)
+    if users.get_user_by_email(db, body.email) is not None:
+        # Any account, also a deactivated one: patient and staff identities stay separate.
+        return _refuse_invitation(db, request, admin=admin, reason="EMAIL_TAKEN")
+    replaced = invitations.revoke_open(db, body.email)
+    token = new_token()
+    try:
+        invitation = invitations.create_invitation(
+            db,
+            email=body.email,
+            role=Role(body.role),
+            display_name=body.display_name,
+            token_hash=hash_token(token),
+            invited_by_id=admin.id,
+        )
+    except OpenInvitationExistsError:
+        # A concurrent invitation for the same e-mail committed first.
+        return _refuse_invitation(db, request, admin=admin, reason="OPEN_INVITATION_RACE")
+    record_event(
+        db,
+        action=AuditAction.INVITATION_CREATED,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=admin.id,
+        target=audit_target("invitation", invitation.id),
+        ip=client_ip(request),
+        details={"role": invitation.role.value, "replaced": replaced},
+    )
+    logger.info(
+        "invitation created",
+        extra={"invitationId": str(invitation.id), "role": invitation.role, "replaced": replaced},
+    )
+    response.headers.update(NO_STORE)
+    return InvitationCreated(
+        id=invitation.id,
+        email=invitation.email,
+        role=invitation.role,
+        token=token,
+        expires_at=invitation.expires_at,
+    )

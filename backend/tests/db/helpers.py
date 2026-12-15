@@ -1,8 +1,12 @@
 """Helpers for the schedule and appointment API tests (#17): rows written directly, committed."""
 
+import threading
 import time as clock
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import Engine, select, text
@@ -126,3 +130,15 @@ def wait_until_waiting_for_locks(engine: Engine, count: int = 1) -> None:
                 return
             clock.sleep(0.02)
     pytest.fail(f"{count} request(s) never waited for the first transaction")
+
+
+def together(calls: list[Callable[[], Any]]) -> list[Any]:
+    """Run the calls at the same moment, each in its own thread (and connection)."""
+    ready = threading.Barrier(len(calls))
+
+    def run(call: Callable[[], Any]) -> Any:
+        ready.wait(timeout=5)
+        return call()
+
+    with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+        return list(pool.map(run, calls))

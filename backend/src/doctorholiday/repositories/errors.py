@@ -15,3 +15,7 @@ class TimeAlreadyBookedError(DataConflictError):
 
 class WorkingHoursOverlapError(DataConflictError):
     """Two working-hours entries of one weekday overlap (BR-08, `working_hours_no_overlap`)."""
+
+
+class OpenInvitationExistsError(DataConflictError):
+    """The e-mail already has an open invitation (`invitations_one_open_per_email`, BR-14)."""

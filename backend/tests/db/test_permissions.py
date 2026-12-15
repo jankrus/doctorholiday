@@ -1,5 +1,5 @@
-"""Role x endpoint matrix of the operations built in #17, #66, #20, #175 and #18, generated from
-`x-roles` and `x-session-states` in openapi.yaml.
+"""Role x endpoint matrix of the operations built in #17, #66, #20, #175, #18 and #55, generated
+from `x-roles` and `x-session-states` in openapi.yaml.
 
 - No session: `401 UNAUTHENTICATED`.
 - A session that is not `ACTIVE`: `403 MFA_REQUIRED` (BR-05).
@@ -30,7 +30,7 @@ from tests.db.conftest import ClientFactory, UserFactory
 TAGS = {"schedule", "appointments", "directory"}
 # Operations with an ACTIVE session outside those tags (change password A23, audit log A21, practice
 # settings A20, which is tagged `admin`), and the user management of #18 (A15, A17, A18, A24, A25,
-# A33; invitations and password reset codes in the `users` tag are #55 and #61).
+# A33), invitations (A16, #55); password reset codes in the `users` tag are #61.
 EXTRA = {
     "changePassword",
     "listAuditEvents",
@@ -43,6 +43,8 @@ EXTRA = {
     "deleteOwnAccount",
     # The optional MFA offer of patients (A36, BR-26; #21).
     "declineMfaOffer",
+    # Invitations (A16, #55).
+    "inviteUser",
 }
 
 OPERATIONS = [

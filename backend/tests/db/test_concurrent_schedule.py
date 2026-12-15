@@ -5,9 +5,6 @@ Every write that depends on a doctor's schedule or bookings locks the doctor's `
 same moment through the API, in separate connections that commit for real, many times over.
 """
 
-import threading
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, time, timedelta
 from functools import partial
 from typing import Any
@@ -19,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from doctorholiday.models import Absence, Appointment, Role, WorkingHours
 from tests.db.conftest import ClientFactory, UserFactory
-from tests.db.helpers import at, iso, next_monday, set_hours
+from tests.db.helpers import at, iso, next_monday, set_hours, together
 
 ROUNDS = 10
 
@@ -27,18 +24,6 @@ MORNINGS = [{"weekday": day, "startTime": "08:00", "endTime": "12:00"} for day i
 AFTERNOONS = [{"weekday": day, "startTime": "13:00", "endTime": "15:00"} for day in range(1, 6)] + [
     {"weekday": day, "startTime": "15:00", "endTime": "18:00"} for day in range(1, 6)
 ]
-
-
-def _together(calls: list[Callable[[], Any]]) -> list[Any]:
-    """Run the calls at the same moment, each in its own thread (and connection)."""
-    ready = threading.Barrier(len(calls))
-
-    def run(call: Callable[[], Any]) -> Any:
-        ready.wait(timeout=5)
-        return call()
-
-    with ThreadPoolExecutor(max_workers=len(calls)) as pool:
-        return list(pool.map(run, calls))
 
 
 def _stored_hours(engine: Engine, doctor_id: Any) -> set[tuple[int, str, str]]:
@@ -64,7 +49,7 @@ def test_two_simultaneous_working_hours_puts_leave_one_complete_schedule(
         clients: list[TestClient] = [client_as(make_committed_user(Role.STAFF)) for _ in range(2)]
         url = f"/api/v1/doctors/{doctor.id}/working-hours"
 
-        responses = _together(
+        responses = together(
             [
                 partial(clients[0].put, url, json={"entries": MORNINGS}),
                 partial(clients[1].put, url, json={"entries": AFTERNOONS}),
@@ -94,7 +79,7 @@ def test_a_booking_and_an_absence_over_the_same_time_never_both_succeed(
         booking = {"doctorId": str(doctor.id), "startsAt": iso(starts_at), "reason": "CHECKUP"}
         absence = {"startsAt": iso(starts_at), "endsAt": iso(starts_at + timedelta(hours=1))}
 
-        booked, blocked = _together(
+        booked, blocked = together(
             [
                 partial(patient_client.post, "/api/v1/appointments", json=booking),
                 partial(doctor_client.post, "/api/v1/absences", json=absence),
