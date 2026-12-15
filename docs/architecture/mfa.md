@@ -88,7 +88,7 @@ Sessions created before #21 never went through the login states: a `STAFF`, `DOC
 
 ## Residual risks
 
-- **First enrolment trusts the password.** Whoever knows a staff password before its owner enrols can enrol their own authenticator. Invitations (#55) narrow this window; until then staff accounts come only from the seed data or a role change by an admin.
+- **First enrolment trusts the password.** Whoever knows a staff password before its owner enrols can enrol their own authenticator. Invitations (#55) narrow this window: the invited person sets the password themselves and enrols at the first login, and a token is single use and valid for 72 hours. Seed data and role changes by an admin keep the window open.
 - **TOTP is phishable in real time** (attack tree 1.1.2.2.1). A phishing-resistant factor (WebAuthn) is not planned.
 - **Lost device and recovery codes of the last admin:** only a database intervention helps (roles-and-permissions.md, brief §5e).
 - **Key loss:** without `MFA_ENCRYPTION_KEY` no TOTP secret can be decrypted; every MFA user then needs an admin reset.

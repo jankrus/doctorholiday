@@ -66,7 +66,9 @@ No transaction waits for an earlier lock in this list while it holds a later one
 
 **Tested** (#74): `tests/db/test_concurrent_booking.py` (5 concurrent overlapping inserts, one succeeds, the others get `TimeAlreadyBookedError`; 40 rounds without a deadlock), `tests/db/test_booking.py` (two simultaneous API bookings: one `201`, one `409`) and `tests/db/test_concurrent_schedule.py` (two simultaneous working-hours `PUT`s leave one of the two schedules in full, never a mix; a booking and an absence over the same time never both succeed: either `409 ABSENCE_HAS_APPOINTMENTS` or `409 TIME_NOT_AVAILABLE`). Without the doctor lock the last two fail. The formerly flaky `test_only_one_of_several_concurrent_overlapping_bookings_succeeds[5]` passed 50 runs in a row.
 
-**TBAC grants (`admin_access_grants_no_overlap`):** creating a grant (A19) comes with #55. It must follow the same rule: lock the admin's `users` row (`FOR NO KEY UPDATE`) before the insert, so two concurrent grants of one admin end in the business error, not in a deadlock, and add a concurrency test like the ones above.
+**TBAC grants (`admin_access_grants_no_overlap`):** creating a grant (A19, #55) follows the same rule: it locks the admin's `users` row (`FOR NO KEY UPDATE`) before the insert, so two concurrent grants of one admin end in `409 ACCESS_GRANT_ACTIVE`, not in a deadlock (`tests/db/test_appointment_access.py`). The expiry events are written with `FOR UPDATE SKIP LOCKED`, so concurrent requests never wait for or duplicate each other.
+
+**Invitations (`invitations_one_open_per_email`, #55):** creating an invitation locks the active admins (like the user management), then revokes the e-mail's open invitation and inserts the new one; the partial unique index answers a concurrent one with `409`. Accepting locks the inviter's `users` row `FOR SHARE`, then the invitation `FOR UPDATE`: the same order, so accepting while the e-mail is invited again cannot deadlock (`tests/db/test_invitations.py`).
 
 ## Rows created by the migrations
 

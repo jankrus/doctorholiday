@@ -58,7 +58,7 @@ Jede Komponente mit Zweck, Technik, den Geheimnissen, die sie hält, und den Sic
 | Komponente | Rolle im System | Sicherheitsmaßnahmen |
 | :--- | :--- | :--- |
 | **Patient** | registriert sich selbst, bucht eigene Termine; nutzt einen Browser | Argon2id-Passwort, Rate-Limit, nur eigene Termine sichtbar (C-01.x, C-02.3) |
-| **Staff / Doctor** | wird vom Admin eingeladen (Einladungen fehlen noch, #55); pflegt Arbeitszeiten und Abwesenheiten, bucht für Patienten und Gäste (Staff), Ärzte nur ihren eigenen Plan | Rollenmatrix (C-02.2); MFA und Einladungen sind geplant (SR-09, #21, #55) |
+| **Staff / Doctor** | wird vom Admin eingeladen (#55); pflegt Arbeitszeiten und Abwesenheiten, bucht für Patienten und Gäste (Staff), Ärzte nur ihren eigenen Plan | Rollenmatrix (C-02.2); Einladung mit einmaligem Token, Rolle nur aus der Einladung (C-02.6); MFA ist Pflicht (SR-09, #21) |
 | **Admin** | erster Nutzer, der sich einloggt (Vorgabe §4); verwaltet Konten (Rollen, Deaktivieren, MFA-Reset) auf der Verwaltungsseite | Bootstrap in einer gesperrten Transaktion (C-01.5); Schutz des letzten Admins (C-02.4); Zugriff auf Termindaten nur mit zeitlich begrenzter Freigabe, die Prüfung ist gebaut, das Erteilen einer Freigabe fehlt (C-02.5, #55) |
 | **Betreiber** | führt `make up` aus, erzeugt Cluster und Secrets | gilt als vertrauenswürdig (Annahme, Kapitel e) |
 | **Entwickler** | arbeitet über Branches und Pull Requests, nie direkt auf `main` | Ruleset `protect-main`, Review durch eine zweite Person, SHA-gepinnte Actions (C-06.5) |
@@ -165,7 +165,7 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 **Nachweis.** `test_the_real_app_has_a_rule_on_every_route`, `test_every_route_of_the_app_matches_the_permission_matrix`, `test_patient_a_cannot_read_cancel_or_modify_the_appointment_of_patient_b`, `test_two_concurrent_requests_cannot_remove_the_last_admin`, `test_a_patient_is_never_promoted`.
 
-**Lücken.** Die Prüfung der zeitlich begrenzten Freigabe für Admins (TBAC) ist gebaut und getestet (C-02.5), aber es gibt noch keinen Endpunkt, der eine Freigabe erteilt (#55). Die Admin-Verwaltung mit Schutz des letzten Admins (#18) ist umgesetzt (C-02.4).
+**Lücken.** Die zeitlich begrenzte Freigabe für Admins (TBAC) ist gebaut und getestet (C-02.5, #55): der Admin schaltet Termindaten mit einem Zweck für 30 Minuten frei, jeder Zugriff und das Ablaufen werden protokolliert. Das Ablaufen schreibt die nächste Anfrage ins Audit-Log, nicht ein Job, es kann also später erscheinen. Die Admin-Verwaltung mit Schutz des letzten Admins (#18) ist umgesetzt (C-02.4).
 
 ### SR-03 Eingabevalidierung und sichere Datenzugriffe
 
@@ -287,7 +287,7 @@ Dieses Kapitel nennt alles, was bewusst nicht dem Stand einer Produktivumgebung 
 | **Kein Eintrag im öffentlichen Transparenzlog** (D-10) | Schlüsselbasierte Signatur, kein öffentlicher Bezug; offline prüfbar. | Niemand kann nachträglich beweisen, *wann* signiert wurde. | Rekor oder ein eigenes Transparenzlog |
 | **Signaturprüfung im Cluster nur für signierte Deployments** (D-05) | Der lokale Build (`make up`, Tag `dev`) ist unsigniert; die Prüfung wird nur mit `IMAGE_SOURCE=registry` installiert. Kyverno-Images per Tag im Upstream-Manifest. | Auf einem lokalen Entwicklungs-Cluster kann jedes Image laufen. | Lokale Builds signieren oder Kyverno-Images per Digest |
 | **Evidence auf eigenem Branch, nicht auf `main`** (D-09) | Ein Bot mit Schreibrecht auf `main` wäre ein Loch im Ruleset. | Bis zum Zusammenführen vor der Abgabe zeigt `main` nur Platzhalter. | Ein dediziertes Artefakt-Archiv |
-| **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen erst mit Einladungen (#55); Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
+| **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen nur über Einladungen (#55), die der Smoke-Test noch nicht nutzt; Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
 | **Vite 8 und Vitest 5, `argon2-cffi` statt `passlib`** (D-01, D-02) | Neuere Versionen wegen bekannter Lücken bzw. weil `passlib` nicht gepflegt wird. | keines für die Sicherheit | – |
 | **Frontend-Major-Version ignoriert** | TypeScript 6 braucht eine abgestimmte Migration (`openapi-typescript` erlaubt es noch nicht) (Tabelle in [.github/workflows/README.md](../../.github/workflows/README.md)). | Technische Schuld bei den Werkzeugen, nicht bei der Laufzeit. | Geplante Migration |
 
@@ -304,7 +304,6 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 | Teil | Stand | Folge |
 | :--- | :--- | :--- |
 | **MFA mit TOTP** (SR-09, #21) | Grundlagen vorhanden, Ablauf fehlt | Staff, Doctor und Admin haben nur ein Passwort; TOTP wäre ohnehin phishbar (Produktion: WebAuthn). |
-| **Einladungen und das Erteilen von TBAC-Freigaben** (#55) | nicht gebaut | Rollenwechsel, Deaktivieren und MFA-Reset sind gebaut (#18, mit Verwaltungsseite), aber Staff- und Doctor-Konten können nicht eingeladen werden und der Admin kann keine zeitlich begrenzte Freigabe von Termindaten erteilen. Im Cluster gibt es deshalb keine Ärztinnen und Ärzte; lokal kommen sie aus den Seed-Daten. |
 | **Passwort-Reset** (#61) | nicht gebaut | |
 | **Audit-Log** (#100) | teilweise | Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen werden nicht erfasst; Admin-Ereignisse, Rollenverweigerungen und das Lesen des Logs sind umgesetzt. |
 | **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
