@@ -42,6 +42,31 @@ else
 fi
 
 # 3. The policies, with the values filled in.
+#
+# Kyverno validates every policy through its own webhook. Right after the deployments are rolled out the
+# service can still refuse connections for a moment ("failed calling webhook ... connection refused"; the
+# deploy of run 246 on main failed there). Applying is idempotent, so it is retried while, and only while,
+# that is the answer; any other error (a wrong manifest) stops at once with its message.
+# BEGIN apply_policy
+apply_policy() { # apply_policy < manifest
+  local manifest output attempt
+  manifest="$(cat)"
+  for attempt in $(seq 1 30); do
+    if output="$("${kubectl[@]}" apply --filename - <<< "$manifest" 2>&1)"; then
+      printf '%s\n' "$output"
+      return 0
+    fi
+    if [[ "$output" != *"failed calling webhook"* ]]; then
+      printf '%s\n' "$output" >&2
+      return 1
+    fi
+    echo "Kyverno's webhook is not reachable yet (attempt $attempt of 30), trying again in 4 s" >&2
+    sleep 4
+  done
+  printf '%s\n' "$output" >&2
+  return 1
+}
+# END apply_policy
 postgres_image="$(sed -n 's/^ *image: *\(postgres:[^ ]*@sha256:[0-9a-f]\{64\}\).*/\1/p' infrastructure/k8s/postgres.yaml | head -n 1)"
 if [[ -z "$postgres_image" ]]; then
   echo "no PostgreSQL image pinned by digest in infrastructure/k8s/postgres.yaml" >&2
@@ -53,7 +78,7 @@ if ! grep -q 'BEGIN PUBLIC KEY' infrastructure/signing/cosign.pub; then
 fi
 
 sed "s|POSTGRES_IMAGE|$postgres_image|" infrastructure/admission/allowed-images.yaml \
-  | "${kubectl[@]}" apply --filename -
+  | apply_policy
 
 # The key goes into a YAML block scalar, indented like the `data:` line expects.
 key_block="$(sed 's/^/            /' infrastructure/signing/cosign.pub)"
@@ -61,7 +86,7 @@ awk -v key="$key_block" -v pull="$pull_secret_block" '
   /data: PUBLIC_KEY/ { sub(/PUBLIC_KEY/, "|"); print; print key; next }
   /# PULL_SECRET/ { if (pull != "") print pull; next }
   { print }
-' infrastructure/admission/verify-images.yaml | "${kubectl[@]}" apply --filename -
+' infrastructure/admission/verify-images.yaml | apply_policy
 
 # Kyverno compiles the policy and registers its webhook; until then it does not protect anything.
 for _ in $(seq 1 60); do
