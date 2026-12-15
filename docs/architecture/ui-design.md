@@ -363,8 +363,13 @@ effort, including older people and people who are unwell. Code, comments and doc
    code, its expiry, a copy button, "Code ausblenden"; never in a toast): `/staff/reset-codes` for `STAFF` (an e-mail
    field and nothing else, no patient search; a `404` says "kein passendes Patientenkonto" for an unknown address and
    for one that is not a patient) and a dialog "Passwort-Code" on every other active account in the admin list. The
-   page's result is gone with the page; the dialog resets its fetcher once it has closed. The backend (#61) is not
-   built, so the screens are checked against the contract and the mock.
+   page's result is gone with the page; the dialog resets its fetcher once it has closed. While a code is being
+   issued the dialog cannot be closed (Escape and "Abbrechen" do nothing), and on the staff page the button is off
+   and the field read-only while a code is shown (a second submit would make the code already read out invalid).
+   The backend (#61) is not built, so the screens are checked against the contract and the mock, and the three ways
+   in (the link on the login page, the staff tab and the admin button) are switched off by
+   `PASSWORD_RESET_ENABLED` in `src/features.ts` until #61 is merged: otherwise every address would be reported as
+   "kein passendes Patientenkonto".
 8. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 

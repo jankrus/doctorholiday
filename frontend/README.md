@@ -72,7 +72,9 @@ every address, any other well-formed code answers the same `400 INVALID_RESET_CO
 `429`, a new password under 12 characters `422` and `passwordpassword` `422 PASSWORD_TOO_COMMON`. `?as=STAFF` opens
 `/staff/reset-codes` and issues a random code for the patient addresses of the admin list (`patientin.nr.1@example.test`
 and so on; any other address is `404`); `?as=ADMIN` has a "Passwort-Code" button on every other active account (the own
-account answers `403`, so it has none). The real backend (#61) is not built yet and answers 404.
+account answers `403`, so it has none). The real backend (#61) is not built yet and answers 404, so the three ways in (the link on the login page, the
+`Passwort-Codes` tab, the admin button) are hidden by `PASSWORD_RESET_ENABLED` in `src/features.ts`, which the pull
+request of #61 sets to `true`; the pages themselves can still be opened by their URL.
 
 To jump to a state directly, open one of these URLs; it redirects to the matching start page:
 
