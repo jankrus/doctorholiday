@@ -108,15 +108,43 @@ describe('accept invitation page', () => {
     expect(toast).not.toHaveTextContent(serverMessage);
   });
 
-  it('clears the token and the passwords after the server refused them', async () => {
-    renderInvitation(() => invalidToken('Used.'));
-    await submit(valid);
-    await findToast();
+  it.each([
+    ['an unknown, expired or used token', () => invalidToken('Used.')],
+    ['an address that has an account now', () => apiError('CONFLICT', 409)],
+  ])(
+    'clears the token and the passwords after %s: the token is of no use any more',
+    async (_name, answer) => {
+      renderInvitation(answer);
+      await submit(valid);
+      await findToast();
 
-    await waitFor(() => expect(screen.getByLabelText('Token der Einladung')).toHaveValue(''));
-    expect(screen.getByLabelText('Neues Passwort')).toHaveValue('');
-    expect(screen.getByLabelText('Neues Passwort wiederholen')).toHaveValue('');
-  });
+      await waitFor(() => expect(screen.getByLabelText('Token der Einladung')).toHaveValue(''));
+      expect(screen.getByLabelText('Neues Passwort')).toHaveValue('');
+      expect(screen.getByLabelText('Neues Passwort wiederholen')).toHaveValue('');
+    },
+  );
+
+  it.each([
+    ['a password that is too common', () => apiError('PASSWORD_TOO_COMMON', 422)],
+    ['too many attempts', () => apiError('RATE_LIMITED', 429)],
+    [
+      'a network failure',
+      () => {
+        throw new TypeError('network');
+      },
+    ],
+  ])(
+    'keeps the token after %s, which is still valid, and clears the passwords',
+    async (_name, answer) => {
+      renderInvitation(answer);
+      await submit(valid);
+      await findToast();
+
+      await waitFor(() => expect(screen.getByLabelText('Neues Passwort')).toHaveValue(''));
+      expect(screen.getByLabelText('Neues Passwort wiederholen')).toHaveValue('');
+      expect(screen.getByLabelText('Token der Einladung')).toHaveValue(TOKEN);
+    },
+  );
 
   it('keeps what was typed when the input was refused locally, and does not call the API', async () => {
     const { sent } = renderInvitation();

@@ -65,10 +65,12 @@ The admin page (`/admin`, #177) has 26 accounts in the mock (the admin, a staff 
 deactivated, 22 patients), so the filters and the paging have something to do. An invitation shows a random token once
 and nothing is sent; an address that is already known answers `409 CONFLICT`. A role change of a patient answers
 `409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend does
-(#18). Switching the session resets the accounts.
+(#18). Switching the session resets the accounts, except the open invitations and the accounts made by accepting one
+(#179, below).
 
 Accepting an invitation (`/invitation`, #179) works against the mock: make an invitation on the admin page, switch to
-`?as=none` (the token survives the switch) and enter the token shown there once; a second use and any other token
+`?as=none` (the token survives the switch) and enter the token shown there once, then switch back to `?as=ADMIN`:
+the new account is in the list, and its address can no longer be invited; a second use and any other token
 answer the same `400 INVALID_INVITATION`, the fixed token `Demo-Token-` followed by zeros `409 CONFLICT`, a password
 under 12 characters `422`, `passwordpassword` `422 PASSWORD_TOO_COMMON`. The real backend (#55) is not built yet and
 answers 404.
@@ -130,6 +132,7 @@ Colours, typography, layout and form patterns are described in the
 | Path                                 | Who                                                                       | Built in |
 | :----------------------------------- | :------------------------------------------------------------------------ | :------- |
 | `/login`, `/register`                | no session                                                                | #24      |
+| `/invitation`                        | public: accept an invitation with its token and a new password (A02)      | #179     |
 | `/mfa`                               | MFA verification or enrolment pending, or a patient's MFA offer (BR-26)   | #24      |
 | `/setup`                             | `ADMIN` whose practice setup is pending (BR-18)                           | #24      |
 | `/logout`                            | form target (`POST`) of every logout button and the account menu          | #24      |
@@ -137,7 +140,6 @@ Colours, typography, layout and form patterns are described in the
 | `/appointments/book`                 | `PATIENT`: availability browser and booking (A07, A08)                    | #25      |
 | `/appointments/:id/reschedule`       | `PATIENT`: move an own appointment (A30)                                  | #25      |
 | `/staff`                             | `STAFF`, `DOCTOR`: working hours and absences of a doctor (A13, A14, A31) | #176     |
-| `/invitation`                        | public: accept an invitation with its token and a new password (A02)      | #179     |
 | `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10) | #178     |
 | `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)       | #178     |
 | `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)              | #178     |

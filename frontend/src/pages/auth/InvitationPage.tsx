@@ -32,12 +32,12 @@ import { toast } from '../../components/toastStore';
 type InvitationResult = {
   fieldErrors?: FieldErrors<keyof InvitationAcceptance>;
   error?: string;
+  /** The token is of no use any more (refused, or its address has an account): the field is cleared. */
+  clearToken?: boolean;
 };
 
-// The one text for an unknown, an expired and a used token (`400 INVALID_INVITATION`, as the contract
-// defines): the page says nothing that would help guessing tokens.
-const INVALID_TOKEN =
-  'Das Token ist ungültig, abgelaufen oder schon benutzt. Bitte fragen Sie die Administration der Praxis nach einer neuen Einladung.';
+// An unknown, an expired and a used token are one text (`400 INVALID_INVITATION`, as the contract defines,
+// from the error map): the page says nothing that would help guessing tokens.
 const ADDRESS_TAKEN =
   'Für die eingeladene E-Mail-Adresse gibt es inzwischen ein Konto. Bitte wenden Sie sich an die Administration der Praxis.';
 
@@ -70,8 +70,10 @@ export async function invitationAction({
       return redirect('/login');
     }
     const code = errorCode(error);
-    if (code === 'INVALID_INVITATION') return { error: INVALID_TOKEN };
-    if (code === 'CONFLICT') return { error: ADDRESS_TAKEN };
+    // Only these two mean that the token is no use any more. After `422 PASSWORD_TOO_COMMON`, `429` or a
+    // network failure it is still valid, and it may have been dictated over the phone: it stays.
+    if (code === 'INVALID_INVITATION') return { error: errorMessage(error), clearToken: true };
+    if (code === 'CONFLICT') return { error: ADDRESS_TAKEN, clearToken: true };
     return { error: errorMessage(error) };
   } catch {
     return { error: errorMessage(null) };
@@ -87,14 +89,14 @@ export function InvitationPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const errors = result?.fieldErrors ?? {};
 
-  // After the server has answered with an error, the token and the passwords are cleared: a token is
-  // single use, and what was typed should not stay on the screen. The result object is new for every
+  // After the server has answered with an error the passwords are cleared (what was typed should not stay
+  // on the screen), and the token too when it is of no use any more. The result object is new for every
   // submit, so this runs once per answer, while rendering (not in an effect, which would render twice).
   const [seen, setSeen] = useState(result);
   if (result !== seen) {
     setSeen(result);
     if (result?.error) {
-      setToken('');
+      if (result.clearToken) setToken('');
       setPassword('');
       setConfirmPassword('');
     }

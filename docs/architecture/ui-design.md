@@ -359,8 +359,9 @@ effort, including older people and people who are unwell. Code, comments and doc
    the login page ("Einladung annehmen"). The token is cleaned of blanks and line breaks from copying and checked
    locally (43 base64url characters, case kept). One text covers an unknown, an expired and a used token
    (`400 INVALID_INVITATION`, never the server's text), `409 CONFLICT` says that the address has an account now, `422`
-   and `429` have their own texts. After an answer with an error the token and the passwords are cleared; a refusal
-   on the page itself keeps them. The token and the password travel in the body of a POST: not in the URL, not in
+   and `429` have their own texts. After an answer with an error the passwords are cleared, and the token too only when it is of no
+   use any more (`INVALID_INVITATION`, `CONFLICT`); after `422`, `429` or a network failure it stays, because it is still
+   valid and may have been dictated over the phone. A refusal on the page itself keeps everything. The token and the password travel in the body of a POST: not in the URL, not in
    storage, not in the result. The endpoint does not log in, so a success leads to the login page with a notice that
    the second factor is set up at the first login. The backend (#55) is not built, so the page is checked against the
    contract and the mock.

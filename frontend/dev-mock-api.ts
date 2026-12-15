@@ -305,6 +305,9 @@ export function mockApi(): Plugin {
     return { items: items.slice(offset, offset + limit), limit, offset, total: items.length };
   };
 
+  // Accounts made by accepting an invitation (#179) survive a session switch, like the open invitations
+  // (their tokens and addresses), so the admin page can show them afterwards.
+  const acceptedUsers: MockUser[] = [];
   let users: MockUser[] = seedUsers();
   const invitedEmails = new Set<string>();
   // Open invitations by token (A16, A02): a token is single use, like the backend's.
@@ -339,8 +342,7 @@ export function mockApi(): Plugin {
         session = SESSIONS[value] ?? null;
         appointments = seedAppointments(settings.appointmentMinutes);
         takenByOthers.clear();
-        users = seedUsers();
-        invitedEmails.clear();
+        users = [...seedUsers(), ...acceptedUsers];
         hours = {};
         absences = seedAbsences();
         if (value === 'ADMIN' || value === 'ADMIN_SETUP') setupDone = value === 'ADMIN';
@@ -731,14 +733,16 @@ export function mockApi(): Plugin {
               sendJson(res, 400, apiError('INVALID_INVITATION', 'Invalid token.'));
             } else {
               invitationTokens.delete(body.token ?? '');
-              users.push({
+              const account: MockUser = {
                 id: crypto.randomUUID(),
                 email: invitation.email,
                 role: invitation.role,
                 isActive: true,
                 mfaEnabled: false,
                 createdAt: new Date().toISOString(),
-              });
+              };
+              acceptedUsers.push(account);
+              users.push(account);
               sendEmpty(res, 201);
             }
             return;
