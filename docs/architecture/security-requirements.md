@@ -131,12 +131,12 @@ This document lists the security requirements that Doctor Holiday **must** imple
 
 ## SR-09: Multi-factor authentication with TOTP
 
-- **Requirement:** `ADMIN`, `STAFF` and `DOCTOR` MUST use TOTP (RFC 6238) as a second factor; until it is enrolled and verified, their session may only enrol, verify, log out and read its state. `PATIENT` accounts MAY enable it voluntarily. The TOTP secret MUST be stored encrypted with a key from the environment, recovery codes MUST be shown once and stored only as hashes, and MFA verification MUST be rate limited. An admin MUST NOT be able to reset their own MFA.
+- **Requirement:** `ADMIN`, `STAFF` and `DOCTOR` MUST use TOTP (RFC 6238) as a second factor; until it is enrolled and verified, their session may only enrol, verify, log out and read its state. `PATIENT` accounts MAY enable it voluntarily. Enrolment MUST ask for the current password again, and confirming it MUST end every other session of the user. The TOTP secret MUST be stored encrypted with a key from the environment, recovery codes MUST be shown once and stored only as hashes, and MFA verification MUST be rate limited. An admin MUST NOT be able to reset their own MFA.
 - **Rationale:** A stolen password alone must not be enough to reach privileged accounts. The brief rates MFA as a bonus (+10 points).
 - **ASVS:** V2 Authentication (V2.8 one-time verifiers), V6 Cryptography.
 - **Business rules:** BR-05, BR-06, BR-07, BR-16.
 - **Verification:**
-  - Tests: a staff session in `MFA_ENROLLMENT_REQUIRED` receives `403 MFA_REQUIRED` on every other endpoint; wrong codes return `400` and are rate limited; a recovery code works once.
+  - Tests: a staff session in `MFA_ENROLLMENT_REQUIRED` receives `403 MFA_REQUIRED` on every other endpoint; wrong codes return `400` and are rate limited; a recovery code works once; enrolment with a wrong password is refused; confirming the enrolment ends the other sessions.
   - A database check shows `mfa_secret_enc` is not plain text and recovery codes are hashes.
   - Implemented in `backend/tests/db/test_mfa.py`, `backend/tests/test_mfa_units.py` (fixed clock) and the session-state matrix in `backend/tests/db/test_permissions.py`.
 - **Issues:** [#21](https://github.com/jankrus/doctorholiday/issues/21), [#55](https://github.com/jankrus/doctorholiday/issues/55), [#76](https://github.com/jankrus/doctorholiday/issues/76), [#24](https://github.com/jankrus/doctorholiday/issues/24), [#65](https://github.com/jankrus/doctorholiday/issues/65).

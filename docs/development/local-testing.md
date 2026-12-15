@@ -96,7 +96,7 @@ running; its pool reconnects.
 - After login the frontend sends each role to its start page: `PATIENT` → `/appointments`, `STAFF`/`DOCTOR` →
   `/staff`, `ADMIN` → `/admin`. The account menu at the top right (initials and name) holds "Abmelden".
 - **`STAFF`, `DOCTOR` and `ADMIN` must use MFA** (#21): their first login, also of a seeded account or the
-  bootstrapped admin, leads to `/mfa` for the enrolment; later logins ask for a code. You need a TOTP app
+  bootstrapped admin, leads to `/mfa` for the enrolment (enter the password again, then the first code); later logins ask for a code. You need a TOTP app
   (Google Authenticator, Authy, 1Password, …), or print the current code in a terminal for the key the page shows
   under "Schlüssel manuell eingeben" (spaces may stay in):
   `cd backend && uv run --locked python -c 'import pyotp,sys; print(pyotp.TOTP(sys.argv[1].replace(" ","")).now())' '<KEY>'`.

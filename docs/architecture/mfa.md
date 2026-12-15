@@ -16,9 +16,9 @@ stateDiagram-v2
     [*] --> MFA_ENROLLMENT_REQUIRED: password OK, STAFF / DOCTOR / ADMIN without MFA
     [*] --> ACTIVE: password OK, PATIENT without MFA
     MFA_PENDING --> ACTIVE: verify (TOTP or recovery code)
-    MFA_ENROLLMENT_REQUIRED --> MFA_ENROLLMENT_REQUIRED: enroll (secret, not yet enabled)
+    MFA_ENROLLMENT_REQUIRED --> MFA_ENROLLMENT_REQUIRED: enroll with password (secret, not yet enabled)
     MFA_ENROLLMENT_REQUIRED --> ACTIVE: verify first TOTP code (MFA enabled, 10 recovery codes)
-    ACTIVE --> ACTIVE: PATIENT enrol + verify (optional)
+    ACTIVE --> ACTIVE: PATIENT enrol with password + verify (optional)
     MFA_PENDING --> [*]: logout, 5 min absolute timeout
 ```
 
@@ -29,7 +29,8 @@ stateDiagram-v2
 | `ACTIVE` | per role (`x-roles`) | `403 FORBIDDEN` |
 
 - There is no separate challenge token: `login` creates the normal server-side session in its state. The state lives only in the database and is changed only by login and verify.
-- Every successful verify rotates the session token (new cookie, old one gone) and moves the session to `ACTIVE` with the normal absolute timeout (BR-05, session fixation).
+- Every successful verify rotates the session token (new cookie, old one gone) and moves the session to `ACTIVE` (BR-05, session fixation). Only a completed login (`MFA_PENDING` → `ACTIVE`) gets the normal absolute timeout from now; confirming an enrolment keeps the expiry of the password login, so enrolling late does not extend the session.
+- Confirming an enrolment ends every other session of the user, as a password change does (BR-15): a session held before MFA was enabled, maybe by whoever made the owner enable it, does not keep its access.
 - `MFA_PENDING` sessions end 5 minutes after the password at the latest (`SESSION_MFA_PENDING_TIMEOUT_MINUTES`, 1–5), so a stolen password gets only a short window.
 - Before `ACTIVE`, `/me` and the login response contain the state alone, no account data.
 - **Enforcement:** each auth dependency in `backend/src/doctorholiday/auth/dependencies.py` declares its allowed states next to its roles (`CurrentSession`: all three, `EnrollingSession`: `MFA_ENROLLMENT_REQUIRED` and `ACTIVE`, `ActiveUser` / `require_roles`: `ACTIVE`). `tests/test_authorization.py` compares every route with `x-session-states` in the contract, and `tests/db/test_permissions.py` calls every operation in all three states. A new endpoint therefore cannot forget the rule.
@@ -38,7 +39,7 @@ stateDiagram-v2
 ## TOTP
 
 - RFC 6238 via `pyotp`: SHA-1, 6 digits, 30-second steps; the secret has 160 random bits (32 base32 characters). This is what common authenticator apps support. No TOTP code is written by hand (`auth/totp.py`).
-- **Enrolment:** `POST /auth/mfa/enroll` returns the secret and an `otpauth://` URI exactly once (`Cache-Control: no-store`); the frontend draws the QR code locally and never sends the URI to a third party. MFA counts as enabled only after the first valid code. Enrolling again before that replaces the unconfirmed secret; with MFA enabled it answers `409 MFA_ALREADY_ENABLED`.
+- **Enrolment:** `POST /auth/mfa/enroll` asks for the current password again, in both enrolling states, like a password change: with a stolen session cookie alone an attacker could otherwise enrol their own authenticator, keep the recovery codes and, since the confirmation ends all other sessions, lock the owner out. Wrong passwords answer `403 REAUTHENTICATION_FAILED` and count towards the per-user re-authentication limit shared with password change and account deletion (`REAUTHENTICATION_USER`, BR-03; `429` while locked, before the password is checked). The confirming verify needs no password: its code can only come from the secret that the password-protected enroll returned. It returns the secret and an `otpauth://` URI exactly once (`Cache-Control: no-store`); the frontend draws the QR code locally and never sends the URI to a third party. MFA counts as enabled only after the first valid code. Enrolling again before that replaces the unconfirmed secret; with MFA enabled it answers `409 MFA_ALREADY_ENABLED`.
 - **Clock and skew:** codes are checked against the database clock (one clock for sessions, rate limits and TOTP) and accepted for the current step and one step either side (±30 s). All three candidates are always computed and compared in constant time.
 - **Replay protection:** `credentials.totp_last_step` stores the step of the last accepted code; a code whose step is not later is rejected (RFC 6238 §5.2). The confirmation code sets it too, so it cannot be replayed at the next login. The credential row is locked (`SELECT … FOR UPDATE`) for the whole check, so two concurrent requests with the same code cannot both succeed.
 - Invalid, expired and reused codes all answer `400 INVALID_MFA_CODE`.
@@ -72,13 +73,18 @@ stateDiagram-v2
 | Enrolment confirmed (MFA enabled) | `MFA_ENROLLED` | `SUCCESS` | `stage: CONFIRMED` |
 | Wrong confirmation code | `MFA_ENROLLED` | `FAILURE` | `reason: INVALID_CODE`, `method` |
 | Enrol with MFA already enabled | `MFA_ENROLLED` | `FAILURE` | `reason: ALREADY_ENABLED` |
+| Enrol with a wrong password | `MFA_ENROLLED` | `FAILURE` | `reason: WRONG_PASSWORD` |
 | Login with TOTP | `MFA_VERIFIED` | `SUCCESS` | – |
 | Login with a recovery code | `MFA_RECOVERY_CODE_USED` | `SUCCESS` | `remaining` |
 | Wrong code at login | `MFA_VERIFIED` | `FAILURE` | `reason: INVALID_CODE`, `method: TOTP` or `RECOVERY_CODE` |
 | Locked | `MFA_VERIFIED` (or `MFA_ENROLLED`) | `FAILURE` | `reason: RATE_LIMITED` |
 | Nothing to verify | `MFA_VERIFIED` / `MFA_ENROLLED` | `FAILURE` | `reason: NOT_ENABLED` or `ALREADY_ENABLED` |
 
-Every event carries the user as actor and target and the client IP. The secret, codes and recovery codes never appear in an event, a log line or an error message (test `test_mfa_audit_and_logs_never_contain_secrets`). Declining the patient offer is logged but not audited: it changes no security state.
+Every event carries the user as actor and target and the client IP. The secret, codes, recovery codes and the password never appear in an event, a log line or an error message (test `test_mfa_audit_and_logs_never_contain_secrets`). Declining the patient offer is logged but not audited: it changes no security state.
+
+## Deployment
+
+Sessions created before #21 never went through the login states: a `STAFF`, `DOCTOR` or `ADMIN` session would stay `ACTIVE` without MFA until its absolute timeout (up to 8 h). Migration `V007__end_practice_sessions_without_mfa.sql` deletes these sessions once, when #21 is deployed (test `test_migration_ends_practice_sessions_from_before_mfa`); their owners log in again and must enrol. Patient sessions and sessions of accounts with MFA stay.
 
 ## Residual risks
 
@@ -94,5 +100,7 @@ Every event carries the user as actor and target and the client IP. The secret, 
 | TOTP, secret box, recovery codes | `backend/src/doctorholiday/auth/totp.py`, `secret_box.py`, `recovery_codes.py` | `backend/tests/test_mfa_units.py` (fixed clock) |
 | Login state, roles | `backend/src/doctorholiday/auth/mfa.py`, `api/auth.py::login` | `backend/tests/db/test_mfa.py` |
 | Endpoints | `backend/src/doctorholiday/api/mfa.py`, `repositories/mfa.py` | `backend/tests/db/test_mfa.py` |
+| Deployment of #21 | `backend/migrations/V007__end_practice_sessions_without_mfa.sql` | `backend/tests/db/test_mfa.py::test_migration_ends_practice_sessions_from_before_mfa` |
+| Smoke test of the deployment | `scripts/smoke-test.sh` (the first admin enrols with a TOTP code before its role is read) | deploy job of the pipeline |
 | Session-state rules | `backend/src/doctorholiday/auth/dependencies.py`, `auth/policy.py::route_states` | `backend/tests/test_authorization.py`, `backend/tests/db/test_permissions.py` |
 | Rate limit | `backend/src/doctorholiday/auth/rate_limiting.py::mfa_verification_limit` | `backend/tests/db/test_mfa.py` (`…rate…`, `…lockout…`) |
