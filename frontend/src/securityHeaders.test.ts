@@ -35,12 +35,13 @@ describe('Content-Security-Policy', () => {
     expect(values.filter((value) => value.includes('*') || /^https?:/.test(value))).toEqual([]);
   });
 
-  it('allows inline styles only by the nonce of the response and by the hash of one fixed Radix rule', () => {
-    // The hash is checked against the rendered rule in radixCsp.test.tsx.
+  it('allows inline styles only by the nonce of the response and by the hashes of two fixed Radix rules', () => {
+    // The hashes are checked against the rendered rules in radixCsp.test.tsx.
     expect(directives().get('style-src')).toEqual([
       "'self'",
       "'nonce-$request_id'",
       "'sha256-vGQdhYJbTuF+M8iCn1IZCHpdkiICocWHDq4qnQF4Rjw='",
+      "'sha256-441zG27rExd4/il+NvIqyL8zFx5XmyNQtE381kSkUJk='",
     ]);
   });
 
