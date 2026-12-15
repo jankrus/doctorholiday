@@ -172,3 +172,40 @@ def test_every_operation_answers_mfa_required_outside_its_session_states(
     else:
         assert response.status_code == 403
         assert code == "MFA_REQUIRED"
+
+
+# ---------- Practice roles without MFA (#55, BR-05) ----------
+
+BEFORE_MFA = {"enrollMfa", "verifyMfa", "logout", "getCurrentSession"}  # A05, A04, A06, A22
+
+
+@pytest.mark.parametrize("role", [Role.STAFF, Role.DOCTOR])
+def test_staff_and_doctor_without_mfa_reach_only_mfa_logout_and_me(
+    api_app: FastAPI, client_as: ClientFactory, make_committed_user: UserFactory, role: Role
+) -> None:
+    """A `STAFF` or `DOCTOR` account without MFA logs in to MFA_ENROLLMENT_REQUIRED (#21); there
+    every operation the role may otherwise use is `403 MFA_REQUIRED`, except MFA enrolment and
+    verification, logout and `/auth/me` (which the contract allows in that state)."""
+    implemented = {(m, route.path) for route in routes(api_app) for m in route.methods or ()}
+    user = make_committed_user(role)
+    reachable = set()
+    for method, path, operation in operations():
+        if (
+            (method.upper(), path) not in implemented
+            or role.value not in operation["x-roles"]
+            # Public operations (health probes) need no session at all.
+            or "x-session-states" not in operation
+        ):
+            continue
+        # A session of its own per call: logout ends the one it is called with.
+        client = client_as(user, SessionState.MFA_ENROLLMENT_REQUIRED)
+        response = _call(client, method, path)
+        code = response.json()["error"]["code"] if response.status_code >= 400 else None
+        if code == "MFA_REQUIRED":
+            assert response.status_code == 403
+        else:
+            assert response.status_code != 401
+            assert code != "FORBIDDEN", operation["operationId"]
+            reachable.add(operation["operationId"])
+
+    assert reachable == BEFORE_MFA
