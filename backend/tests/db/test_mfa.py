@@ -7,6 +7,8 @@ Every response is checked against openapi.yaml (tests/contract.py).
 import base64
 import logging
 import random
+import re
+import secrets
 import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -38,6 +40,7 @@ from doctorholiday.models import (
     SessionState,
     User,
 )
+from doctorholiday.repositories import mfa as mfa_repo
 from doctorholiday.repositories.users import create_user
 from tests import contract
 from tests.db.conftest import ClientFactory as SessionClientFactory
@@ -645,6 +648,53 @@ def test_recovery_code_works_exactly_once(
     assert other.status_code == 200
 
 
+def _end_session(engine: Engine, token: str, how: str) -> None:
+    """What a concurrent request did to the session while this verify waited for the locks."""
+    row = session_row(engine, token)
+    assert row is not None
+    if how == "logged_out":
+        change_session(engine, token, token_hash=secrets.token_bytes(32))  # gone for this token
+    elif how == "rotated_by_another_tab":
+        change_session(engine, token, token_hash=secrets.token_bytes(32), state=SessionState.ACTIVE)
+    else:  # expired: the password was entered more than five minutes ago
+        shift = row.expires_at - row.created_at + timedelta(seconds=1)
+        change_session(
+            engine, token, created_at=row.created_at - shift, expires_at=row.expires_at - shift
+        )
+
+
+@pytest.mark.parametrize("how", ["logged_out", "rotated_by_another_tab", "expired"])
+def test_verify_does_not_complete_a_session_that_changed_meanwhile(
+    how: str,
+    new_client: ClientFactory,
+    make_user: UserFactory,
+    db_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_user(Role.ADMIN)
+    client = new_client()
+    login_as(client, user)
+    _, codes = confirm_enrolment(client, db_engine)
+    pending = pending_client(new_client, user)
+    token = pending.cookies[COOKIE_NAME]
+
+    lock_credential = mfa_repo.lock_credential
+
+    def lock_after_the_session_changed(db: Session, user_id: uuid.UUID) -> Credential | None:
+        _end_session(db_engine, token, how)
+        return lock_credential(db, user_id)
+
+    monkeypatch.setattr(mfa_repo, "lock_credential", lock_after_the_session_changed)
+    response = verify(pending, recoveryCode=codes[0])
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "UNAUTHENTICATED"
+    assert "set-cookie" not in response.headers
+    # Rolled back: the recovery code is still unused and no success was audited.
+    assert all(row.used_at is None for row in recovery_code_rows(db_engine, user))
+    assert audit_events(db_engine, AuditAction.MFA_RECOVERY_CODE_USED, user) == []
+
+
 def test_recovery_code_outside_login_is_rejected(
     client: TestClient, make_user: UserFactory, db_engine: Engine
 ) -> None:
@@ -739,6 +789,12 @@ def test_verify_body_needs_exactly_one_valid_field(
     assert response.status_code == 422
 
 
+def contains_code(text: str, code: str) -> bool:
+    """The 6-digit code as a number of its own: log records are full of long numbers (`created`,
+    `thread`, `process` …) that would otherwise contain a random code now and then."""
+    return re.search(rf"(?<![\d.]){code}(?!\d)", text) is not None
+
+
 def test_secret_encrypted_with_another_key_fails_generically(
     new_client: ClientFactory,
     make_user: UserFactory,
@@ -761,7 +817,7 @@ def test_secret_encrypted_with_another_key_fails_generically(
     assert client.get("/api/v1/auth/me").json() == {"state": "MFA_PENDING"}
     text = " ".join(str(record.__dict__) for record in caplog.records)
     assert secret not in text
-    assert code not in text
+    assert not contains_code(text, code)
 
 
 def test_mfa_audit_and_logs_never_contain_secrets(
@@ -794,7 +850,7 @@ def test_mfa_audit_and_logs_never_contain_secrets(
         )
     for text in (logged, details):
         assert secret not in text
-        assert first not in text
+        assert not contains_code(text, first)
         assert "aaaaa-aaaaa" not in text
 
 

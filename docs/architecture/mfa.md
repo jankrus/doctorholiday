@@ -56,7 +56,7 @@ stateDiagram-v2
 - Confirming the enrolment returns ten codes `xxxxx-xxxxx` (base32 alphabet, ~50 bits each) exactly once (BR-07).
 - Stored only as Argon2id hashes in `recovery_codes`, with the same parameters as passwords, so a leaked table cannot be checked cheaply.
 - A recovery code replaces the TOTP code only while logging in (`MFA_PENDING`) and is marked used (`used_at`, guarded against a concurrent second use). It never confirms an enrolment.
-- Lost device and codes: an admin resets the MFA (A25, BR-16); the user must enrol again at the next login.
+- Lost device and codes: an admin resets the MFA (A25, BR-16). `STAFF`, `DOCTOR` and `ADMIN` must enrol again at the next login; a `PATIENT` logs in with the password alone and may enable MFA again (the offer appears again only if they never declined it).
 
 ## Rate limit
 

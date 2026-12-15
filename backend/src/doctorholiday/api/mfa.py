@@ -274,13 +274,19 @@ def verify(
         )
 
     token = new_token()
-    sessions.change_state(
+    if not sessions.change_state(
         db,
         old_token_hash=authenticated.session.token_hash,
+        expected_state=authenticated.session.state,
         new_token_hash=hash_token(token),
         state=SessionState.ACTIVE,
         absolute_timeout=timedelta(minutes=settings.session_absolute_timeout_minutes),
-    )
+    ):
+        # Logged out, completed by a concurrent request or expired while this one waited for the
+        # locks. Raised, so the transaction rolls back: no recovery code is used up, no success is
+        # audited and no cookie for a session that no longer exists is set.
+        logger.info("MFA verification for a session that changed meanwhile")
+        raise ApiError(status.HTTP_401_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Please log in.")
     set_session_cookie(response, token)
     response.headers.update(NO_STORE)
     return MfaVerifyResponse(

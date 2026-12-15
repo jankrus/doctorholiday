@@ -84,15 +84,25 @@ def change_state(
     session: Session,
     *,
     old_token_hash: bytes,
+    expected_state: SessionState,
     new_token_hash: bytes,
     state: SessionState,
     absolute_timeout: timedelta,
-) -> None:
-    """Move the session to `state` under a new token and a new absolute expiry, in one statement
-    (BR-05: the session ID is rotated on every state change, so a token fixed or seen before the
-    MFA step is useless afterwards)."""
-    session.execute(
+) -> bool:
+    """Move the session from `expected_state` to `state` under a new token and a new absolute
+    expiry, in one statement (BR-05: the session ID is rotated on every state change, so a token
+    fixed or seen before the MFA step is useless afterwards).
+
+    A compare-and-swap: returns False, changing nothing, if the session was meanwhile logged out,
+    rotated by a concurrent request or has expired, so the caller can roll back what it did."""
+    changed = session.execute(
         update(UserSession)
-        .where(UserSession.token_hash == old_token_hash)
+        .where(
+            UserSession.token_hash == old_token_hash,
+            UserSession.state == expected_state,
+            UserSession.expires_at > func.now(),
+        )
         .values(token_hash=new_token_hash, state=state, expires_at=func.now() + absolute_timeout)
-    )
+        .returning(UserSession.id)
+    ).first()
+    return changed is not None
