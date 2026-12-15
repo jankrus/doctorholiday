@@ -10,9 +10,10 @@ once. What counts as an attempt is the endpoint's choice:
 | Login | `LOGIN_IP`, `LOGIN_ACCOUNT` | failures | 20 per IP, 5 per e-mail / 15 min, 15 min lock |
 | Registration | `REGISTRATION_IP` | every request | 10 per IP / 60 min, 60 min lock |
 | Re-authentication | `REAUTHENTICATION_USER` | wrong passwords | 5 per user / 15 min, 15 min lock |
+| Password reset | `PASSWORD_RESET_IP` | failures | 10 per IP / 15 min, 15 min lock |
 
-The other scopes of BR-03 (MFA verification, invitation acceptance, password reset) exist in the
-schema; their endpoints add a `Limit` here when they are built (#76-#78). Account deletion reuses
+The other scopes of BR-03 (MFA verification, invitation acceptance) exist in the schema; their
+endpoints add a `Limit` here when they are built (#76, #77). Account deletion reuses
 the re-authentication limit (#79). Per-IP limits use the client IP of `api.common.client_ip`,
 which reads the ingress's `X-Forwarded-For` only from a trusted proxy (#75).
 
@@ -77,6 +78,21 @@ def reauthentication_limit(settings: Settings) -> Limit:
         settings.reauth_max_failures_per_user,
         timedelta(minutes=settings.reauth_window_minutes),
         timedelta(minutes=settings.reauth_lockout_minutes),
+    )
+
+
+def password_reset_limit(settings: Settings) -> Limit:
+    """Per client IP: failed redemptions of a reset code, whatever the e-mail (BR-03, #78).
+
+    The e-mail is no key: it would let anyone lock a user out of the reset, and a counter per
+    e-mail would reveal whether the account exists. The code itself is protected by its own
+    limit of failed attempts (`reset_codes.MAX_FAILED_ATTEMPTS`).
+    """
+    return Limit(
+        RateLimitScope.PASSWORD_RESET_IP,
+        settings.password_reset_max_failures_per_ip,
+        timedelta(minutes=settings.password_reset_window_minutes),
+        timedelta(minutes=settings.password_reset_lockout_minutes),
     )
 
 

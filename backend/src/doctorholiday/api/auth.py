@@ -1,5 +1,5 @@
-"""Register, login, logout, the current session, password change and deletion of the own patient
-account (A01, A03, A06, A22, A23, A24).
+"""Register, login, logout, the current session, password change, reset with a code and deletion
+of the own patient account (A01, A03, A06, A22, A23, A24, A35).
 
 The first successful login while no admin exists becomes ADMIN (#15). Not here yet: MFA, CSRF
 protection, invitations. Search for MVP-TEMP to find the temporary shortcuts.
@@ -11,10 +11,11 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.orm import Session
 
-from doctorholiday.api.common import NO_STORE, client_ip
+from doctorholiday.api.common import NO_STORE, CamelRequest, client_ip
+from doctorholiday.auth import reset_codes
 from doctorholiday.auth.dependencies import (
     ActiveUser,
     CurrentSession,
@@ -32,6 +33,7 @@ from doctorholiday.auth.rate_limiting import (
     account_key,
     ip_key,
     login_limits,
+    password_reset_limit,
     reauthentication_limit,
     registration_limit,
     user_key,
@@ -57,10 +59,12 @@ from doctorholiday.models import (
 from doctorholiday.repositories import (
     admin_bootstrap,
     appointments,
+    clock,
     practice_settings,
     sessions,
     users,
 )
+from doctorholiday.repositories import reset_codes as reset_code_rows
 from doctorholiday.repositories.audit import audit_target, record_event
 from doctorholiday.repositories.errors import EmailAlreadyRegisteredError
 from doctorholiday.validation import DisplayName, Email, NewPassword, Password, RequestModel
@@ -84,6 +88,16 @@ class LoginRequest(RequestModel):
 class PasswordChangeRequest(RequestModel):
     current_password: Password = Field(alias="currentPassword")
     new_password: NewPassword = Field(alias="newPassword")
+
+
+class PasswordResetRequest(CamelRequest):
+    email: Email
+    # The contract's ResetCode. A code in another form (upper case, with a space) is a `422`
+    # before anything is looked up, so it counts as no attempt.
+    code: Annotated[
+        str, StringConstraints(pattern=r"^[a-z2-7]{5}-[a-z2-7]{5}$", min_length=11, max_length=11)
+    ]
+    new_password: NewPassword
 
 
 class AccountDeleteRequest(RequestModel):
@@ -432,6 +446,117 @@ def change_password(
     logger.info("password changed", extra={"userId": str(user.id)})
     response = Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)
     set_session_cookie(response, token)
+    return response
+
+
+@router.post(
+    "/password-reset",
+    operation_id="resetPassword",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(reject_session)],
+)
+def reset_password(body: PasswordResetRequest, request: Request, db: DbSession) -> Response:
+    """Set a new password with a code the practice issued (A35, BR-25).
+
+    Anonymous, so the threats are account enumeration and guessing the code. Every failure is the
+    same `400` with the same work: one Argon2id verify, against the stored code hash if a usable
+    code exists and against a dummy hash otherwise. Failures count against the IP limit (#78)
+    and are returned, not raised, so the audit event and the counters are kept.
+    """
+    settings: Settings = request.app.state.settings
+    ip = client_ip(request)
+    limiter = RateLimiter(db, (password_reset_limit(settings), ip_key(ip)))
+    # Before any lookup: a locked IP learns nothing, not even whether the code was right.
+    if (retry_after := limiter.retry_after()) is not None:
+        record_event(
+            db,
+            action=AuditAction.PASSWORD_RESET,
+            outcome=AuditOutcome.FAILURE,
+            ip=ip,
+            details={"reason": "RATE_LIMITED"},
+        )
+        logger.info("password reset rate limited")
+        return _rate_limited(request, retry_after)
+
+    user = users.get_user_by_email(db, body.email)
+    # The row lock makes two redemptions of one code run one after the other: the second one
+    # finds the code used and fails.
+    code = reset_code_rows.lock_open_code(db, user.id) if user else None
+    now = clock.database_now(db)
+    usable = code is not None and reset_code_rows.is_usable(code, now)
+
+    matches = False
+    if code is not None and usable:
+        matches = reset_codes.verify_code(code.code_hash, body.code)
+    else:
+        verify_dummy(body.code)
+
+    failure: str | None
+    if user is None:
+        failure = "UNKNOWN_ACCOUNT"
+    elif code is None:
+        failure = "NO_CODE"
+    elif not usable:
+        failure = "EXPIRED" if code.expires_at <= now else "ATTEMPTS_EXCEEDED"
+    elif not matches:
+        failure = "WRONG_CODE"
+    # After the code, like the password at login, so an inactive account costs the same work.
+    elif not user.is_active or user.deleted_at is not None:
+        failure = "INACTIVE"
+    else:
+        failure = None
+
+    if failure is not None or user is None or code is None:  # the last two only narrow types
+        if code is not None and usable:
+            reset_code_rows.count_failure(db, code)
+        if locked := limiter.count():
+            logger.warning("password reset lockout started", extra={"scopes": locked})
+        record_event(
+            db,
+            action=AuditAction.PASSWORD_RESET,
+            outcome=AuditOutcome.FAILURE,
+            target=audit_target("user", user.id) if user else None,
+            ip=ip,
+            details={"reason": failure},
+        )
+        logger.info("password reset failed", extra={"reason": failure})
+        return error_response(
+            request,
+            status.HTTP_400_BAD_REQUEST,
+            ErrorCode.INVALID_RESET_CODE,
+            "The reset code is invalid or has expired.",
+        )
+
+    # Only after a valid code, so only its holder learns that a password is rejected, and the code
+    # stays usable. Not counted: the holder has the code.
+    new_password = body.new_password.get_secret_value()
+    if is_common_password(new_password, email=user.email or ""):
+        logger.info("password reset with a common password rejected")
+        return error_response(
+            request,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            ErrorCode.PASSWORD_TOO_COMMON,
+            "This password is too common. Please choose another one.",
+        )
+
+    # One transaction: new hash, code spent, every session gone (BR-15). MFA stays as it is, and
+    # nobody is logged in: a reset code alone never gets past MFA. The IP counter is not reset,
+    # like at login.
+    users.set_password_hash(db, user.id, hash_password(new_password))
+    reset_code_rows.mark_used(db, code)
+    sessions.delete_all_sessions(db, user_id=user.id)
+    record_event(
+        db,
+        action=AuditAction.PASSWORD_RESET,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=user.id,
+        target=audit_target("user", user.id),
+        ip=ip,
+    )
+    logger.info("password reset", extra={"userId": str(user.id)})
+    response = Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)
+    # An expired cookie may still be in the browser; it is no session (reject_session).
+    clear_session_cookie(response)
     return response
 
 
