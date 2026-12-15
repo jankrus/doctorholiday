@@ -1341,6 +1341,59 @@ def test_reauthentication_limit_is_per_user_and_reset_by_success(
     assert change_password(client, current=NEW_PASSWORD, new=PASSWORD).status_code == 204
 
 
+def delete_account(client: TestClient, password: str) -> Response:
+    return client.post("/api/v1/auth/account/delete", json={"password": password})
+
+
+def test_wrong_passwords_of_password_change_and_account_deletion_share_one_limit(
+    client: TestClient, email: str, db_engine: Engine
+) -> None:
+    """The limit of BR-03 counts per user, across both endpoints that re-check the password."""
+    registered_and_logged_in(client, email)
+    for _ in range(3):
+        assert change_password(client, current=WRONG_PASSWORD).status_code == 403
+    for _ in range(2):
+        assert delete_account(client, WRONG_PASSWORD).status_code == 403
+
+    # Five wrong passwords in total: the sixth, from either endpoint, and the right one are refused.
+    assert_rate_limited(delete_account(client, WRONG_PASSWORD))
+    assert_rate_limited(change_password(client, current=WRONG_PASSWORD))
+    before = password_hash(db_engine, email)
+    assert_rate_limited(change_password(client))
+    assert_rate_limited(delete_account(client, PASSWORD))
+
+    # Nothing was changed or deleted, and the session survives the lockout.
+    user = user_by_email(db_engine, email)
+    assert user is not None
+    assert user.deleted_at is None
+    assert password_hash(db_engine, email) == before
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+
+def test_the_reauthentication_lockout_ends_after_the_lockout_time(
+    client: TestClient, email: str, db_engine: Engine
+) -> None:
+    registered_and_logged_in(client, email)
+    user = user_by_email(db_engine, email)
+    assert user is not None
+    for _ in range(5):
+        assert delete_account(client, WRONG_PASSWORD).status_code == 403
+    assert_rate_limited(delete_account(client, PASSWORD))
+
+    move_counter_back(
+        db_engine,
+        str(user.id),
+        timedelta(minutes=15),
+        RateLimitScope.REAUTHENTICATION_USER,
+    )
+
+    # The passwords are checked again, and a success deletes the account.
+    assert delete_account(client, WRONG_PASSWORD).status_code == 403
+    assert delete_account(client, PASSWORD).status_code == 204
+    deleted = user_by_email(db_engine, email)
+    assert deleted is None  # the e-mail address is erased with the account (BR-13)
+
+
 @pytest.mark.parametrize(
     ("new_password", "code"),
     [
