@@ -10,9 +10,14 @@
 - `reject_session`: for register and login, which only callers without a session may use.
 - `public`: for the probes, which need no login.
 
+- `EnrollingSession`: a session in `MFA_ENROLLMENT_REQUIRED` or `ACTIVE`; for the MFA enrolment
+  (A05, #21). `MFA_PENDING` gets `403 MFA_REQUIRED`.
+
 Default deny (#16): every dependency above carries its allowed roles in `AUTHZ_ATTRIBUTE`.
 `doctorholiday.auth.policy` reads them from the route table and refuses to start the app if a
-route has none, so a new endpoint without an explicit rule never goes live.
+route has none, so a new endpoint without an explicit rule never goes live. The session
+dependencies also carry their allowed session states in `SESSION_STATES_ATTRIBUTE` (BR-05); the
+tests compare them with `x-session-states` in openapi.yaml.
 """
 
 import logging
@@ -40,12 +45,23 @@ logger = logging.getLogger(__name__)
 
 # The roles a dependency lets through; `ANONYMOUS` stands for a request without a session.
 AUTHZ_ATTRIBUTE = "authz_roles"
+# The session states a dependency lets through (BR-05); absent on routes without a session.
+SESSION_STATES_ATTRIBUTE = "session_states"
 ANONYMOUS = "ANONYMOUS"
 _LOGGED_IN = frozenset(role.value for role in Role)
+_ALL_STATES = frozenset(state.value for state in SessionState)
+_ACTIVE = frozenset({SessionState.ACTIVE.value})
+_ENROLLING = frozenset({SessionState.MFA_ENROLLMENT_REQUIRED.value, SessionState.ACTIVE.value})
+
+_MFA_REQUIRED_MESSAGE = "Please complete the two-factor authentication first."
 
 
-def _marked[F: Callable[..., object]](function: F, roles: frozenset[str]) -> F:
+def _marked[F: Callable[..., object]](
+    function: F, roles: frozenset[str], states: frozenset[str] | None = None
+) -> F:
     setattr(function, AUTHZ_ATTRIBUTE, roles)
+    if states is not None:
+        setattr(function, SESSION_STATES_ATTRIBUTE, states)
     return function
 
 
@@ -87,22 +103,31 @@ def _require_session(request: Request, db: DbSession) -> Authenticated:
     return authenticated
 
 
-_marked(_require_session, _LOGGED_IN)
+_marked(_require_session, _LOGGED_IN, _ALL_STATES)
 CurrentSession = Annotated[Authenticated, Depends(_require_session)]
 
 
+def _require_states(authenticated: Authenticated, allowed: frozenset[str]) -> None:
+    if authenticated.session.state.value not in allowed:
+        raise ApiError(status.HTTP_403_FORBIDDEN, ErrorCode.MFA_REQUIRED, _MFA_REQUIRED_MESSAGE)
+
+
 def _require_active_user(authenticated: CurrentSession) -> User:
-    if authenticated.session.state is not SessionState.ACTIVE:
-        raise ApiError(
-            status.HTTP_403_FORBIDDEN,
-            ErrorCode.MFA_REQUIRED,
-            "Please complete the two-factor authentication first.",
-        )
+    _require_states(authenticated, _ACTIVE)
     return authenticated.user
 
 
-_marked(_require_active_user, _LOGGED_IN)
+_marked(_require_active_user, _LOGGED_IN, _ACTIVE)
 ActiveUser = Annotated[User, Depends(_require_active_user)]
+
+
+def _require_enrolling_session(authenticated: CurrentSession) -> Authenticated:
+    _require_states(authenticated, _ENROLLING)
+    return authenticated
+
+
+_marked(_require_enrolling_session, _LOGGED_IN, _ENROLLING)
+EnrollingSession = Annotated[Authenticated, Depends(_require_enrolling_session)]
 
 
 class AccessDeniedError(ApiError):
