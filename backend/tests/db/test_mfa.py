@@ -4,6 +4,7 @@ recovery codes, the MFA rate limit (#76) and the optional offer for patients (BR
 Every response is checked against openapi.yaml (tests/contract.py).
 """
 
+import base64
 import random
 import uuid
 from collections.abc import Callable, Iterator
@@ -22,12 +23,13 @@ from doctorholiday.auth import secret_box, totp
 from doctorholiday.auth.passwords import hash_password
 from doctorholiday.auth.sessions import COOKIE_NAME
 from doctorholiday.config import Settings
-from doctorholiday.models import Credential, Role, User
+from doctorholiday.models import AuditAction, AuditOutcome, Credential, Role, SessionState, User
 from doctorholiday.repositories.users import create_user
 from tests import contract
 from tests.db.conftest import ClientFactory as SessionClientFactory
 from tests.db.conftest import database_now
 from tests.db.test_auth import (  # noqa: F401 - fixtures: every login keeps its role
+    audit_events,
     bootstrapped_admin,
     change_session,
     register,
@@ -96,6 +98,17 @@ def enable_mfa(engine: Engine, settings: Settings, user: User) -> str:
             .values(mfa_secret_enc=blob, mfa_enabled=True, totp_last_step=None)
         )
     return secret
+
+
+def credential_of(engine: Engine, user: User) -> Credential:
+    with Session(engine) as session:
+        return session.get_one(Credential, user.id)
+
+
+def enrol(client: TestClient) -> dict[str, str]:
+    response = client.post("/api/v1/auth/mfa/enroll")
+    assert response.status_code == 200, response.json()
+    return response.json()
 
 
 def code_now(engine: Engine, secret: str, *, steps: int = 0) -> str:
@@ -208,3 +221,125 @@ def test_staff_must_enrol_again_after_admin_mfa_reset(
     assert reset.status_code == 204
 
     assert login_as(new_client(), user).json() == {"state": "MFA_ENROLLMENT_REQUIRED"}
+
+
+# ---------- Enrolment (A05, BR-06) ----------
+
+
+@pytest.mark.parametrize(
+    ("role", "state"),
+    [
+        (Role.STAFF, SessionState.MFA_ENROLLMENT_REQUIRED),
+        (Role.ADMIN, SessionState.MFA_ENROLLMENT_REQUIRED),
+        (Role.PATIENT, SessionState.ACTIVE),
+    ],
+)
+def test_enrol_returns_secret_and_uri(
+    client_as: SessionClientFactory, make_user: UserFactory, role: Role, state: SessionState
+) -> None:
+    user = make_user(role)
+
+    body = enrol(client_as(user, state))
+
+    assert set(body) == {"secret", "otpauthUri"}
+    assert len(body["secret"]) == 32
+    assert body["otpauthUri"].startswith("otpauth://totp/")
+    assert f"secret={body['secret']}" in body["otpauthUri"]
+    assert user.email is not None
+    assert user.email.split("@")[0] in body["otpauthUri"]
+    assert "issuer=Doctor%20Holiday" in body["otpauthUri"]
+
+
+def test_enrol_stores_only_ciphertext(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.STAFF)
+
+    secret = enrol(client_as(user, SessionState.MFA_ENROLLMENT_REQUIRED))["secret"]
+
+    credential = credential_of(db_engine, user)
+    assert credential.mfa_enabled is False
+    assert credential.mfa_secret_enc is not None
+    assert secret.encode() not in credential.mfa_secret_enc
+    assert base64.b32decode(secret) not in credential.mfa_secret_enc
+    stored = secret_box.decrypt_secret(
+        settings.mfa_encryption_key, user.id, credential.mfa_secret_enc
+    )
+    assert stored == secret
+
+
+def test_enrol_again_replaces_the_unconfirmed_secret(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.DOCTOR)
+    client = client_as(user, SessionState.MFA_ENROLLMENT_REQUIRED)
+
+    first = enrol(client)["secret"]
+    second = enrol(client)["secret"]
+
+    assert first != second
+    blob = credential_of(db_engine, user).mfa_secret_enc
+    assert blob is not None
+    assert secret_box.decrypt_secret(settings.mfa_encryption_key, user.id, blob) == second
+
+
+def test_enrol_with_mfa_enabled_is_409(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.STAFF)
+    secret = enable_mfa(db_engine, settings, user)
+
+    response = client_as(user).post("/api/v1/auth/mfa/enroll")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "MFA_ALREADY_ENABLED"
+    blob = credential_of(db_engine, user).mfa_secret_enc
+    assert blob is not None
+    assert secret_box.decrypt_secret(settings.mfa_encryption_key, user.id, blob) == secret
+    [event] = audit_events(db_engine, AuditAction.MFA_ENROLLED, user)
+    assert (event.outcome, event.actor_id, event.details) == (
+        AuditOutcome.FAILURE,
+        user.id,
+        {"reason": "ALREADY_ENABLED"},
+    )
+
+
+def test_enrol_in_mfa_pending_is_mfa_required(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.STAFF)
+    enable_mfa(db_engine, settings, user)
+
+    response = client_as(user, SessionState.MFA_PENDING).post("/api/v1/auth/mfa/enroll")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "MFA_REQUIRED"
+
+
+def test_enrol_is_audited_without_the_secret(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.STAFF)
+
+    secret = enrol(client_as(user, SessionState.MFA_ENROLLMENT_REQUIRED))["secret"]
+
+    [event] = audit_events(db_engine, AuditAction.MFA_ENROLLED, user)
+    assert (event.outcome, event.actor_id, event.details) == (
+        AuditOutcome.SUCCESS,
+        user.id,
+        {"stage": "STARTED"},
+    )
+    assert secret not in str(event.details)
+
+
+def test_enrol_does_not_change_the_session(
+    client_as: SessionClientFactory, make_user: UserFactory
+) -> None:
+    client = client_as(make_user(Role.STAFF), SessionState.MFA_ENROLLMENT_REQUIRED)
+    cookie = client.cookies[COOKIE_NAME]
+
+    response = client.post("/api/v1/auth/mfa/enroll")
+
+    assert COOKIE_NAME not in response.cookies
+    assert client.cookies[COOKIE_NAME] == cookie
+    assert client.get("/api/v1/auth/me").json() == {"state": "MFA_ENROLLMENT_REQUIRED"}
