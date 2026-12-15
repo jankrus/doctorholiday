@@ -71,7 +71,16 @@ export function StaffResetCodePage() {
 
       {issued && <ResetCodeNotice issued={issued} onDismiss={() => setDismissed(issued)} />}
 
-      <Form method="post" noValidate ref={formRef}>
+      <Form
+        method="post"
+        noValidate
+        ref={formRef}
+        // A second submit would issue a new code and make the one on the screen, which the patient may
+        // already have been told, invalid. This also stops Enter in the field.
+        onSubmit={(event) => {
+          if (issued) event.preventDefault();
+        }}
+      >
         <Flex direction="column" gap="5" maxWidth="480px">
           <FormField
             label="E-Mail-Adresse der Patientin oder des Patienten"
@@ -86,13 +95,19 @@ export function StaffResetCodePage() {
                 autoComplete="off"
                 inputMode="email"
                 spellCheck={false}
+                readOnly={!!issued}
               />
             )}
           </FormField>
-          <Flex>
-            <Button type="submit" size="3" loading={submitting}>
+          <Flex align="center" gap="3" wrap="wrap">
+            <Button type="submit" size="3" loading={submitting} disabled={!!issued}>
               Code ausstellen
             </Button>
+            {issued && (
+              <Text as="span" size="2" color="gray">
+                Blenden Sie den Code aus, um einen neuen auszustellen.
+              </Text>
+            )}
           </Flex>
         </Flex>
       </Form>

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../api/client';
 import type { User } from '../../admin/users';
 import { findToast, renderRoute } from '../../test/render';
@@ -16,6 +16,9 @@ const user = (id: string, role: Role, name: string | undefined, isActive = true)
   mfaEnabled: role !== 'PATIENT',
   createdAt: '2026-10-01T08:00:00.000Z',
 });
+
+// The button is switched on with the backend (#61, src/features.ts).
+vi.mock('../../features', () => ({ PASSWORD_RESET_ENABLED: true }));
 
 const ME = user('1', 'ADMIN', 'Praxis Administration');
 const STAFF = user('11', 'STAFF', 'Sabine Wagner');
@@ -36,9 +39,14 @@ type Setup = {
   total?: number;
   list?: () => Response;
   answers?: Record<string, () => Response>;
+  /** Holds the answer to the reset code request back until it is released. */
+  gate?: Promise<void>;
 };
 
-function setup(path = '/admin', { role = 'ADMIN', users = ALL, total, list, answers }: Setup = {}) {
+function setup(
+  path = '/admin',
+  { role = 'ADMIN', users = ALL, total, list, answers, gate }: Setup = {},
+) {
   const queries: URLSearchParams[] = [];
   const calls: Call[] = [];
   const handlers: Parameters<typeof stubSession>[1] = {
@@ -54,6 +62,7 @@ function setup(path = '/admin', { role = 'ADMIN', users = ALL, total, list, answ
         path: 'password-reset-codes',
         body: await request.clone().json(),
       });
+      await gate;
       return (
         answers?.resetCode?.() ??
         Response.json({ code: RESET_CODE, expiresAt: '2026-11-13T09:15:00.000Z' }, { status: 201 })
@@ -476,6 +485,26 @@ describe('AdminPage', () => {
       expect(within(dialog).getByRole('button', { name: 'Code kopieren' })).toBeVisible();
       // The question is gone: there is nothing left to submit by mistake.
       expect(within(dialog).queryByRole('button', { name: 'Code ausstellen' })).toBeNull();
+    });
+
+    it('cannot be closed while the code is being issued, so the new code is not lost', async () => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const { calls } = setup('/admin', { gate });
+      const dialog = await open('Erika Mustermann');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+      await waitFor(() => expect(calls).toHaveLength(1));
+
+      // The request is on its way: Escape and "Abbrechen" must do nothing.
+      await typing().keyboard('{Escape}');
+      expect(within(dialog).getByRole('button', { name: 'Abbrechen' })).toBeDisabled();
+      await typing().click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+      expect(screen.getByRole('alertdialog')).toBe(dialog);
+
+      release();
+      expect(await within(dialog).findByTestId('reset-code')).toHaveTextContent(RESET_CODE);
     });
 
     it('removes the code when the dialog is closed, and a second opening asks again', async () => {

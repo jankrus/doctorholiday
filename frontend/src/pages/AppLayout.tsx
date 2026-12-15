@@ -1,4 +1,5 @@
 import { Container, Flex, Separator, TabNav, Text } from '@radix-ui/themes';
+import { PASSWORD_RESET_ENABLED } from '../features';
 import {
   Link as RouterLink,
   Outlet,
@@ -72,7 +73,7 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
       matches: (path) => path === '/appointments/book',
     },
   ],
-  STAFF: [PRACTICE_NAV, APPOINTMENTS_NAV, RESET_CODES_NAV],
+  STAFF: [PRACTICE_NAV, APPOINTMENTS_NAV, ...(PASSWORD_RESET_ENABLED ? [RESET_CODES_NAV] : [])],
   DOCTOR: [PRACTICE_NAV, APPOINTMENTS_NAV],
   ADMIN: [{ to: '/admin', label: 'Verwaltung', matches: (path) => path.startsWith('/admin') }],
 };

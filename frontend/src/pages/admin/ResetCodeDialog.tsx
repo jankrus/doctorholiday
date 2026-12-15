@@ -19,7 +19,15 @@ export function ResetCodeDialog({ user }: { user: User }) {
   const submitting = fetcher.state !== 'idle';
 
   return (
-    <AlertDialog.Root open={open} onOpenChange={setOpen}>
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        // While the code is being issued the dialog stays: closing now would drop the answer, although
+        // the server may already have issued the new code and made the patient's earlier one invalid.
+        if (!next && submitting) return;
+        setOpen(next);
+      }}
+    >
       <AlertDialog.Trigger>
         <Button
           variant="soft"
@@ -32,7 +40,13 @@ export function ResetCodeDialog({ user }: { user: User }) {
       </AlertDialog.Trigger>
       {/* The code is cleared once the dialog is gone, after its fade-out: clearing it at the click would
           flash the question again while the dialog is still on screen. */}
-      <AlertDialog.Content maxWidth="520px" onCloseAutoFocus={() => fetcher.reset()}>
+      <AlertDialog.Content
+        maxWidth="520px"
+        onEscapeKeyDown={(event) => {
+          if (submitting) event.preventDefault();
+        }}
+        onCloseAutoFocus={() => fetcher.reset()}
+      >
         <fetcher.Form method="post" action="/admin">
           <input type="hidden" name="intent" value="resetCode" />
           <input type="hidden" name="id" value={user.id} />
@@ -58,7 +72,7 @@ export function ResetCodeDialog({ user }: { user: User }) {
             {!issued && (
               <Flex direction={{ initial: 'column-reverse', xs: 'row' }} gap="3" justify="end">
                 <AlertDialog.Cancel>
-                  <Button type="button" variant="soft" color="gray" size="3">
+                  <Button type="button" variant="soft" color="gray" size="3" disabled={submitting}>
                     Abbrechen
                   </Button>
                 </AlertDialog.Cancel>

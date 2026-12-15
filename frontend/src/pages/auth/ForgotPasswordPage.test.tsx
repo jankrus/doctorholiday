@@ -1,8 +1,11 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { findToast, queryToasts, renderRoute } from '../../test/render';
 import { activeSession, apiError, stubSession } from '../../test/session';
+
+// The link on the login page is switched on with the backend (#61, src/features.ts).
+vi.mock('../../features', () => ({ PASSWORD_RESET_ENABLED: true }));
 
 function renderForgot(resetResponse: () => Response = () => new Response(null, { status: 204 })) {
   const sent: unknown[] = [];

@@ -40,6 +40,7 @@ import { api, type Role } from '../../api/client';
 import { errorCode, errorMessage } from '../../api/errors';
 import { formatDateTime } from '../../appointments/time';
 import { requireRole } from '../../auth/guards';
+import { PASSWORD_RESET_ENABLED } from '../../features';
 import { loadSession } from '../../auth/session';
 import { CopyButton } from '../../components/CopyButton';
 import { FormField, useFocusFirstError } from '../../components/FormField';
@@ -457,7 +458,7 @@ function UserCard({ user, isMe }: { user: User; isMe: boolean }) {
           )}
         </Flex>
         <Flex gap="2" wrap="wrap">
-          {user.isActive && !isMe && <ResetCodeDialog user={user} />}
+          {PASSWORD_RESET_ENABLED && user.isActive && !isMe && <ResetCodeDialog user={user} />}
           {user.isActive && <ActionDialog user={user} kind="role" isMe={isMe} />}
           {user.isActive ? (
             <ActionDialog user={user} kind="deactivate" isMe={isMe} />

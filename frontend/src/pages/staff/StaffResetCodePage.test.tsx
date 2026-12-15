@@ -1,10 +1,13 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../api/client';
 import { baseHandlers, freezeTime } from '../../test/appointments';
 import { findToast, queryToasts, renderRoute } from '../../test/render';
 import { activeSession, apiError, stubSession } from '../../test/session';
+
+// The tab is switched on with the backend (#61, src/features.ts).
+vi.mock('../../features', () => ({ PASSWORD_RESET_ENABLED: true }));
 
 const CODE = 'k7m2q-x4p5d';
 
@@ -113,10 +116,29 @@ describe('StaffResetCodePage', () => {
     expect(router.state.location.pathname).toBe('/staff/reset-codes');
   });
 
-  it('replaces the code of the first submit with the one of the next', async () => {
+  it('cannot issue a second code while the first is shown: the button is off and Enter does nothing', async () => {
+    const { sent } = setup();
+    const user = await issue();
+    await screen.findByTestId('reset-code');
+
+    expect(screen.getByRole('button', { name: 'Code ausstellen' })).toBeDisabled();
+    expect(
+      screen.getByLabelText('E-Mail-Adresse der Patientin oder des Patienten'),
+    ).toHaveAttribute('readonly');
+    expect(
+      screen.getByText(/Blenden Sie den Code aus, um einen neuen auszustellen/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByLabelText('E-Mail-Adresse der Patientin oder des Patienten'));
+    await user.keyboard('{Enter}');
+
+    expect(sent).toHaveLength(1);
+    expect(screen.getByTestId('reset-code')).toHaveTextContent(CODE);
+  });
+
+  it('issues a new code once the old one is hidden, and shows only that one', async () => {
     let next = 0;
     const codes = [CODE, 'abcde-fghij'];
-    setup('STAFF', () =>
+    const { sent } = setup('STAFF', () =>
       Response.json(
         { code: codes[next++], expiresAt: '2026-11-13T09:15:00.000Z' },
         { status: 201 },
@@ -124,11 +146,13 @@ describe('StaffResetCodePage', () => {
     );
     const user = await issue();
     await screen.findByTestId('reset-code');
+    await user.click(screen.getByRole('button', { name: 'Code ausblenden' }));
 
     await user.click(screen.getByRole('button', { name: 'Code ausstellen' }));
 
     await waitFor(() => expect(screen.getByTestId('reset-code')).toHaveTextContent('abcde-fghij'));
     expect(screen.getAllByTestId('reset-code')).toHaveLength(1);
+    expect(sent).toHaveLength(2);
   });
 
   it('says there is no matching patient for an unknown address, and shows no code', async () => {
