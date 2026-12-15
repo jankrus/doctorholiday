@@ -39,9 +39,10 @@ from doctorholiday.models import (
     Role,
     User,
 )
+from doctorholiday.repositories import users
 from tests import contract
 from tests.db.conftest import ClientFactory, UserFactory, create_session
-from tests.db.helpers import audit_events
+from tests.db.helpers import audit_events, wait_until_waiting_for_locks
 from tests.db.test_auth import (
     PASSWORD,
     assert_rate_limited,
@@ -286,6 +287,52 @@ def test_concurrent_issues_leave_one_open_code(
     assert len(open_codes(db_engine, patient)) == 1
 
 
+@pytest.mark.parametrize("change", ["deactivated", "demoted"])
+def test_staff_deactivated_or_demoted_meanwhile_cannot_finish_an_issue(
+    as_staff: TestClient,
+    staff: User,
+    make_committed_user: UserFactory,
+    db_engine: Engine,
+    change: str,
+) -> None:
+    """The staff member's request has passed the role check and waits for the lock on their own
+    row while an admin deactivates or demotes them. Once that commits, no code is issued: a just
+    revoked employee cannot take over a patient account."""
+    patient = make_committed_user(Role.PATIENT)
+    first = Session(db_engine)
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        first.begin()
+        row = users.lock_existing_user(first, staff.id)
+        assert row is not None
+        if change == "deactivated":
+            row.is_active = False
+        else:
+            row.role = Role.DOCTOR
+        first.flush()
+
+        pending = pool.submit(issue, as_staff, patient)
+        wait_until_waiting_for_locks(db_engine)
+        first.commit()
+        response = pending.result(timeout=10)
+    finally:
+        first.close()
+        pool.shutdown(wait=True)
+
+    assert response.status_code == 403
+    assert error_code(response) == "FORBIDDEN"
+    assert codes(db_engine, patient) == []
+    with Session(db_engine) as session:
+        [event] = session.scalars(
+            select(AuditEvent).where(
+                AuditEvent.action == AuditAction.ACCESS_DENIED, AuditEvent.actor_id == staff.id
+            )
+        ).all()
+    assert event.outcome is AuditOutcome.DENIED
+    assert event.details is not None
+    assert event.details["reason"] == "NOT_STAFF"
+
+
 # ---------- A35 redeem a code ----------
 
 OLD_PASSWORD = PASSWORD
@@ -486,6 +533,56 @@ def test_a_newer_code_invalidates_the_older_one(
 
     assert redeem(client, patient.email, older).status_code == 400
     assert redeem(client, patient.email, newer).status_code == 204
+
+
+def test_deactivation_revokes_the_open_code(
+    anon: Callable[..., TestClient],
+    as_staff: TestClient,
+    as_admin: TestClient,
+    patient: User,
+    db_engine: Engine,
+) -> None:
+    """A code obtained by fraud (TH-89) does not outlive the deactivation, even if the account is
+    reactivated within the 15 minutes."""
+    code = issue_code(as_staff, patient)
+
+    assert as_admin.post(f"/api/v1/users/{patient.id}/deactivate").status_code == 200
+    assert open_codes(db_engine, patient) == []
+    assert as_admin.post(f"/api/v1/users/{patient.id}/reactivate").status_code == 200
+
+    assert redeem(anon(), patient.email, code).status_code == 400
+    assert can_log_in(anon(), patient, OLD_PASSWORD)
+
+
+def test_a_password_change_revokes_the_open_code(
+    anon: Callable[..., TestClient],
+    client_as: ClientFactory,
+    as_staff: TestClient,
+    patient: User,
+    db_engine: Engine,
+) -> None:
+    code = issue_code(as_staff, patient)
+
+    changed = client_as(patient).post(
+        "/api/v1/auth/password",
+        json={"currentPassword": OLD_PASSWORD, "newPassword": OTHER_PASSWORD},
+    )
+
+    assert changed.status_code == 204
+    assert open_codes(db_engine, patient) == []
+    assert redeem(anon(), patient.email, code).status_code == 400
+    assert can_log_in(anon(), patient, OTHER_PASSWORD)
+
+
+def test_deleting_the_account_deletes_the_open_code(
+    client_as: ClientFactory, as_staff: TestClient, patient: User, db_engine: Engine
+) -> None:
+    issue_code(as_staff, patient)
+
+    deleted = client_as(patient).post("/api/v1/auth/account/delete", json={"password": PASSWORD})
+
+    assert deleted.status_code == 204
+    assert open_codes(db_engine, patient) == []
 
 
 class Failure(NamedTuple):

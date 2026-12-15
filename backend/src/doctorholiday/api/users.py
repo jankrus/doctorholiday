@@ -16,7 +16,8 @@ Invitations (A16) are #55.
 
 A password reset code (A34, BR-25) is issued by `STAFF` for active patients and by `ADMIN` for any
 other active account; for everything else the answer is `404`, so staff cannot probe the staff
-accounts. It is the one operation here that staff may call, so only admins take `_lock_admins`.
+accounts. It is the one operation here that staff may call: admins take `_lock_admins`, staff
+take `_lock_staff`, so both are re-checked under a lock. Deactivation revokes an open code.
 """
 
 import logging
@@ -127,6 +128,21 @@ def _lock_admins(db: DbSession, admin: UserRow) -> set[uuid.UUID]:
         logger.info("caller is no longer an active admin", extra={"userId": str(admin.id)})
         raise AccessDeniedError(admin.id, reason="NOT_ADMIN")
     return admins
+
+
+def _lock_staff(db: DbSession, staff: UserRow) -> None:
+    """Lock the caller's own row and re-check it, or `403` if they are no longer active `STAFF`.
+
+    The counterpart of `_lock_admins` for the staff side of A34: an admin who deactivates or
+    demotes the caller locks the same row, so a request that already passed `require_roles` either
+    finishes before that change or sees it here. Audited as `ACCESS_DENIED` with
+    `reason: NOT_STAFF`. Taken before the target's lock; no operation locks a patient and then a
+    staff row, so this order cannot deadlock.
+    """
+    row = users.lock_existing_user(db, staff.id)
+    if row is None or not row.is_active or row.role is not Role.STAFF:
+        logger.info("caller is no longer active staff", extra={"userId": str(staff.id)})
+        raise AccessDeniedError(staff.id, reason="NOT_STAFF")
 
 
 def _refuse(
@@ -296,6 +312,9 @@ def deactivate_user(
 
     target.is_active = False
     db.flush()
+    # Before the sessions, for the lock order of `reset_code_rows.delete_open_code`. Without it, a
+    # reactivation within 15 minutes would make the code work again.
+    reset_code_rows.delete_open_code(db, target.id)
     _end_sessions(db, response, admin=admin, target=target)
     return _done(
         db, request, response, admin=admin, action=AuditAction.USER_DEACTIVATED, target=target
@@ -394,12 +413,15 @@ def issue_password_reset_code(
     if issuer.role is Role.ADMIN:
         if found is not None and found.id == issuer.id:
             # An admin cannot set a password for the own account with a code, so a stolen admin
-            # session gains nothing from this operation.
+            # session cannot take over the admin's own account. It can still issue codes for
+            # other accounts, admins included (BR-25); that risk is part of TH-05.
             logger.info("own password reset code refused", extra={"userId": str(issuer.id)})
             raise AccessDeniedError(
                 issuer.id, reason="OWN_ACCOUNT", target=audit_target("user", issuer.id)
             )
         _lock_admins(db, issuer)
+    else:
+        _lock_staff(db, issuer)
     # The row is read again under its lock: role or state may have changed while this waited.
     target = users.lock_existing_user(db, found.id) if found is not None else None
     if (

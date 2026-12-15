@@ -433,8 +433,11 @@ def change_password(
             "This password is too common. Please choose another one.",
         )
 
-    # One transaction: new hash, all other sessions gone, current session under a new token, so
-    # a session fixed or stolen before the change is useless (BR-05, BR-15).
+    # One transaction: open reset code revoked, new hash, all other sessions gone, current session
+    # under a new token, so a session fixed or stolen before the change, or a code obtained by
+    # fraud (TH-89), is useless (BR-05, BR-15). The code goes first, for the lock order of
+    # `reset_code_rows.delete_open_code`.
+    reset_code_rows.delete_open_code(db, user.id)
     users.set_password_hash(db, user.id, hash_password(new_password))
     old_token_hash = authenticated.session.token_hash
     sessions.delete_other_sessions(db, user_id=user.id, keep_token_hash=old_token_hash)
@@ -464,9 +467,12 @@ def reset_password(body: PasswordResetRequest, request: Request, db: DbSession) 
     """Set a new password with a code the practice issued (A35, BR-25).
 
     Anonymous, so the threats are account enumeration and guessing the code. Every failure is the
-    same `400` with the same work: one Argon2id verify, against the stored code hash if a usable
-    code exists and against a dummy hash otherwise. Failures count against the IP limit (#78)
-    and are returned, not raised, so the audit event and the counters are kept.
+    same `400` after the same expensive work: one Argon2id verify, against the stored code hash if
+    a usable code exists and against a dummy hash otherwise. The database work still differs a
+    little (no code lookup for an unknown e-mail, a counter update for a wrong code); next to the
+    verify that is too small to measure with the few samples the IP limit allows. Failures count
+    against the IP limit (#78) and are returned, not raised, so the audit event and the counters
+    are kept.
     """
     settings: Settings = request.app.state.settings
     ip = client_ip(request)
@@ -621,6 +627,8 @@ def delete_own_account(
     row = users.lock_existing_user(db, user.id)
     if row is None:  # pragma: no cover - the session check above saw the account a moment ago
         raise not_found()
+    # An open reset code is a credential too; first, for the lock order of `delete_open_code`.
+    reset_code_rows.delete_open_code(db, user.id)
     for appointment_id in appointments.cancel_future_for_patient(db, user.id):
         record_event(
             db,
