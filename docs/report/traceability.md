@@ -84,7 +84,7 @@ Issue [#47](https://github.com/jankrus/doctorholiday/issues/47). Where is each s
 | :--- | :--- | :--- | :--- |
 | Own namespace | `infrastructure/k8s/namespace.yaml` (Pod Security `restricted`) | `scripts/check_pod_security.py`, `make up` | C-08.1 |
 | Minimal ServiceAccounts | `infrastructure/k8s/serviceaccounts.yaml` (one per workload, token not mounted) | `scripts/check_pod_security.py` | C-08.2 |
-| Security context of the containers | `infrastructure/k8s/backend.yaml`, `frontend.yaml`, `postgres.yaml`, `db-migrate.yaml`, `guest-cleanup.yaml` | `scripts/check_pod_security.py` (36 checks on the running pods; the CronJob has no pod between its runs) | C-08.3 |
+| Security context of the containers | `infrastructure/k8s/backend.yaml`, `frontend.yaml`, `postgres.yaml`, `db-migrate.yaml`, `guest-cleanup.yaml` | `scripts/check_pod_security.py` (36 checks on the running pods in run 95; `make verify` runs the guest-cleanup CronJob once before, so its pod is checked as well) | C-08.3 |
 | NetworkPolicies | `infrastructure/k8s/networkpolicies.yaml` | `scripts/test-netpol.sh` (blocked and allowed connections) | C-08.4 |
 | Secrets at runtime | `scripts/k8s-secrets.sh`, `secretKeyRef` in the manifests | `scripts/smoke-test.sh` | C-05.2 |
 | Ingress with TLS | `infrastructure/kind/traefik.yaml`, `infrastructure/k8s/ingress.yaml` | `scripts/smoke-test.sh` | C-08.5, C-11.3 |

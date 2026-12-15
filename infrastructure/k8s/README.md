@@ -85,7 +85,7 @@ Pod Security Admission `restricted` enforces the settings of c on every pod of t
 | every pod | kube-dns | 53 UDP/TCP | `allow-dns-egress` |
 | everything else | | | denied by `default-deny-all` |
 
-Consequences: the frontend cannot reach the database, the backend cannot reach the internet, and an unknown pod in the namespace can neither reach nor be reached by anything. kind's default network plugin does not enforce policies, therefore `make cni` installs Calico; `scripts/test-netpol.sh` (`make verify`) checks three blocked and three working connections and fails if any of them behaves differently.
+Consequences: the frontend cannot reach the database, the backend cannot reach the internet, and an unknown pod in the namespace can neither reach nor be reached by anything. kind's default network plugin does not enforce policies, therefore `make cni` installs Calico; `scripts/test-netpol.sh` (`make verify`) checks five blocked and five working connections (two blocked and one working from a pod with the guest-cleanup label), runs the guest-cleanup CronJob once, and fails if any of them behaves differently.
 
 ## Secrets
 
@@ -125,7 +125,17 @@ $K get cronjob guest-cleanup -o yaml    # security context, concurrencyPolicy: F
 $K delete job guest-cleanup-manual
 ```
 
-Between runs the CronJob has no pod, so the pipeline's pod check (`scripts/check_pod_security.py`) does not see it; Pod Security Admission `restricted` still rejects a run whose pod weakens the security context, and the admission check of #45 covers its image like every other pod.
+Between runs the CronJob has no pod. So `make verify` (`scripts/test-netpol.sh`, also in the pipeline's `deploy` job) runs it once as the Job `guest-cleanup-verify` and fails unless it completes and logs its result line; that covers the `command`, the Secret and ConfigMap keys and both NetworkPolicies. The finished Job and its pod are kept, so the pipeline's pod check (`scripts/check_pod_security.py`) runs right after on its pod, too. Pod Security Admission `restricted` rejects any run whose pod weakens the security context, and the admission check of #45 covers its image like every other pod.
+
+**Registry mode needs a token that outlives the cluster.** With `make up IMAGE_SOURCE=registry` and `GHCR_TOKEN` set, every daily run is a new pod: Kyverno reads its signature from GHCR with the secret `ghcr-pull` in the namespace `kyverno` (`failurePolicy: Fail`), and the kubelet may pull with `ghcr-pull` in `doctorholiday`. Both hold the token given to `make up`. Once it expires, the run is refused at admission (or ends in `ImagePullBackOff`) and guest data is no longer erased. The pipeline's cluster lives only for its run, so its `GITHUB_TOKEN` is enough there; a registry-mode cluster that is kept running needs a read-only token (`read:packages`) that lives as long as the cluster, or public packages and no token. To renew the token, recreate both secrets:
+
+```sh
+export GHCR_USER=<user>
+read -rs GHCR_TOKEN && export GHCR_TOKEN   # paste the new token: not echoed, not in the history
+scripts/k8s-pull-secret.sh kind-doctorholiday kyverno
+scripts/k8s-pull-secret.sh kind-doctorholiday doctorholiday
+kubectl --context kind-doctorholiday --namespace doctorholiday get jobs   # a failed run shows here
+```
 
 ## Ingress
 
@@ -141,7 +151,7 @@ The backend takes the client IP from `X-Forwarded-For` only if the peer is in `T
 
 ## Checks
 
-- `make verify` (`scripts/test-netpol.sh`): two controls (the tool works), three connections that must be blocked, four that must work; the output goes to `reports/netpol/` (git-ignored, copied to the evidence by #44).
+- `make verify` (`scripts/test-netpol.sh`): two controls (the tool works), five connections that must be blocked, five that must work, and one run of the guest-cleanup CronJob that must complete; the output goes to `reports/netpol/` (git-ignored, copied to the evidence by #44).
 - Pod Security Admission: a privileged pod in the namespace is rejected by the API server (`violates PodSecurity "restricted:latest"`).
 - `trivy config infrastructure/k8s` (Trivy 0.76.2): no HIGH and no CRITICAL finding. The remaining LOW and MEDIUM findings are explained: *no image tag* and *default namespace* (Kustomize adds tag and namespace when it renders), *untrusted registry* (GHCR is our registry), *ConfigMap with sensitive content* (a false positive on the keys `LOG_LEVEL` and `PORT`), and *UID/GID below 10000* for the database and its migration job (the `postgres` user of the image has UID 70).
 - Unknown paths on the host answer with the SPA's `index.html` (a single-page app), so `https://doctorholiday.localhost/readyz` shows the HTML page, not the backend's readiness; the backend's probes stay inside the cluster.
