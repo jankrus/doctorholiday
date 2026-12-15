@@ -95,6 +95,12 @@ running; its pool reconnects.
 - **`STAFF` and `DOCTOR`** accounts exist only through the seed data until invitations (FR-02) are built.
 - After login the frontend sends each role to its start page: `PATIENT` → `/appointments`, `STAFF`/`DOCTOR` →
   `/staff`, `ADMIN` → `/admin`. The account menu at the top right (initials and name) holds "Abmelden".
+- **`STAFF`, `DOCTOR` and `ADMIN` must use MFA** (#21): their first login, also of a seeded account or the
+  bootstrapped admin, leads to `/mfa` for the enrolment; later logins ask for a code. You need a TOTP app
+  (Google Authenticator, Authy, 1Password, …), or print the current code in a terminal for the key the page shows
+  under "Schlüssel manuell eingeben" (spaces may stay in):
+  `cd backend && uv run --locked python -c 'import pyotp,sys; print(pyotp.TOTP(sys.argv[1].replace(" ","")).now())' '<KEY>'`.
+  A `PATIENT` is offered MFA once after login and may decline it. Lost the device? `make db-reset` (local only).
 - Use a private window (or a second browser) to be logged in as two accounts at once.
 
 ### Patient booking (#25)
@@ -192,6 +198,23 @@ Start: any database state, real backend.
 | A8 | Register with a common password, e.g. `passwordpassword` | API: `422 PASSWORD_TOO_COMMON`. The page shows the toast "Dieses Passwort ist zu häufig oder zu leicht zu erraten. Bitte wählen Sie ein anderes." ([#90](https://github.com/jankrus/doctorholiday/issues/90)), not the generic error |
 | A9 | `docker compose exec … psql` (section 4): `SELECT action, outcome, details FROM audit_events ORDER BY timestamp DESC LIMIT 10;` | `USER_REGISTERED`, `LOGIN` (`SUCCESS`, or `FAILURE` with `reason`), `LOGOUT`; never an e-mail address or password. |
 
+### Multi-factor authentication (#21)
+
+Start: **seeded database** (`make db-reset && make -C backend seed`), real backend. Codes from the app or the
+one-liner in [Accounts](#accounts). Design and rules: [mfa.md](../architecture/mfa.md).
+
+| # | Steps | Expected |
+| :- | :--- | :--- |
+| M1 | Log in as `dev-staff@example.com` | `/mfa` "Zweiten Faktor einrichten"; nothing else works yet: `curl` with the cookie on `/api/v1/users` answers `403 MFA_REQUIRED`, `/me` shows only `{"state":"MFA_ENROLLMENT_REQUIRED"}`. |
+| M2 | "Einrichtung starten", scan the QR code (or enter the key), enter the code | "Wiederherstellungscodes sichern" with ten codes `xxxxx-xxxxx`, shown once; after the checkbox and "Weiter" the staff page. The session cookie has a new value. |
+| M3 | Log out, log in again, enter `000000` | Toast "Der Code ist ungültig oder abgelaufen."; the API answers `400 INVALID_MFA_CODE`. |
+| M4 | Then "Wiederherstellungscode verwenden" with one of the codes from M2 | Staff page. Using the same code at the next login fails (`400`), another code works. |
+| M5 | Log in once more with the current app code, log out, log in again within the same 30 s and enter the same code | The first login works; the second is rejected (replay protection). Wait for the next code. |
+| M6 | Log in, enter 5 wrong codes, then the right one | The 6th attempt shows "Zu viele Versuche. …" (`429`, `Retry-After`), also with the right code, for 15 minutes; logging in again does not help. |
+| M7 | Log in as `dev-patient-1@example.com` | "Konto zusätzlich schützen?"; "Ohne zweiten Faktor fortfahren" leads to `/appointments`, and the next login does not ask again (`/me` has no `mfaOfferPending`). "Zweiten Faktor einrichten" instead works like M2. |
+| M8 | psql (section 4): `SELECT mfa_secret_enc FROM credentials WHERE mfa_enabled;` and `SELECT code_hash, used_at FROM recovery_codes LIMIT 3;` | Binary ciphertext, not the key from M2; recovery codes only as `$argon2id$…` hashes, the code of M4 with `used_at`. |
+| M9 | `SELECT action, outcome, details FROM audit_events WHERE action::text LIKE 'MFA%';` | `MFA_ENROLLED` (`STARTED`, `CONFIRMED`), `MFA_VERIFIED` (`SUCCESS`, `FAILURE` with `reason` and `method`), `MFA_RECOVERY_CODE_USED` with `remaining`; never a key or code. |
+
 ### First-admin bootstrap (#15)
 
 Start: **fresh database** (`make db-reset`, no seed) for B1 to B4, a reset before each of B2 to B4.
@@ -210,7 +233,7 @@ Two parallel first logins becoming admin at once cannot be reproduced reliably b
 IP and its rate limit counter, which already serialises them); `make test-db` covers it with
 `test_concurrent_first_logins_promote_exactly_one`.
 
-The first login of the new admin leads to the `/setup` page (`setupRequired`, #175); the admin page (`/admin`, #177) lists and manages the accounts. Not built yet, so not testable: MFA enrolment of the new admin (#21) and invitations (#55).
+The first login of the new admin leads to the MFA enrolment (#21, like M1 and M2 above) and then to the `/setup` page (`setupRequired`, #175); the admin page (`/admin`, #177) lists and manages the accounts. Not built yet, so not testable: invitations (#55).
 
 ### Toasts (#72)
 

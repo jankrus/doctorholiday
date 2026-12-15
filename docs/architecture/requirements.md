@@ -193,7 +193,7 @@ PostgreSQL has no built-in e-mail type. E-mail columns therefore use the domain 
 | `token_hash` | bytes | SHA-256 of the cookie value, unique; the raw token is never stored |
 | `user_id` | UUID | FK → User |
 | `state` | enum | `MFA_PENDING`, `MFA_ENROLLMENT_REQUIRED`, `ACTIVE` |
-| `created_at`, `last_seen_at`, `expires_at` | timestamptz | idle and absolute timeout; defaults 30 min and 8 h, configurable (`SESSION_*_TIMEOUT_MINUTES`, backend/README.md) |
+| `created_at`, `last_seen_at`, `expires_at` | timestamptz | idle and absolute timeout; defaults 30 min and 8 h, configurable (`SESSION_*_TIMEOUT_MINUTES`, backend/README.md). An `MFA_PENDING` session ends 5 minutes after the password at the latest (`SESSION_MFA_PENDING_TIMEOUT_MINUTES`, at most 5); MFA verification sets the normal absolute timeout again (#21) |
 
 **RecoveryCode** – MFA recovery codes (BR-07).
 

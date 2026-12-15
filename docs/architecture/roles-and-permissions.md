@@ -91,8 +91,9 @@ Values: **allow**, **own only** (only resources of the logged-in user), **deny**
 
 ## MFA requirement
 
-- `ADMIN`, `STAFF` and `DOCTOR` must use MFA. Until MFA is enrolled and verified in the session, these roles may only verify MFA, enrol MFA, log out and read their session state (A04–A06, A22).
-- `PATIENT` may enable MFA voluntarily (A05).
+- `ADMIN`, `STAFF` and `DOCTOR` must use MFA. Until MFA is enrolled and verified in the session, these roles may only verify MFA, enrol MFA, log out and read their session state (A04–A06, A22). Enforced since #21: their login creates an `MFA_ENROLLMENT_REQUIRED` session until MFA is enabled, and the list of these roles is one constant (`MFA_REQUIRED_ROLES`).
+- `PATIENT` may enable MFA voluntarily (A05); after login they are offered it once and may decline (A36, BR-26).
+- How enrolment, verification, encryption of the secret, replay protection and the rate limit work: [mfa.md](mfa.md).
 - Confirming the enrolment returns ten single-use recovery codes once. If both device and codes are lost, an admin resets the MFA (A25). If the last admin loses both, only a database reset helps; this residual risk is documented with the non-secure parts (brief §5e).
 
 ## Bootstrapping the first admin
