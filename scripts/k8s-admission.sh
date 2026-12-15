@@ -21,8 +21,10 @@ cd "$(git rev-parse --show-toplevel)"
 . infrastructure/kind/versions.env
 kubectl=(kubectl --context "$context")
 
-# 1. Kyverno. The release manifest is large (CRDs), so it needs server-side apply.
-scripts/k8s-apply-pinned.sh "$context" "$KYVERNO_URL" "$KYVERNO_SHA256" server-side
+# 1. Kyverno. The release manifest is large (CRDs), so it needs server-side apply. Its images are
+# pinned by digest before it is applied (#214).
+MANIFEST_FILTER=scripts/pin-kyverno-images.sh \
+  scripts/k8s-apply-pinned.sh "$context" "$KYVERNO_URL" "$KYVERNO_SHA256" server-side
 "${kubectl[@]}" apply --filename infrastructure/admission/kyverno-networkpolicies.yaml
 for deployment in admission-controller background-controller cleanup-controller reports-controller; do
   "${kubectl[@]}" --namespace kyverno rollout status "deployment/kyverno-$deployment" --timeout=300s
