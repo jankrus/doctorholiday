@@ -218,6 +218,7 @@ PostgreSQL has no built-in e-mail type. E-mail columns therefore use the domain 
 | `created_at`, `expires_at` | timestamptz | `expires_at = created_at + 72 h` |
 | `accepted_at` | timestamptz | `NULL` until used; single use |
 | `user_id` | UUID | FK → User created on acceptance |
+| `revoked_at` | timestamptz | `NULL` unless a newer invitation for the e-mail replaced it; never set together with `accepted_at`. At most one invitation per e-mail is neither accepted nor revoked |
 
 **PasswordResetCode** – one-time code for a forgotten password (BR-25). At most one unused code per user.
 

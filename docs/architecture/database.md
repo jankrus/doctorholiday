@@ -20,13 +20,14 @@ This document and the diagram [`database-erm.drawio`](database-erm.drawio) defin
 
 ## Additions to the logical model
 
-The physical model needed four things the first version of the domain model did not have. The three columns are now part of the domain model in requirements.md; the exclusion constraints are physical only.
+The physical model needed five things the first version of the domain model did not have. The four columns are now part of the domain model in requirements.md; the exclusion constraints are physical only.
 
 | Addition | Why |
 | --- | --- |
 | `credentials.totp_last_step` (`bigint`, `NULL`) | RFC 6238 §5.2: a verifier must not accept the same TOTP code twice. Stores the time step of the last accepted code; codes with a step `<=` this value are rejected. Without it, a code observed by an attacker stays valid for its 30 s window (#21). |
 | `audit_events.details` (`jsonb`, `NULL`) | BR-22 requires the audit event of a rescheduling to record the old and the new time, and `target` holds only one ID. `details` takes a small object with allow-listed keys only (e.g. `oldStartsAt`, `newStartsAt`, `oldDoctorId`, `newDoctorId`, `oldRole`, `newRole`, `entries` for the number of working-hours entries, `grantId` for an access under a TBAC grant); the audit module never copies request bodies or personal data into it (BR-19). |
 | `admin_access_grants.expiry_logged_at` (`timestamptz`, `NULL`) | BR-17 requires an `APPOINTMENT_ACCESS_EXPIRED` audit event when a grant expires. The column marks grants whose event was written, so the event is written exactly once even if several pods or job runs see the same expired grant. |
+| `invitations.revoked_at` (`timestamptz`, `NULL`, V008) | A new invitation for an e-mail replaces its open one (BR-14, #55): the old token must stop working, and the row stays as history. `CHECK (revoked_at IS NULL OR accepted_at IS NULL)`, and the partial unique index `invitations_one_open_per_email` on `email` `WHERE accepted_at IS NULL AND revoked_at IS NULL` lets at most one invitation per e-mail stay open, also for concurrent requests (the second insert fails, the API answers `409`). Expired invitations count as open for the index until a new invitation revokes them. |
 | Exclusion constraints on `working_hours` and `admin_access_grants` | BR-08 (entries of one weekday do not overlap) and BR-17 (only one active grant per admin) are checked by the backend, but two concurrent requests can both pass the check. As with appointments (BR-09), the database is the final guard. `working_hours` needs the range type `timerange` over `time`, which the first migration creates. |
 
 ## Rate limiting
