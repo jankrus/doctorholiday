@@ -90,9 +90,9 @@ Read only from environment variables and validated at startup (`src/doctorholida
 | `LOGIN_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked e-mail or IP gets `429` |
 | `REGISTRATION_MAX_PER_IP` | no (10) | 1-1000; registrations per client IP within the window before it is locked |
 | `REGISTRATION_WINDOW_MINUTES` | no (60) | 1-1440; how long registrations are counted, and how long a locked IP gets `429` |
-| `REAUTH_MAX_FAILURES_PER_USER` | no (5) | 1-100; wrong current passwords per user at password change within the window before it is locked |
+| `REAUTH_MAX_FAILURES_PER_USER` | no (5) | 1-100; wrong passwords per user at password change and account deletion together (one counter) within the window before it is locked |
 | `REAUTH_WINDOW_MINUTES` | no (15) | 1-1440; how long wrong current passwords are counted |
-| `REAUTH_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked user gets `429` for password changes |
+| `REAUTH_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked user gets `429` for password changes and account deletion |
 | `PASSWORD_RESET_MAX_FAILURES_PER_IP` | no (10) | 1-1000; failed redemptions of a password reset code per client IP within the window before it is locked |
 | `PASSWORD_RESET_WINDOW_MINUTES` | no (15) | 1-1440; how long failed redemptions are counted |
 | `PASSWORD_RESET_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked IP gets `429` for password resets |
