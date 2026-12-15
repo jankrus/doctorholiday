@@ -2,7 +2,8 @@
 
 Roles (x-roles in openapi.yaml): working hours, absences and schedules are for `STAFF` and
 `ADMIN` (every active doctor) and `DOCTOR` (only themselves; another doctor's ID answers `404`,
-like an unknown one, x-own-only); `PATIENT` gets `403`. Availability is open to every role and is
+like an unknown one, x-own-only, and both are audited as `ACCESS_DENIED`, #100); `PATIENT` gets
+`403`. Availability is open to every role and is
 computed in `doctorholiday.scheduling`, never stored (BR-23).
 """
 
@@ -27,7 +28,7 @@ from doctorholiday.api.common import (
     client_ip,
 )
 from doctorholiday.api.responses import Absence, AvailableTime, DoctorSchedule
-from doctorholiday.auth.dependencies import ActiveUser, require_roles
+from doctorholiday.auth.dependencies import ActiveUser, hidden_object, require_roles
 from doctorholiday.db import DbSession
 from doctorholiday.errors import (
     WORKING_HOURS_OVERLAP_MESSAGE,
@@ -112,9 +113,11 @@ class AbsenceCreateRequest(CamelRequest):
 
 def schedule_doctor(db: Session, user: User, doctor_id: uuid.UUID, *, lock: bool = False) -> User:
     """The doctor whose schedule `user` may manage, else `404` (BR-08, BR-12, footnote 6)."""
-    # Checked against the session, never the request: a doctor gets 404 for every other ID.
+    # Checked against the session, never the request: a doctor gets 404 for every other ID,
+    # audited; the lookup without a lock only tells another doctor from an unknown ID.
     if user.role is Role.DOCTOR and doctor_id != user.id:
-        raise not_found()
+        exists = users.get_active_doctor(db, doctor_id) is not None
+        raise hidden_object(user.id, kind="user", object_id=doctor_id, exists=exists)
     doctor = users.get_active_doctor(db, doctor_id, lock=lock)
     if doctor is None:
         raise not_found()
@@ -262,7 +265,9 @@ def delete_absence(
     db: DbSession,
 ) -> Response:
     absence = schedule.get_absence(db, id)
-    if absence is None or (user.role is Role.DOCTOR and absence.doctor_id != user.id):
+    if user.role is Role.DOCTOR and (absence is None or absence.doctor_id != user.id):
+        raise hidden_object(user.id, kind="absence", object_id=id, exists=absence is not None)
+    if absence is None:
         raise not_found()
     schedule.delete_absence(db, absence)
     record_event(

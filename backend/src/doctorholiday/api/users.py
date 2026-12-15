@@ -32,7 +32,7 @@ from doctorholiday.api.common import (
     UtcDatetime,
     client_ip,
 )
-from doctorholiday.auth.dependencies import AccessDeniedError, require_roles
+from doctorholiday.auth.dependencies import AccessDeniedError, DenialReason, require_roles
 from doctorholiday.auth.sessions import clear_session_cookie
 from doctorholiday.db import DbSession
 from doctorholiday.errors import ErrorCode, error_response, not_found
@@ -105,7 +105,7 @@ def _lock_admins(db: DbSession, admin: UserRow) -> set[uuid.UUID]:
     admins = users.lock_active_admins(db)
     if admin.id not in admins:
         logger.info("caller is no longer an active admin", extra={"userId": str(admin.id)})
-        raise AccessDeniedError(admin.id, reason="NOT_ADMIN")
+        raise AccessDeniedError(admin.id, reason=DenialReason.NOT_ADMIN)
     return admins
 
 
@@ -327,7 +327,7 @@ def reset_mfa(id: uuid.UUID, admin: AdminUser, request: Request, db: DbSession) 
         # factor (BR-16).
         logger.info("own MFA reset refused", extra={"userId": str(admin.id)})
         raise AccessDeniedError(
-            admin.id, reason="OWN_ACCOUNT", target=audit_target("user", admin.id)
+            admin.id, reason=DenialReason.OWN_ACCOUNT, target=audit_target("user", admin.id)
         )
     _lock_admins(db, admin)
     target = users.lock_existing_user(db, id)
