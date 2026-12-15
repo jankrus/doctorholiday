@@ -37,6 +37,19 @@ description = "Public Python release signing key id (ENV GPG_KEY of the python b
 regexTarget = "line"
 regexes = ['''GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305''']
 
+# 3. The plan of the MFA work (#21) describes a test helper in prose: "... returns the base32 secret),
+#    `mfa_enabled=True`". The generic API key rule reads the word `secret` and what follows as a key
+#    and its value. It is documentation text, not a value. Gitleaks scans all refs, so this one line on
+#    a feature branch made the secret check of every pull request fail. Only this match in this one file
+#    is allowed: both conditions must hold, so the same text in another file, and any other finding in
+#    this file, still counts.
+[[allowlists]]
+description = "Prose in the plan of #21: `secret), mfa_enabled=True` is read as a key and its value"
+condition = "AND"
+paths = ['''^docs/superpowers/plans/2026-12-15-totp-mfa\.md$''']
+regexTarget = "secret"
+regexes = ['''^mfa_enabled=True$''']
+
 # Rules for our own variables (#30, docs/architecture/secrets.md). The default rules do not know
 # that these names hold secrets: a database URL with a password is only found if it looks like a
 # known provider, and a base64url key has no recognisable prefix. Placeholders and references
