@@ -6,7 +6,7 @@ Libraries and versions: [ADR-001](../docs/architecture/adr/ADR-001-tech-stack.md
 
 ## Setup
 
-Requires Node.js 22.22+ (`engines` in `package.json`, React Router 8 needs it; `.nvmrc` selects it for nvm). Install exactly what the
+Requires Node.js 22.22.2+ (`engines` in `package.json`; React Router 8 needs 22.22, jsdom 31 22.22.2; `.nvmrc` selects it for nvm). Install exactly what the
 lockfile pins:
 
 ```sh
