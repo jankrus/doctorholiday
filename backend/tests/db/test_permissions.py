@@ -37,6 +37,8 @@ EXTRA = {
     "reactivateUser",
     "resetUserMfa",
     "deleteOwnAccount",
+    # The optional MFA offer of patients (A36, BR-26; #21).
+    "declineMfaOffer",
 }
 
 OPERATIONS = [

@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import timedelta
+from typing import Any
 
 import pyotp
 import pytest
@@ -374,12 +375,18 @@ def recovery_code_rows(engine: Engine, user: User) -> list[RecoveryCode]:
         return list(session.scalars(select(RecoveryCode).where(RecoveryCode.user_id == user.id)))
 
 
-def confirm_enrolment(client: TestClient, engine: Engine) -> tuple[str, list[str]]:
-    """Enrol and confirm through the API; returns the secret and the recovery codes."""
+def confirm_enrolment_response(client: TestClient, engine: Engine) -> dict[str, Any]:
+    """Enrol and confirm through the API; returns the verify response plus the secret."""
     secret = enrol(client)["secret"]
     response = verify(client, code=code_now(engine, secret))
     assert response.status_code == 200, response.json()
-    return secret, response.json()["recoveryCodes"]
+    return {**response.json(), "secret": secret}
+
+
+def confirm_enrolment(client: TestClient, engine: Engine) -> tuple[str, list[str]]:
+    """Enrol and confirm through the API; returns the secret and the recovery codes."""
+    body = confirm_enrolment_response(client, engine)
+    return body["secret"], body["recoveryCodes"]
 
 
 def pending_client(new_client: ClientFactory, user: User) -> TestClient:
@@ -918,3 +925,111 @@ def test_rate_limited_verification_is_audited_without_the_code(
         {"reason": "RATE_LIMITED"},
     )
     assert code not in str([event.details for event in events])
+
+
+# ---------- Optional MFA offer for patients (BR-26) ----------
+
+
+def decline(client: TestClient) -> Response:
+    return client.post("/api/v1/auth/mfa/decline")
+
+
+def declined_at(engine: Engine, user: User) -> object:
+    with Session(engine) as session:
+        return session.get_one(User, user.id).mfa_offer_declined_at
+
+
+def test_new_patient_has_mfa_offer_pending(client: TestClient, make_user: UserFactory) -> None:
+    response = login_as(client, make_user(Role.PATIENT))
+
+    assert response.json()["user"]["mfaOfferPending"] is True
+    assert client.get("/api/v1/auth/me").json()["user"]["mfaOfferPending"] is True
+
+
+def test_offer_ends_after_enrolment(
+    client: TestClient, make_user: UserFactory, db_engine: Engine
+) -> None:
+    login_as(client, make_user(Role.PATIENT))
+
+    response = confirm_enrolment_response(client, db_engine)
+
+    assert "mfaOfferPending" not in response["session"]["user"]
+    assert "mfaOfferPending" not in client.get("/api/v1/auth/me").json()["user"]
+
+
+def test_offer_survives_an_unconfirmed_enrolment(
+    new_client: ClientFactory, make_user: UserFactory
+) -> None:
+    user = make_user(Role.PATIENT)
+    client = new_client()
+    login_as(client, user)
+    enrol(client)
+    client.post("/api/v1/auth/logout")
+
+    client = new_client()
+    login_as(client, user)
+
+    assert client.get("/api/v1/auth/me").json()["user"]["mfaOfferPending"] is True
+
+
+def test_decline_is_204_and_idempotent(
+    client: TestClient, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.PATIENT)
+    login_as(client, user)
+
+    first = decline(client)
+    when = declined_at(db_engine, user)
+    second = decline(client)
+
+    assert (first.status_code, second.status_code) == (204, 204)
+    assert when is not None
+    assert declined_at(db_engine, user) == when
+    assert "mfaOfferPending" not in client.get("/api/v1/auth/me").json()["user"]
+
+
+@pytest.mark.parametrize("role", PRACTICE_ROLES)
+def test_practice_roles_cannot_decline(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine, role: Role
+) -> None:
+    user = make_user(role)
+
+    response = decline(client_as(user))
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+    assert declined_at(db_engine, user) is None
+
+
+def test_decline_before_mfa_is_done_is_mfa_required(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.PATIENT)
+    enable_mfa(db_engine, settings, user)
+
+    response = decline(client_as(user, SessionState.MFA_PENDING))
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "MFA_REQUIRED"
+
+
+def test_declined_patient_can_still_enrol(
+    client: TestClient, make_user: UserFactory, db_engine: Engine
+) -> None:
+    login_as(client, make_user(Role.PATIENT))
+    assert decline(client).status_code == 204
+
+    _, codes = confirm_enrolment(client, db_engine)
+
+    assert len(codes) == 10
+    assert client.get("/api/v1/auth/me").json()["user"]["mfaEnabled"] is True
+
+
+@pytest.mark.parametrize("role", PRACTICE_ROLES)
+def test_practice_roles_never_get_mfa_offer_pending(
+    client_as: SessionClientFactory, make_user: UserFactory, role: Role
+) -> None:
+    me = client_as(make_user(role)).get("/api/v1/auth/me").json()
+
+    assert me["state"] == "ACTIVE"
+    assert "mfaOfferPending" not in me["user"]

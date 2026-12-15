@@ -222,6 +222,8 @@ def test_register_login_me_logout(client: TestClient, email: str, db_engine: Eng
             "displayName": "Erika Mustermann",
             "role": "PATIENT",
             "mfaEnabled": False,
+            # A new patient is offered MFA once (BR-26).
+            "mfaOfferPending": True,
         },
     }
     assert response.json() == expected

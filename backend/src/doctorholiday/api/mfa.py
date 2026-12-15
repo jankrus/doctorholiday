@@ -1,4 +1,5 @@
-"""TOTP MFA: enrolment (A05) and verification (A04) (#21, BR-05, BR-06, BR-07).
+"""TOTP MFA: enrolment (A05), verification (A04) and declining the optional offer (A36)
+(#21, BR-05, BR-06, BR-07, BR-26).
 
 - `enroll` creates a secret and returns it once; MFA stays disabled until the first valid code.
 - `verify` has two uses, chosen by the session state, never by the request:
@@ -16,14 +17,19 @@ import logging
 from datetime import timedelta
 from typing import Annotated, Self
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy.orm import Session
 
 from doctorholiday.api.auth import SessionInfo, rate_limited_response, session_info
 from doctorholiday.api.common import NO_STORE, client_ip
 from doctorholiday.auth import recovery_codes, secret_box, totp
-from doctorholiday.auth.dependencies import Authenticated, CurrentSession, EnrollingSession
+from doctorholiday.auth.dependencies import (
+    Authenticated,
+    CurrentSession,
+    EnrollingSession,
+    require_roles,
+)
 from doctorholiday.auth.rate_limiting import RateLimiter, mfa_verification_limit, user_key
 from doctorholiday.auth.secret_box import SecretBoxError
 from doctorholiday.auth.sessions import hash_token, new_token, set_session_cookie
@@ -35,6 +41,7 @@ from doctorholiday.models import (
     AuditOutcome,
     Credential,
     RateLimitScope,
+    Role,
     SessionState,
 )
 from doctorholiday.repositories import clock, mfa, sessions
@@ -279,3 +286,17 @@ def verify(
     return MfaVerifyResponse(
         session=session_info(db, SessionState.ACTIVE, user), recovery_codes=new_codes
     )
+
+
+@router.post(
+    "/decline",
+    operation_id="declineMfaOffer",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(Role.PATIENT))],
+)
+def decline(authenticated: CurrentSession, db: DbSession) -> Response:
+    """The patient does not want MFA now (BR-26); enrolling later stays possible. Practice roles
+    cannot decline (`403 FORBIDDEN`), because MFA is mandatory for them (BR-05)."""
+    mfa.decline_offer(db, authenticated.user.id)
+    logger.info("MFA offer declined", extra={"userId": str(authenticated.user.id)})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

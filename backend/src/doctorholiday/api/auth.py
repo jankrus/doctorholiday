@@ -22,7 +22,7 @@ from doctorholiday.auth.dependencies import (
     reject_session,
     require_roles,
 )
-from doctorholiday.auth.mfa import login_state
+from doctorholiday.auth.mfa import login_state, offer_pending
 from doctorholiday.auth.passwords import (
     hash_password,
     is_common_password,
@@ -101,6 +101,8 @@ class CurrentUser(BaseModel):
     display_name: str | None = Field(default=None, serialization_alias="displayName")
     role: Role
     mfa_enabled: bool = Field(serialization_alias="mfaEnabled")
+    # `PATIENT` only, and only `True`: the client offers the optional enrolment (BR-26).
+    mfa_offer_pending: bool | None = Field(default=None, serialization_alias="mfaOfferPending")
 
 
 class SessionInfo(BaseModel):
@@ -127,6 +129,7 @@ def session_info(db: Session, state: SessionState, user: User) -> SessionInfo:
     if state is not SessionState.ACTIVE:
         return SessionInfo(state=state)
     credential = users.get_credential(db, user.id)
+    mfa_enabled = credential is not None and credential.mfa_enabled
     return SessionInfo(
         state=state,
         setup_required=(
@@ -137,7 +140,8 @@ def session_info(db: Session, state: SessionState, user: User) -> SessionInfo:
             email=user.email or "",
             display_name=user.display_name,
             role=user.role,
-            mfa_enabled=credential is not None and credential.mfa_enabled,
+            mfa_enabled=mfa_enabled,
+            mfa_offer_pending=True if offer_pending(user, mfa_enabled=mfa_enabled) else None,
         ),
     )
 

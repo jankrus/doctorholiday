@@ -9,7 +9,7 @@ import uuid
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from doctorholiday.models import Credential, RecoveryCode
+from doctorholiday.models import Credential, RecoveryCode, User
 
 
 def lock_credential(session: Session, user_id: uuid.UUID) -> Credential | None:
@@ -57,3 +57,13 @@ def use_recovery_code(session: Session, code_id: uuid.UUID) -> bool:
         .returning(RecoveryCode.id)
     ).first()
     return used is not None
+
+
+def decline_offer(session: Session, user_id: uuid.UUID) -> None:
+    """Record that the patient declined the optional MFA offer (BR-26). Keeps the first time, so
+    repeating the call changes nothing."""
+    session.execute(
+        update(User)
+        .where(User.id == user_id, User.mfa_offer_declined_at.is_(None))
+        .values(mfa_offer_declined_at=func.now())
+    )
