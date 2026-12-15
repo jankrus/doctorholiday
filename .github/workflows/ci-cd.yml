@@ -645,6 +645,9 @@ jobs:
 
       # The cluster itself refuses unsigned and foreign images (#45); the refusals are evidence.
       - name: Admission check of the image signatures
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: make verify-admission
 
       - name: Pod security check
