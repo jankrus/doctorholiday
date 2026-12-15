@@ -11,8 +11,11 @@ set should stay small.
 ### 2.1. UI components
 *   **Option A: Radix Themes**
     *   *Pros:* Complete, accessible component set (focus management, keyboard navigation, ARIA) with a consistent
-        look out of the box. Styling ships as one prebuilt CSS file; no CSS-in-JS runtime injects `<style>` tags,
-        which keeps a strict `style-src` CSP (#27) possible. One runtime package.
+        look out of the box. Styling ships as one prebuilt CSS file; there is no CSS-in-JS runtime. Two parts add
+        a `<style>` element while they are open, the scroll lock of dialogs and menus (`react-remove-scroll`) and
+        the ScrollArea inside menus. The browser blocked both under `style-src 'self'`; the CSP now allows them
+        one by one, by a per-response nonce and by the hash of the fixed ScrollArea rule, and still has no
+        `'unsafe-inline'` (#27, `frontend/security-headers.conf`). One runtime package.
     *   *Cons:* Larger stylesheet (≈ 80 kB gzipped); styling is limited to the theme's tokens and props.
 *   **Option B: Radix Primitives + Tailwind CSS (e.g. via shadcn/ui)**
     *   *Pros:* Full control over styling; component source is copied into the repo.
