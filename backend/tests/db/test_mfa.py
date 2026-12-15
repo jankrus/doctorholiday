@@ -5,9 +5,11 @@ Every response is checked against openapi.yaml (tests/contract.py).
 """
 
 import base64
+import logging
 import random
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import timedelta
 
@@ -16,18 +18,29 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import Engine, update
+from pydantic import SecretStr
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from doctorholiday.auth import secret_box, totp
 from doctorholiday.auth.passwords import hash_password
 from doctorholiday.auth.sessions import COOKIE_NAME
 from doctorholiday.config import Settings
-from doctorholiday.models import AuditAction, AuditOutcome, Credential, Role, SessionState, User
+from doctorholiday.models import (
+    AuditAction,
+    AuditEvent,
+    AuditOutcome,
+    Credential,
+    RecoveryCode,
+    Role,
+    SessionState,
+    User,
+)
 from doctorholiday.repositories.users import create_user
 from tests import contract
 from tests.db.conftest import ClientFactory as SessionClientFactory
 from tests.db.conftest import database_now
+from tests.db.helpers import wait_until_waiting_for_locks
 from tests.db.test_auth import (  # noqa: F401 - fixtures: every login keeps its role
     audit_events,
     bootstrapped_admin,
@@ -343,3 +356,432 @@ def test_enrol_does_not_change_the_session(
     assert COOKIE_NAME not in response.cookies
     assert client.cookies[COOKIE_NAME] == cookie
     assert client.get("/api/v1/auth/me").json() == {"state": "MFA_ENROLLMENT_REQUIRED"}
+
+
+# ---------- Verification (A04, BR-05, BR-07) ----------
+
+
+def verify(client: TestClient, **body: str) -> Response:
+    return client.post("/api/v1/auth/mfa/verify", json=body)
+
+
+def recovery_code_rows(engine: Engine, user: User) -> list[RecoveryCode]:
+    with Session(engine) as session:
+        return list(session.scalars(select(RecoveryCode).where(RecoveryCode.user_id == user.id)))
+
+
+def confirm_enrolment(client: TestClient, engine: Engine) -> tuple[str, list[str]]:
+    """Enrol and confirm through the API; returns the secret and the recovery codes."""
+    secret = enrol(client)["secret"]
+    response = verify(client, code=code_now(engine, secret))
+    assert response.status_code == 200, response.json()
+    return secret, response.json()["recoveryCodes"]
+
+
+def pending_client(new_client: ClientFactory, user: User) -> TestClient:
+    client = new_client()
+    assert login_as(client, user).json() == {"state": "MFA_PENDING"}
+    return client
+
+
+def test_staff_enrols_and_confirms(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.STAFF)
+    client = new_client()
+    login_as(client, user)
+    secret = enrol(client)["secret"]
+
+    response = verify(client, code=code_now(db_engine, secret))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["session"]["state"] == "ACTIVE"
+    assert body["session"]["user"]["mfaEnabled"] is True
+    assert len(body["recoveryCodes"]) == 10
+    assert client.get("/api/v1/auth/me").json()["user"]["mfaEnabled"] is True
+    assert client.get("/api/v1/appointments").status_code == 200
+    rows = recovery_code_rows(db_engine, user)
+    assert len(rows) == 10
+    assert all(row.code_hash.startswith("$argon2id$") for row in rows)
+    assert not {row.code_hash for row in rows} & set(body["recoveryCodes"])
+    credential = credential_of(db_engine, user)
+    assert credential.mfa_enabled is True
+    assert credential.totp_last_step is not None
+    [_started, confirmed] = audit_events(db_engine, AuditAction.MFA_ENROLLED, user)
+    assert (confirmed.outcome, confirmed.details) == (AuditOutcome.SUCCESS, {"stage": "CONFIRMED"})
+
+
+def test_patient_enrols_optionally_from_active(
+    client: TestClient, make_user: UserFactory, db_engine: Engine
+) -> None:
+    login_as(client, make_user(Role.PATIENT))
+
+    _, codes = confirm_enrolment(client, db_engine)
+
+    me = client.get("/api/v1/auth/me").json()
+    assert me["state"] == "ACTIVE"
+    assert me["user"]["mfaEnabled"] is True
+    assert "mfaOfferPending" not in me["user"]
+    assert len(codes) == 10
+
+
+def test_login_with_totp(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.DOCTOR)
+    secret = enable_mfa(db_engine, settings, user)
+    client = pending_client(new_client, user)
+
+    response = verify(client, code=code_now(db_engine, secret))
+
+    assert response.status_code == 200
+    assert response.json()["session"]["state"] == "ACTIVE"
+    assert response.json()["session"]["user"]["id"] == str(user.id)
+    assert "recoveryCodes" not in response.json()
+    [event] = audit_events(db_engine, AuditAction.MFA_VERIFIED, user)
+    assert (event.outcome, event.actor_id, event.details) == (AuditOutcome.SUCCESS, user.id, None)
+
+
+def test_verified_session_gets_the_normal_absolute_timeout(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.STAFF)
+    secret = enable_mfa(db_engine, settings, user)
+    client = pending_client(new_client, user)
+
+    verify(client, code=code_now(db_engine, secret))
+
+    row = session_row(db_engine, client.cookies[COOKIE_NAME])
+    assert row is not None
+    assert row.state is SessionState.ACTIVE
+    remaining = row.expires_at - database_now(db_engine)
+    assert remaining > timedelta(minutes=settings.session_absolute_timeout_minutes - 1)
+
+
+def test_session_id_changes_on_every_state_change(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.STAFF)
+    client = new_client()
+    login_as(client, user)
+    enrolling = client.cookies[COOKIE_NAME]
+
+    secret, _ = confirm_enrolment(client, db_engine)
+    active = client.cookies[COOKIE_NAME]
+    assert active != enrolling
+    stale = new_client()
+    stale.cookies.set(COOKIE_NAME, enrolling)
+    assert stale.get("/api/v1/auth/me").status_code == 401
+
+    assert client.post("/api/v1/auth/logout").status_code == 204
+    client = pending_client(new_client, user)
+    pending = client.cookies[COOKIE_NAME]
+    assert verify(client, code=code_now(db_engine, secret, steps=1)).status_code == 200
+    assert client.cookies[COOKIE_NAME] != pending
+    stale.cookies.set(COOKIE_NAME, pending)
+    assert stale.get("/api/v1/auth/me").status_code == 401
+
+
+def test_confirmation_in_active_rotates_the_session(
+    client: TestClient, make_user: UserFactory, db_engine: Engine
+) -> None:
+    login_as(client, make_user(Role.PATIENT))
+    before = client.cookies[COOKIE_NAME]
+
+    confirm_enrolment(client, db_engine)
+
+    assert client.cookies[COOKIE_NAME] != before
+
+
+def test_wrong_code_is_400_and_session_stays_pending(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.STAFF)
+    secret = enable_mfa(db_engine, settings, user)
+    client = pending_client(new_client, user)
+    right = code_now(db_engine, secret)
+    wrong = f"{(int(right) + 1) % 1_000_000:06d}"
+
+    response = verify(client, code=wrong)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_MFA_CODE"
+    assert client.get("/api/v1/auth/me").json() == {"state": "MFA_PENDING"}
+    [event] = audit_events(db_engine, AuditAction.MFA_VERIFIED, user)
+    assert (event.outcome, event.details) == (
+        AuditOutcome.FAILURE,
+        {"reason": "INVALID_CODE", "method": "TOTP"},
+    )
+
+
+def test_wrong_confirmation_code_keeps_mfa_disabled(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.STAFF)
+    client = client_as(user, SessionState.MFA_ENROLLMENT_REQUIRED)
+    secret = enrol(client)["secret"]
+
+    response = verify(client, code=code_now(db_engine, secret, steps=-2))
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_MFA_CODE"
+    assert credential_of(db_engine, user).mfa_enabled is False
+    assert client.get("/api/v1/auth/me").json() == {"state": "MFA_ENROLLMENT_REQUIRED"}
+    events = audit_events(db_engine, AuditAction.MFA_ENROLLED, user)
+    assert (events[-1].outcome, events[-1].details) == (
+        AuditOutcome.FAILURE,
+        {"reason": "INVALID_CODE", "method": "TOTP"},
+    )
+
+
+def test_reused_code_is_rejected(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.STAFF)
+    secret = enable_mfa(db_engine, settings, user)
+    code = code_now(db_engine, secret)
+    assert verify(pending_client(new_client, user), code=code).status_code == 200
+
+    response = verify(pending_client(new_client, user), code=code)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_MFA_CODE"
+
+
+def test_confirmation_code_cannot_be_reused_at_login(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.STAFF)
+    client = new_client()
+    login_as(client, user)
+    secret = enrol(client)["secret"]
+    code = code_now(db_engine, secret)
+    assert verify(client, code=code).status_code == 200
+
+    response = verify(pending_client(new_client, user), code=code)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_MFA_CODE"
+
+
+@pytest.mark.parametrize("role", [Role.STAFF, Role.PATIENT])
+def test_unconfirmed_enrolment_survives_logout(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine, role: Role
+) -> None:
+    user = make_user(role)
+    client = new_client()
+    login_as(client, user)
+    secret = enrol(client)["secret"]
+    assert client.post("/api/v1/auth/logout").status_code == 204
+
+    client = new_client()
+    expected = "ACTIVE" if role is Role.PATIENT else "MFA_ENROLLMENT_REQUIRED"
+    assert login_as(client, user).json()["state"] == expected
+
+    # The stored secret can still be confirmed, or replaced by a new enrolment.
+    response = verify(client, code=code_now(db_engine, secret))
+    assert response.status_code == 200
+    assert response.json()["session"]["state"] == "ACTIVE"
+
+
+def test_concurrent_verifications_accept_one_code_once(
+    api_app: FastAPI,
+    new_client: ClientFactory,
+    make_user: UserFactory,
+    db_engine: Engine,
+    settings: Settings,
+) -> None:
+    user = make_user(Role.STAFF)
+    secret = enable_mfa(db_engine, settings, user)
+    clients = [pending_client(new_client, user) for _ in range(2)]
+    code = code_now(db_engine, secret)
+
+    # Hold the credential row, so both requests are inside the endpoint before either checks.
+    with Session(db_engine) as blocker, blocker.begin():
+        blocker.execute(select(Credential).where(Credential.user_id == user.id).with_for_update())
+        with ThreadPoolExecutor(2) as pool:
+            futures = [pool.submit(verify, c, code=code) for c in clients]
+            wait_until_waiting_for_locks(db_engine, 2)
+            blocker.rollback()
+            statuses = sorted(f.result().status_code for f in futures)
+
+    assert statuses == [200, 400]
+
+
+def test_recovery_code_works_exactly_once(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.ADMIN)
+    client = new_client()
+    login_as(client, user)
+    _, codes = confirm_enrolment(client, db_engine)
+
+    response = verify(pending_client(new_client, user), recoveryCode=codes[3])
+
+    assert response.status_code == 200
+    assert response.json()["session"]["state"] == "ACTIVE"
+    assert "recoveryCodes" not in response.json()
+    used = [row for row in recovery_code_rows(db_engine, user) if row.used_at is not None]
+    assert len(used) == 1
+    [event] = audit_events(db_engine, AuditAction.MFA_RECOVERY_CODE_USED, user)
+    assert (event.outcome, event.details) == (AuditOutcome.SUCCESS, {"remaining": 9})
+
+    again = verify(pending_client(new_client, user), recoveryCode=codes[3])
+    assert again.status_code == 400
+    assert again.json()["error"]["code"] == "INVALID_MFA_CODE"
+    other = verify(pending_client(new_client, user), recoveryCode=codes[4])
+    assert other.status_code == 200
+
+
+def test_recovery_code_outside_login_is_rejected(
+    client: TestClient, make_user: UserFactory, db_engine: Engine
+) -> None:
+    """ACTIVE with an unconfirmed secret: recovery codes only complete a login (BR-07)."""
+    user = make_user(Role.PATIENT)
+    login_as(client, user)
+    enrol(client)
+
+    response = verify(client, recoveryCode="abcde-fghij")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_MFA_CODE"
+    assert credential_of(db_engine, user).mfa_enabled is False
+
+
+def test_recovery_code_in_active_with_mfa_enabled_is_409(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.PATIENT)
+    client = new_client()
+    login_as(client, user)
+    _, codes = confirm_enrolment(client, db_engine)
+
+    response = verify(client, recoveryCode=codes[0])
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "MFA_ALREADY_ENABLED"
+    assert all(row.used_at is None for row in recovery_code_rows(db_engine, user))
+
+
+def test_recovery_code_in_enrolment_is_400(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.STAFF)
+    client = client_as(user, SessionState.MFA_ENROLLMENT_REQUIRED)
+    enrol(client)
+
+    response = verify(client, recoveryCode="abcde-fghij")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_MFA_CODE"
+    assert credential_of(db_engine, user).mfa_enabled is False
+
+
+def test_verify_without_secret_is_409_mfa_not_enabled(
+    client_as: SessionClientFactory, make_user: UserFactory
+) -> None:
+    for user, state in (
+        (make_user(Role.PATIENT), SessionState.ACTIVE),
+        (make_user(Role.STAFF), SessionState.MFA_ENROLLMENT_REQUIRED),
+    ):
+        response = verify(client_as(user, state), code="123456")
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "MFA_NOT_ENABLED"
+
+
+def test_verify_with_mfa_enabled_in_active_is_409(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.STAFF)
+    secret = enable_mfa(db_engine, settings, user)
+
+    response = verify(client_as(user), code=code_now(db_engine, secret))
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "MFA_ALREADY_ENABLED"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"code": "123456", "recoveryCode": "abcde-fghij"},
+        {"code": "12345"},
+        {"code": 123456},
+        {"recoveryCode": "ABCDE-FGHIJ"},
+        {"code": "123456", "extra": "x"},
+    ],
+)
+def test_verify_body_needs_exactly_one_valid_field(
+    client_as: SessionClientFactory,
+    make_user: UserFactory,
+    db_engine: Engine,
+    settings: Settings,
+    body: dict[str, object],
+) -> None:
+    user = make_user(Role.STAFF)
+    enable_mfa(db_engine, settings, user)
+
+    response = client_as(user, SessionState.MFA_PENDING).post("/api/v1/auth/mfa/verify", json=body)
+
+    assert response.status_code == 422
+
+
+def test_secret_encrypted_with_another_key_fails_generically(
+    new_client: ClientFactory,
+    make_user: UserFactory,
+    db_engine: Engine,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    user = make_user(Role.STAFF)
+    other_key = Settings.model_construct(
+        mfa_encryption_key=SecretStr(base64.urlsafe_b64encode(b"x" * 32).decode())
+    )
+    secret = enable_mfa(db_engine, other_key, user)
+    client = pending_client(new_client, user)
+    code = code_now(db_engine, secret)
+
+    with caplog.at_level(logging.DEBUG):
+        response = verify(client, code=code)
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "INTERNAL_ERROR"
+    assert client.get("/api/v1/auth/me").json() == {"state": "MFA_PENDING"}
+    text = " ".join(str(record.__dict__) for record in caplog.records)
+    assert secret not in text
+    assert code not in text
+
+
+def test_mfa_audit_and_logs_never_contain_secrets(
+    new_client: ClientFactory,
+    make_user: UserFactory,
+    db_engine: Engine,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    user = make_user(Role.STAFF)
+    with caplog.at_level(logging.DEBUG):
+        client = new_client()
+        login_as(client, user)
+        secret = enrol(client)["secret"]
+        first = code_now(db_engine, secret)
+        assert verify(client, code=first).status_code == 200
+        codes = client.post("/api/v1/auth/mfa/enroll")  # 409, audited
+        client.post("/api/v1/auth/logout")
+        pending = pending_client(new_client, user)
+        verify(pending, code=first)  # reused, 400
+        verify(pending, recoveryCode="aaaaa-aaaaa")  # wrong, 400
+
+    assert codes.status_code == 409
+    logged = " ".join(str(record.__dict__) for record in caplog.records)
+    with Session(db_engine) as session:
+        details = " ".join(
+            str(event.details)
+            for event in session.scalars(
+                select(AuditEvent).where(AuditEvent.target == f"user:{user.id}")
+            )
+        )
+    for text in (logged, details):
+        assert secret not in text
+        assert first not in text
+        assert "aaaaa-aaaaa" not in text

@@ -6,10 +6,10 @@ requests of the same user cannot both accept one code or both confirm an enrolme
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from doctorholiday.models import Credential
+from doctorholiday.models import Credential, RecoveryCode
 
 
 def lock_credential(session: Session, user_id: uuid.UUID) -> Credential | None:
@@ -25,3 +25,35 @@ def start_enrolment(session: Session, credential: Credential, *, secret_enc: byt
     credential.mfa_enabled = False
     credential.totp_last_step = None
     session.flush()
+
+
+def confirm_enrolment(
+    session: Session, credential: Credential, *, step: int, code_hashes: list[str]
+) -> None:
+    """Enable MFA with the step of the first valid code, and replace the recovery codes."""
+    credential.mfa_enabled = True
+    credential.totp_last_step = step
+    session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == credential.user_id))
+    session.add_all(RecoveryCode(user_id=credential.user_id, code_hash=h) for h in code_hashes)
+    session.flush()
+
+
+def unused_recovery_codes(session: Session, user_id: uuid.UUID) -> list[RecoveryCode]:
+    return list(
+        session.scalars(
+            select(RecoveryCode).where(
+                RecoveryCode.user_id == user_id, RecoveryCode.used_at.is_(None)
+            )
+        )
+    )
+
+
+def use_recovery_code(session: Session, code_id: uuid.UUID) -> bool:
+    """Mark the code used; False if it was used in the meantime (single use, BR-07)."""
+    used = session.execute(
+        update(RecoveryCode)
+        .where(RecoveryCode.id == code_id, RecoveryCode.used_at.is_(None))
+        .values(used_at=func.now())
+        .returning(RecoveryCode.id)
+    ).first()
+    return used is not None

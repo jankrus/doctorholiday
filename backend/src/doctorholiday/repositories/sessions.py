@@ -78,3 +78,21 @@ def rotate_token(session: Session, *, old_token_hash: bytes, new_token_hash: byt
 def delete_session(session: Session, *, token_hash: bytes) -> None:
     """Delete the session with this token, whether or not it has timed out."""
     session.execute(delete(UserSession).where(UserSession.token_hash == token_hash))
+
+
+def change_state(
+    session: Session,
+    *,
+    old_token_hash: bytes,
+    new_token_hash: bytes,
+    state: SessionState,
+    absolute_timeout: timedelta,
+) -> None:
+    """Move the session to `state` under a new token and a new absolute expiry, in one statement
+    (BR-05: the session ID is rotated on every state change, so a token fixed or seen before the
+    MFA step is useless afterwards)."""
+    session.execute(
+        update(UserSession)
+        .where(UserSession.token_hash == old_token_hash)
+        .values(token_hash=new_token_hash, state=state, expires_at=func.now() + absolute_timeout)
+    )
