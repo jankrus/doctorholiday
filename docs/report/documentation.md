@@ -102,9 +102,9 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 ### STRIDE
 
-[stride.md](../threat-model/stride.md) analysiert jedes DFD-Element nach seinem Typ (Entität: S, R; Prozess: alle sechs; Datenspeicher: T, R, I, D; Datenfluss: T, I, D) und ergibt **88 Bedrohungen** (TH-01 bis TH-88) mit Beispielangriff, Voraussetzung, Gegenmaßnahme, Sicherheitsanforderung, Risiko und Status. Die Abdeckungsmatrix im Dokument zeigt, dass jedes sinnvolle Paar aus Element und Kategorie mindestens eine Bedrohung hat.
+[stride.md](../threat-model/stride.md) analysiert jedes DFD-Element nach seinem Typ (Entität: S, R; Prozess: alle sechs; Datenspeicher: T, R, I, D; Datenfluss: T, I, D) und ergibt **89 Bedrohungen** (TH-01 bis TH-89) mit Beispielangriff, Voraussetzung, Gegenmaßnahme, Sicherheitsanforderung, Risiko und Status. Die Abdeckungsmatrix im Dokument zeigt, dass jedes sinnvolle Paar aus Element und Kategorie mindestens eine Bedrohung hat.
 
-**Auswahl der drei Kategorien** ([stride-selection.md](../threat-model/stride-selection.md), Aufgabenstellung §2): Wir setzen gezielt **Spoofing**, **Elevation of Privilege** und **Information Disclosure** um, 45 der 88 Bedrohungen.
+**Auswahl der drei Kategorien** ([stride-selection.md](../threat-model/stride-selection.md), Aufgabenstellung §2): Wir setzen gezielt **Spoofing**, **Elevation of Privilege** und **Information Disclosure** um, 46 der 89 Bedrohungen.
 
 | Kategorie | Entscheidung | Begründung |
 | :--- | :--- | :--- |
@@ -119,12 +119,12 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 **Stand der Umsetzung** (Spalte *Status* in stride.md, übereinstimmend mit der Matrix):
 
-| Status | Alle 88 | davon gewählt (45) | davon nicht gewählt (43) |
+| Status | Alle 89 | davon gewählt (46) | davon nicht gewählt (43) |
 | :--- | :---: | :---: | :---: |
 | Umgesetzt | 35 | 25 | 10 |
-| Teilweise | 35 | 12 | 23 |
-| Nicht umgesetzt | 6 | 2 | 4 |
-| Akzeptiert | 12 | 6 | 6 |
+| Teilweise | 36 | 13 | 23 |
+| Nicht umgesetzt | 5 | 1 | 4 |
+| Akzeptiert | 13 | 7 | 6 |
 
 ### Attack-Tree
 
@@ -148,7 +148,7 @@ Die elf Sicherheitsanforderungen ([security-requirements.md](../architecture/sec
 
 **Nachweis.** Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
 
-**Lücken.** Passwort-Reset (#61) und MFA fehlen; die Grenzen für MFA, Einladungen und Passwort-Reset folgen mit deren Endpunkten (#76 bis #78). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
+**Lücken.** MFA fehlt; die Grenzen für MFA und Einladungen folgen mit deren Endpunkten (#76, #77). Der Passwort-Reset mit einem von der Praxis ausgegebenen Einmalcode (BR-25, #61) und seine Grenze pro IP (#78) sind umgesetzt; dass die Praxis die Identität des Anrufers vor der Ausgabe prüft, ist eine organisatorische Maßnahme und bleibt als Restrisiko (TH-89, akzeptiert, Social Engineering). Der Test, dass ein Nutzer mit MFA nach einem Reset in `MFA_PENDING` landet, folgt nach dem Merge von MFA (#21, PR #207). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
 
 ### SR-02 Autorisierung mit Default-Deny und Objektprüfung
 
@@ -256,7 +256,7 @@ securityContext:
 
 **Nachweis.** `test_audit_events`, `test_failed_login_for_unknown_email_is_audited_without_the_email`, `test_password_change_is_audited`.
 
-**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, Rollenverweigerungen (`ACCESS_DENIED`) und die Lese-Schnittstelle für Admins sind umgesetzt. Es fehlen Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen (#100) sowie die Ereignisse der noch nicht gebauten Endpunkte für Einladungen, MFA und Passwort-Reset.
+**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, Rollenverweigerungen (`ACCESS_DENIED`) und die Lese-Schnittstelle für Admins sind umgesetzt. Es fehlen Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen (#100) sowie die Ereignisse der noch nicht gebauten Endpunkte für Einladungen und MFA (die des Passwort-Resets sind umgesetzt).
 
 ### SR-11 HTTP-Härtung gegen Browser-Angriffe
 
@@ -282,6 +282,7 @@ Dieses Kapitel nennt alles, was bewusst nicht dem Stand einer Produktivumgebung 
 | **Keine etcd-Verschlüsselung, kein Kubernetes-Audit-Log** (TH-10, TH-43, TH-52, TH-53) | Kein Zugriff auf die Steuerungsebene von kind in diesem Umfang; Betreiber gilt als vertrauenswürdig. | Secrets im etcd nur base64. | Verschlüsselung im etcd, API-Audit-Log |
 | **Datenbank-Volume unverschlüsselt** (TH-49) | lokale Demo | Datenträger-Dump liest Gesundheitsdaten (die Passwörter sind nur als Hash gespeichert). | Verschlüsselte Volumes |
 | **Erster Login wird Admin** (D-07) | Vorgabe §4. | Wer nach dem Deployment zuerst einloggt, wird Admin. Gegenmaßnahme: der eigene Login direkt nach `make up`. | Einmal-Token oder Einladung für den ersten Admin |
+| **Passwort-Reset über die Praxis, Identitätsprüfung ohne Technik** (BR-25, TH-89) | Ohne E-Mail-Versand muss die Praxis die Person vor der Ausgabe eines Einmalcodes selbst prüfen (persönlich oder per Rückruf unter einer bekannten Nummer); das lässt sich im Code nicht erzwingen. | Ein überzeugender Anrufer kann sich als Patient ausgeben und einen Code erhalten. Begrenzt durch: Code nur einmal beim Ausgebenden sichtbar, 15 Minuten, einmal verwendbar, 5 Versuche, Grenze pro IP, Sitzungen werden beendet, MFA bleibt bestehen, Ausgabe wird mit dem Ausgebenden protokolliert. | Zweiter Kanal zur Person (Postversand, verifizierte E-Mail oder Telefonnummer), Vier-Augen-Prinzip für Konten mit Sonderrechten |
 | **Backend-Image mit Shell** (D-03) | Es gibt kein kostenloses Distroless- oder Chainguard-Image für Python 3.12. | Bei Codeausführung im Pod gibt es eine Shell und `apk`. | Distroless mit passender Python-Version |
 | **`apk upgrade` im Frontend-Build** (D-04) | Das Basis-Image `nginx-unprivileged` wurde zuletzt am 19.10.2026 gebaut und hat 10 bis 33 bereits behobene HIGH-/CRITICAL-Lücken; ohne Upgrade blockiert das Gate. Im Backend entfällt das Upgrade seit #98, dessen Basis-Image ist aktuell. | Die Digests zweier Frontend-Builds an verschiedenen Tagen unterscheiden sich; Reproduzierbarkeit über den Digest des gebauten Images und das SBOM. | Basis-Image-Updates über Dependabot (wöchentlich), Upgrade entfällt, sobald die Basis häufiger neu gebaut wird |
 | **Kein Eintrag im öffentlichen Transparenzlog** (D-10) | Schlüsselbasierte Signatur, kein öffentlicher Bezug; offline prüfbar. | Niemand kann nachträglich beweisen, *wann* signiert wurde. | Rekor oder ein eigenes Transparenzlog |
@@ -305,7 +306,6 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 | :--- | :--- | :--- |
 | **MFA mit TOTP** (SR-09, #21) | Grundlagen vorhanden, Ablauf fehlt | Staff, Doctor und Admin haben nur ein Passwort; TOTP wäre ohnehin phishbar (Produktion: WebAuthn). |
 | **Einladungen und das Erteilen von TBAC-Freigaben** (#55) | nicht gebaut | Rollenwechsel, Deaktivieren und MFA-Reset sind gebaut (#18, mit Verwaltungsseite), aber Staff- und Doctor-Konten können nicht eingeladen werden und der Admin kann keine zeitlich begrenzte Freigabe von Termindaten erteilen. Im Cluster gibt es deshalb keine Ärztinnen und Ärzte; lokal kommen sie aus den Seed-Daten. |
-| **Passwort-Reset** (#61) | nicht gebaut | |
 | **Audit-Log** (#100) | teilweise | Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen werden nicht erfasst; Admin-Ereignisse, Rollenverweigerungen und das Lesen des Logs sind umgesetzt. |
 | **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |

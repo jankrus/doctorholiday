@@ -43,7 +43,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 
 | ID | Element | STRIDE | Sel. | Bedrohung | Beispielangriff | Voraussetzungen | Gegenmaßnahmen | SR | Risk | Status | Issues |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TH-01 | E1 Patient | S | yes | Attacker acts as a patient and reads or cancels their appointments | Credential stuffing with leaked passwords; stolen session cookie | Reachable login, weak or reused password | Argon2id, 12+ char policy and common-password check, rate limit per IP and per account with lockout, generic login errors, `HttpOnly; Secure; SameSite=Strict` cookie, optional MFA | SR-01, SR-09 | High | Part. (login, sessions and limits done; MFA and password reset open) | #14, #21, #76 |
+| TH-01 | E1 Patient | S | yes | Attacker acts as a patient and reads or cancels their appointments | Credential stuffing with leaked passwords; stolen session cookie | Reachable login, weak or reused password | Argon2id, 12+ char policy and common-password check, rate limit per IP and per account with lockout, generic login errors, `HttpOnly; Secure; SameSite=Strict` cookie, optional MFA | SR-01, SR-09 | High | Part. (login, sessions, limits and password reset done; MFA open) | #14, #21, #61, #76 |
 | TH-02 | E1 Patient | R | no | Patient denies having booked or cancelled an appointment | "I never cancelled that" | No record of who acted | Audit event for every booking, reschedule and cancellation with actor and time; `booked_by_id`, `cancelled_by_id` columns | SR-10 | Low | Part. (authentication events audited; bookings and cancellations not yet, #20) | #20, #17 |
 | TH-03 | E2 Staff / Doctor | S | yes | Attacker takes over a staff or doctor account | Phishing of a staff password; password reuse | Password known | Mandatory TOTP MFA, recovery codes, rate-limited MFA verification, admin-invited accounts only | SR-09, SR-01 | High | Part. (no TOTP yet, #21; staff accounts need invitations, #55) | #21, #55, #76 |
 | TH-04 | E2 Staff / Doctor | R | no | Staff denies cancelling an appointment, moving it or issuing a password-reset code | "Not me" after a patient complaint | Shared accounts, no log | Per-user accounts, audit events with actor, target and outcome for A10, A30, A34 | SR-10 | Medium | Not impl. (#20) | #20, #61 |
@@ -53,6 +53,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 | TH-08 | E4 Developer | R | no | Developer denies a malicious or faulty change | "I never merged that" | Direct pushes, squashed history | Branch ruleset (PR only), Git history, pipeline evidence per commit SHA | SR-06 | Low | Part. (pull requests with approval and history; no required status checks) | #44 |
 | TH-09 | E5 Operator | S | yes | Someone else runs `make up` or `kubectl` on the operator's machine | Unlocked laptop | Physical or local access | Out of scope (A1): the host is trusted; cluster API is local only | – | Low | Accepted | – |
 | TH-10 | E5 Operator | R | no | Operator actions in the cluster leave no audit trail | Secrets rotated or manifests changed by hand | No K8s audit log in kind | Changes go through `make up` and the repository; no cluster audit policy for the demo | – | Low | Accepted | #42 |
+| TH-89 | E1 Patient | S | yes | Attacker obtains a reset code for a patient account by posing as the patient to the practice | Phone call to the reception with a stolen name and date of birth; "I forgot my password, please issue a code" | Staff issues a code without a reliable identity check; the attacker knows the patient's e-mail address | The identity check before issuing (in person, or calling back a known number) is an organisational measure and cannot be enforced in code, so a convincing caller can still succeed; this is the accepted residual risk of BR-25 (brief §5e). The code limits the damage: shown once and only to the issuer, valid 15 minutes, single use, dead after 5 wrong attempts, only an Argon2id hash stored, one failure answer for every cause, 10 failures per IP and 15 minutes (#78), a reset ends all sessions of the user, MFA stays in force so a code alone never passes it, only `STAFF` for patients and `ADMIN` (not for the own account) can issue, and every issue and redemption is audited with the issuer. Patients without MFA are taken over by a successful call; the owner notices because their sessions end and the next login fails | SR-01, SR-10 | High | Accepted (organisational check; code limited as described) | #61, #78 |
 
 ### 2.2 Processes (S, T, R, I, D, E)
 
@@ -70,7 +71,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 | TH-20 | P2 Frontend | I | yes | Secrets or internals end up in the bundle or error pages | Source maps, `VITE_*` secrets, verbose server messages | Build reads env variables | No `VITE_*` variables, `sourcemap: false`, server error texts never shown (fixed local map), nginx without version | SR-05, SR-04 | Medium | Part. (no `VITE_*`, generic errors; no bundle scan) | #27, #28 |
 | TH-21 | P2 Frontend | D | no | Static file server overloaded | Many requests for the bundle | Reachable ingress | nginx serves static files cheaply, resource limits, ingress rate limit | SR-11, SR-08 | Low | Part. (CPU and memory limits, ingress rate limit) | #38, #40 |
 | TH-22 | P2 Frontend | E | yes | Container escape from the nginx pod | Exploit in nginx or image | Vulnerable image, root user | `nginx-unprivileged`, UID non-root, read-only root FS, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, seccomp RuntimeDefault | SR-08 | Medium | Implemented (security context checked on the running pods) | #28, #38 |
-| TH-23 | P3 Backend | S | yes | Credential stuffing or brute force against login, MFA, invitation or reset endpoints | Automated login attempts with leaked lists | Reachable `/api/v1/auth/*` | Rate limit per IP and account with temporary lockout, Argon2id, generic errors, rate limits on MFA, invitation, reset and re-authentication | SR-01 | High | Part. (login, registration, re-authentication limited; MFA, invitation, reset limits open) | #14, #76–#79 |
+| TH-23 | P3 Backend | S | yes | Credential stuffing or brute force against login, MFA, invitation or reset endpoints | Automated login attempts with leaked lists | Reachable `/api/v1/auth/*` | Rate limit per IP and account with temporary lockout, Argon2id, generic errors, rate limits on MFA, invitation, reset and re-authentication | SR-01 | High | Part. (login, registration, re-authentication and password reset limited; MFA and invitation limits open) | #14, #76–#79 |
 | TH-24 | P3 Backend | S | yes | Session hijacking or fixation | Stolen cookie; attacker plants a known session ID | XSS, network sniffing, shared device | Random 256-bit token stored as SHA-256, `__Host-` cookie with `HttpOnly; Secure; SameSite=Strict`, ID rotation on login and state change, idle and absolute timeout, server-side logout | SR-01, SR-11 | High | Implemented | #14, #19 |
 | TH-25 | P3 Backend | T | no | Manipulated or malicious input: injection, mass assignment, oversized payloads | SQL injection; extra field `role: ADMIN` in registration | Reachable API | Pydantic `extra="forbid"`, bounded fields and enums, size limit, ORM with bound parameters, Semgrep rule against SQL from strings, DB constraints as last guard | SR-03 | High | Implemented (SR-03: strict schemas, ORM, Semgrep rule) | #12, #13, #33 |
 | TH-26 | P3 Backend | T | no | Cross-site request forgery changes state | Malicious page submits a booking or role change | Victim logged in | `SameSite=Strict`, `Origin` / `Sec-Fetch-Site` check on state-changing requests, no wildcard CORS | SR-11 | Medium | Implemented (Origin check, no CORS) | #19 |
@@ -153,7 +154,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | Element | S | T | R | I | D | E |
 | --- | --- | --- | --- | --- | --- | --- |
-| E1 Patient | TH-01 | – | TH-02 | – | – | – |
+| E1 Patient | TH-01, TH-89 | – | TH-02 | – | – | – |
 | E2 Staff / Doctor | TH-03 | – | TH-04 | – | – | – |
 | E3 Admin | TH-05 | – | TH-06 | – | – | – |
 | E4 Developer | TH-07 | – | TH-08 | – | – | – |
@@ -188,11 +189,11 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 ## 4. Summary
 
-88 threats. The tables below count them per STRIDE category (a row with several categories counts for each), per status and per risk. The counts were computed from the tables above with a script; update them when rows or statuses change.
+89 threats. The tables below count them per STRIDE category (a row with several categories counts for each), per status and per risk. The counts were computed from the tables above with a script; update them when rows or statuses change.
 
 | STRIDE category | Threats | Main mitigations and their state |
 | --- | --- | --- |
-| Spoofing | 11 | Authentication, sessions, rate limits, SHA-pinned actions, branch ruleset: done; MFA open; the client IP behind the ingress is done in code, the check in the cluster is open |
+| Spoofing | 12 | Authentication, sessions, rate limits, SHA-pinned actions, branch ruleset: done; MFA open; the client IP behind the ingress is done in code, the check in the cluster is open |
 | Tampering | 28 | Validation, constraints, signatures, digests, pipeline integrity: mostly done |
 | Repudiation | 15 | Evidence (#44) done; audit log (#20) partial |
 | Information disclosure | 27 | Error handling, secrets, TLS, NetworkPolicy: done; a private repository is open |
@@ -204,11 +205,11 @@ Every applicable pair of element and STRIDE category has at least one threat row
 | Implemented | 35 |
 | Partially | 36 |
 | Not implemented | 5 |
-| Accepted | 12 |
+| Accepted | 13 |
 
 | Risk (inherent) | Threats |
 | --- | --- |
-| High | 30 |
+| High | 31 |
 | Medium | 34 |
 | Low | 24 |
 
@@ -216,7 +217,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | Selection | Threats | Implemented | Partially | Not implemented | Accepted |
 | --- | --- | --- | --- | --- | --- |
-| Selected (S, E, I) | 45 | 25 | 13 | 1 | 6 |
+| Selected (S, E, I) | 46 | 25 | 13 | 1 | 7 |
 | Not selected (T, R, D only) | 43 | 10 | 23 | 4 | 6 |
 
 A threat with several categories counts as selected if one of them is selected, so flows with T, I and D belong to the selected group through I.
