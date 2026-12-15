@@ -37,11 +37,20 @@ export function usePracticeSettings(): PracticeSettings | null {
 type NavItem = { to: string; label: string; matches: (path: string) => boolean };
 
 const isStaffAppointments = (path: string) => path.startsWith('/staff/appointments');
+const isStaffResetCodes = (path: string) => path.startsWith('/staff/reset-codes');
 
 const PRACTICE_NAV: NavItem = {
   to: '/staff',
   label: 'Praxis',
-  matches: (path) => path.startsWith('/staff') && !isStaffAppointments(path),
+  matches: (path) =>
+    path.startsWith('/staff') && !isStaffAppointments(path) && !isStaffResetCodes(path),
+};
+
+// Only `STAFF` issues password reset codes for patients (A34); an admin does it in the account list.
+const RESET_CODES_NAV: NavItem = {
+  to: '/staff/reset-codes',
+  label: 'Passwort-Codes',
+  matches: isStaffResetCodes,
 };
 
 const APPOINTMENTS_NAV: NavItem = {
@@ -63,7 +72,7 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
       matches: (path) => path === '/appointments/book',
     },
   ],
-  STAFF: [PRACTICE_NAV, APPOINTMENTS_NAV],
+  STAFF: [PRACTICE_NAV, APPOINTMENTS_NAV, RESET_CODES_NAV],
   DOCTOR: [PRACTICE_NAV, APPOINTMENTS_NAV],
   ADMIN: [{ to: '/admin', label: 'Verwaltung', matches: (path) => path.startsWith('/admin') }],
 };

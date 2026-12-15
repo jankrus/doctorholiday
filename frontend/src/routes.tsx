@@ -7,6 +7,7 @@ import { ToastRouteSync } from './components/Toasts';
 import { AppLayout, appLayoutLoader } from './pages/AppLayout';
 import { AdminPage, adminAction, adminLoader } from './pages/admin/AdminPage';
 import { AuthLayout } from './pages/auth/AuthLayout';
+import { ForgotPasswordPage, forgotPasswordAction } from './pages/auth/ForgotPasswordPage';
 import { LoginPage, loginAction } from './pages/auth/LoginPage';
 import { MfaPage, mfaAction, mfaShouldRevalidate } from './pages/auth/MfaPage';
 import { RegisterPage, registerAction } from './pages/auth/RegisterPage';
@@ -21,6 +22,11 @@ import {
 import { BookPage, bookAction, bookLoader } from './pages/patient/BookPage';
 import { ReschedulePage, rescheduleAction, rescheduleLoader } from './pages/patient/ReschedulePage';
 import { StaffPage, staffAction, staffLoader } from './pages/staff/StaffPage';
+import {
+  StaffResetCodePage,
+  staffResetCodeAction,
+  staffResetCodeLoader,
+} from './pages/staff/StaffResetCodePage';
 import {
   StaffAppointmentsPage,
   staffAppointmentsAction,
@@ -62,6 +68,12 @@ export const routes: RouteObject[] = [
             loader: guestOnly,
             action: registerAction,
             element: <RegisterPage />,
+          },
+          {
+            path: 'forgot-password',
+            loader: guestOnly,
+            action: forgotPasswordAction,
+            element: <ForgotPasswordPage />,
           },
           {
             path: 'mfa',
@@ -119,6 +131,12 @@ export const routes: RouteObject[] = [
             loader: staffBookLoader,
             action: staffBookAction,
             element: <StaffBookPage />,
+          },
+          {
+            path: 'staff/reset-codes',
+            loader: staffResetCodeLoader,
+            action: staffResetCodeAction,
+            element: <StaffResetCodePage />,
           },
           {
             path: 'staff/appointments/:id/reschedule',

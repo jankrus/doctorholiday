@@ -67,6 +67,13 @@ and nothing is sent; an address that is already known answers `409 CONFLICT`. A 
 `409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend does
 (#18). Switching the session resets the accounts.
 
+The password reset (#62) works against the mock too: on `/forgot-password` the code `abcde-23456` is the valid one for
+every address, any other well-formed code answers the same `400 INVALID_RESET_CODE`, the address `limit@example.test`
+`429`, a new password under 12 characters `422` and `passwordpassword` `422 PASSWORD_TOO_COMMON`. `?as=STAFF` opens
+`/staff/reset-codes` and issues a random code for the patient addresses of the admin list (`patientin.nr.1@example.test`
+and so on; any other address is `404`); `?as=ADMIN` has a "Passwort-Code" button on every other active account (the own
+account answers `403`, so it has none). The real backend (#61) is not built yet and answers 404.
+
 To jump to a state directly, open one of these URLs; it redirects to the matching start page:
 
 | URL                                                             | Session                    |
@@ -121,20 +128,22 @@ Colours, typography, layout and form patterns are described in the
 
 ## Routes
 
-| Path                                 | Who                                                                       | Built in |
-| :----------------------------------- | :------------------------------------------------------------------------ | :------- |
-| `/login`, `/register`                | no session                                                                | #24      |
-| `/mfa`                               | MFA verification or enrolment pending, or a patient's MFA offer (BR-26)   | #24      |
-| `/setup`                             | `ADMIN` whose practice setup is pending (BR-18)                           | #24      |
-| `/logout`                            | form target (`POST`) of every logout button and the account menu          | #24      |
-| `/appointments`                      | `PATIENT`: overview of own appointments and history, cancel (A11, A09)    | #25      |
-| `/appointments/book`                 | `PATIENT`: availability browser and booking (A07, A08)                    | #25      |
-| `/appointments/:id/reschedule`       | `PATIENT`: move an own appointment (A30)                                  | #25      |
-| `/staff`                             | `STAFF`, `DOCTOR`: working hours and absences of a doctor (A13, A14, A31) | #176     |
-| `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10) | #178     |
-| `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)       | #178     |
-| `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)              | #178     |
-| `/admin`                             | `ADMIN`: accounts, role change, deactivate and reactivate, invitations    | #177     |
+| Path                                 | Who                                                                                       | Built in  |
+| :----------------------------------- | :---------------------------------------------------------------------------------------- | :-------- |
+| `/login`, `/register`                | no session                                                                                | #24       |
+| `/mfa`                               | MFA verification or enrolment pending, or a patient's MFA offer (BR-26)                   | #24       |
+| `/setup`                             | `ADMIN` whose practice setup is pending (BR-18)                                           | #24       |
+| `/logout`                            | form target (`POST`) of every logout button and the account menu                          | #24       |
+| `/appointments`                      | `PATIENT`: overview of own appointments and history, cancel (A11, A09)                    | #25       |
+| `/appointments/book`                 | `PATIENT`: availability browser and booking (A07, A08)                                    | #25       |
+| `/appointments/:id/reschedule`       | `PATIENT`: move an own appointment (A30)                                                  | #25       |
+| `/staff`                             | `STAFF`, `DOCTOR`: working hours and absences of a doctor (A13, A14, A31)                 | #176      |
+| `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10)                 | #178      |
+| `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)                       | #178      |
+| `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)                              | #178      |
+| `/admin`                             | `ADMIN`: accounts, role change, deactivate and reactivate, invitations, reset codes (A34) | #177, #62 |
+| `/staff/reset-codes`                 | `STAFF`: issue a one-time password reset code for a patient (A34)                         | #62       |
+| `/forgot-password`                   | public: set a new password with the code of the practice (A35)                            | #62       |
 
 Without a session every protected route redirects to `/login`; other roles are sent to their own start page.
 The booking and reschedule pages keep the shown week and the doctor filter in the query string

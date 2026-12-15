@@ -97,8 +97,11 @@ export function LoginPage() {
             <RouterLink to="/register">Jetzt registrieren</RouterLink>
           </Link>
         </Text>
-        <Text as="p" size="2" color="gray">
-          Passwort vergessen? Bitte wenden Sie sich an die Praxis.
+        <Text as="p" size="2">
+          <Text color="gray">Passwort vergessen?</Text>{' '}
+          <Link asChild weight="medium">
+            <RouterLink to="/forgot-password">Mit dem Code der Praxis zurücksetzen</RouterLink>
+          </Link>
         </Text>
       </Flex>
     </Flex>

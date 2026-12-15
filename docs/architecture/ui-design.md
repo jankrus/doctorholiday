@@ -354,7 +354,18 @@ effort, including older people and people who are unwell. Code, comments and doc
    never goes into a URL. A patient account offers the role change too, because the refusal
    (`ROLE_CHANGE_NOT_ALLOWED`) is the backend's decision and its message teaches the admin that practice accounts come
    from invitations. Not built: MFA reset of another account and the audit log view (both optional in #26).
-7. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+7. **Done, the password reset screens (#62)**: the public page `/forgot-password` ("Passwort zurücksetzen", linked
+   from the login page as "Passwort vergessen?") takes the e-mail address, the code `xxxxx-xxxxx` and a new password
+   with the hints of the registration; it brings the code into shape (blanks, capitals, a missing dash), shows one text
+   for every `400 INVALID_RESET_CODE` and never what the server wrote, handles `429`, and leads to the login page
+   without logging in. The code and the password live in the form data of one request: not in the URL, not in storage,
+   not in the action's result. A code is issued (A34) in two places, both showing it **once** (`ResetCodeNotice`: the
+   code, its expiry, a copy button, "Code ausblenden"; never in a toast): `/staff/reset-codes` for `STAFF` (an e-mail
+   field and nothing else, no patient search; a `404` says "kein passendes Patientenkonto" for an unknown address and
+   for one that is not a patient) and a dialog "Passwort-Code" on every other active account in the admin list. The
+   page's result is gone with the page; the dialog resets its fetcher once it has closed. The backend (#61) is not
+   built, so the screens are checked against the contract and the mock.
+8. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in

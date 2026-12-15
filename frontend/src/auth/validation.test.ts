@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  emailError,
+  newPasswordError,
   normalizeRecoveryCode,
+  normalizeResetCode,
   normalizeTotpCode,
   passwordLength,
   recoveryCodeError,
+  resetCodeError,
   totpCodeError,
+  validatePasswordReset,
   validatePracticeSettings,
   validateRegistration,
 } from './validation';
@@ -100,5 +105,81 @@ describe('validatePracticeSettings', () => {
   ])('rejects %o', (change, field) => {
     const result = validatePracticeSettings({ ...input, ...change });
     expect('errors' in result && Object.keys(result.errors)).toEqual([field]);
+  });
+});
+
+describe('emailError and newPasswordError', () => {
+  it('names the owner of an empty address and checks the shape of a filled one', () => {
+    expect(emailError('', 'Bitte geben Sie die Adresse der Person ein.')).toBe(
+      'Bitte geben Sie die Adresse der Person ein.',
+    );
+    expect(emailError('keine-adresse', 'leer')).toBe(
+      'Bitte geben Sie eine gültige E-Mail-Adresse ein.',
+    );
+    expect(emailError(`${'a'.repeat(250)}@example.test`, 'leer')).toBe(
+      'Bitte geben Sie eine gültige E-Mail-Adresse ein.',
+    );
+    expect(emailError('erika@example.test', 'leer')).toBeUndefined();
+  });
+
+  it('accepts 12 to 128 characters, counted in code points', () => {
+    expect(newPasswordError('x'.repeat(11))).toBe('Bitte verwenden Sie mindestens 12 Zeichen.');
+    expect(newPasswordError('x'.repeat(129))).toBe('Bitte verwenden Sie höchstens 128 Zeichen.');
+    expect(newPasswordError('x'.repeat(12))).toBeUndefined();
+    expect(newPasswordError('\u{1F600}'.repeat(12))).toBeUndefined();
+  });
+});
+
+describe('the password reset code', () => {
+  it('is brought into shape: no blanks, lower case, and the dash if it is missing', () => {
+    expect(normalizeResetCode(' K7M2Q-X4P5D ')).toBe('k7m2q-x4p5d');
+    expect(normalizeResetCode('k7m2q x4p5d')).toBe('k7m2q-x4p5d');
+    expect(normalizeResetCode('K7M2QX4P5D')).toBe('k7m2q-x4p5d');
+    // Anything else stays as typed (without blanks), so the check can say what is wrong.
+    expect(normalizeResetCode('k7m2q-x4p5')).toBe('k7m2q-x4p5');
+    expect(normalizeResetCode('k7m2q1x4p5d')).toBe('k7m2q1x4p5d');
+  });
+
+  it('is checked against the shape of the contract: 5 and 5 base32 characters', () => {
+    expect(resetCodeError('k7m2q-x4p5d')).toBeUndefined();
+    for (const bad of [
+      '',
+      'k7m2q-x4p5',
+      'k7m2q-x4p5dd',
+      'k7m2q_x4p5d',
+      'k7m2q-x4p9d',
+      'K7M2Q-X4P5D',
+    ]) {
+      expect(resetCodeError(bad), bad).toMatch(/Format xxxxx-xxxxx/);
+    }
+  });
+});
+
+describe('validatePasswordReset', () => {
+  const reset = {
+    email: 'erika@example.test',
+    code: 'k7m2q-x4p5d',
+    password: 'correct horse battery',
+    confirmPassword: 'correct horse battery',
+  };
+
+  it('accepts a complete form', () => {
+    expect(validatePasswordReset(reset)).toBeNull();
+  });
+
+  it('names every wrong field, in form order', () => {
+    expect(
+      validatePasswordReset({
+        email: '',
+        code: 'abc',
+        password: 'short',
+        confirmPassword: 'other',
+      }),
+    ).toEqual({
+      email: 'Bitte geben Sie Ihre E-Mail-Adresse ein.',
+      code: 'Bitte geben Sie den Code im Format xxxxx-xxxxx ein, wie ihn die Praxis genannt hat.',
+      password: 'Bitte verwenden Sie mindestens 12 Zeichen.',
+      confirmPassword: 'Die Passwörter stimmen nicht überein.',
+    });
   });
 });

@@ -48,6 +48,15 @@ describe('app layout', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Abmelden' })).toBeVisible();
   });
 
+  it('offers the password codes to STAFF only, not to a doctor', async () => {
+    stubSession(activeSession('DOCTOR'), baseHandlers);
+    renderRoute('/staff');
+
+    const nav = await screen.findByRole('navigation', { name: 'Hauptnavigation' });
+    expect(within(nav).getByRole('link', { name: /^Praxis/ })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: /Passwort-Codes/ })).toBeNull();
+  });
+
   it('has no tab navigation for roles with a single area', async () => {
     stubSession(activeSession('ADMIN'), baseHandlers);
     renderRoute('/admin');

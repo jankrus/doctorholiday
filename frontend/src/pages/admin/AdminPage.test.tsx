@@ -26,6 +26,7 @@ const NO_NAME = user('102', 'PATIENT', undefined);
 const ALL = [ME, STAFF, DOCTOR, OFF, PATIENT, NO_NAME];
 
 const TOKEN = 'A'.repeat(43);
+const RESET_CODE = 'k7m2q-x4p5d';
 
 type Call = { method: string; path: string; body?: unknown };
 
@@ -46,6 +47,17 @@ function setup(path = '/admin', { role = 'ADMIN', users = ALL, total, list, answ
       return list
         ? list()
         : Response.json({ items: users, total: total ?? users.length, limit: 20, offset: 0 });
+    },
+    'POST /api/v1/users/password-reset-codes': async (request) => {
+      calls.push({
+        method: 'POST',
+        path: 'password-reset-codes',
+        body: await request.clone().json(),
+      });
+      return (
+        answers?.resetCode?.() ??
+        Response.json({ code: RESET_CODE, expiresAt: '2026-11-13T09:15:00.000Z' }, { status: 201 })
+      );
     },
     'POST /api/v1/users/invitations': async (request) => {
       const body = await request.clone().json();
@@ -406,6 +418,117 @@ describe('AdminPage', () => {
         'Etwas ist schiefgelaufen.',
       );
       expect(within(dialog).queryByText('Server text.')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('password reset code', () => {
+    async function open(name: string) {
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await typing().click(
+        screen.getByRole('button', { name: `Passwort-Code ausstellen: ${name}` }),
+      );
+      return screen.findByRole('alertdialog');
+    }
+
+    it('is offered for every other active account, not for the own account or a deactivated one', async () => {
+      setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+
+      for (const name of ['Sabine Wagner', 'Dr. Anna Berger', 'Erika Mustermann']) {
+        expect(
+          screen.getByRole('button', { name: `Passwort-Code ausstellen: ${name}` }),
+        ).toBeVisible();
+      }
+      expect(
+        screen.queryByRole('button', { name: 'Passwort-Code ausstellen: Praxis Administration' }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Passwort-Code ausstellen: Dr. Mehmet Yilmaz' }),
+      ).toBeNull();
+    });
+
+    it('asks first, and sends nothing when the admin cancels', async () => {
+      const { calls } = setup();
+      const dialog = await open('Sabine Wagner');
+      expect(
+        within(dialog).getByText(
+          /nur aus, wenn Sie Sabine Wagner persönlich oder telefonisch erkannt/,
+        ),
+      ).toBeVisible();
+
+      await typing().click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(calls).toEqual([]);
+    });
+
+    it('issues the code for the account and shows it once with its expiry', async () => {
+      const { calls } = setup();
+      const dialog = await open('Erika Mustermann');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+
+      expect(await within(dialog).findByTestId('reset-code')).toHaveTextContent(RESET_CODE);
+      expect(calls).toEqual([
+        { method: 'POST', path: 'password-reset-codes', body: { email: PATIENT.email } },
+      ]);
+      expect(dialog).toHaveTextContent('nur jetzt angezeigt und danach nicht noch einmal');
+      expect(dialog).toHaveTextContent(/bis .*10:15/);
+      expect(within(dialog).getByRole('button', { name: 'Code kopieren' })).toBeVisible();
+      // The question is gone: there is nothing left to submit by mistake.
+      expect(within(dialog).queryByRole('button', { name: 'Code ausstellen' })).toBeNull();
+    });
+
+    it('removes the code when the dialog is closed, and a second opening asks again', async () => {
+      setup();
+      const dialog = await open('Erika Mustermann');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+      await within(dialog).findByTestId('reset-code');
+
+      await typing().click(within(dialog).getByRole('button', { name: 'Schließen' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(screen.queryByText(RESET_CODE)).toBeNull();
+
+      const again = await open('Erika Mustermann');
+      expect(within(again).getByRole('button', { name: 'Code ausstellen' })).toBeVisible();
+      expect(within(again).queryByTestId('reset-code')).toBeNull();
+    });
+
+    it('removes the code when the dialog is closed with Escape', async () => {
+      setup();
+      const dialog = await open('Sabine Wagner');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+      await within(dialog).findByTestId('reset-code');
+
+      await typing().keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(screen.queryByText(RESET_CODE)).toBeNull();
+    });
+
+    it('keeps the code out of toasts, the URL and the browser storage', async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      const { router } = setup();
+      const dialog = await open('Erika Mustermann');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+      await within(dialog).findByTestId('reset-code');
+
+      expect(screen.queryByRole('region', { name: /Meldungen/ })).toBeNull();
+      for (const store of [localStorage, sessionStorage]) expect(store.length).toBe(0);
+      expect(router.state.location.search + router.state.location.hash).toBe('');
+    });
+
+    it.each([
+      ['NOT_FOUND', 404, 'Zu diesem Konto gibt es keinen aktiven Zugang mehr.'],
+      ['FORBIDDEN', 403, 'Für das eigene Konto lässt sich kein Code ausstellen.'],
+    ])('explains a %s answer inside the dialog, with a fixed text', async (code, status, text) => {
+      setup('/admin', { answers: { resetCode: () => apiError(code, status) } });
+      const dialog = await open('Sabine Wagner');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+
+      expect(await within(dialog).findByText(new RegExp(text))).toBeVisible();
+      expect(within(dialog).queryByText('Server text.')).toBeNull();
+      expect(within(dialog).queryByTestId('reset-code')).toBeNull();
     });
   });
 });

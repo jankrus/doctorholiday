@@ -18,6 +18,10 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   MFA_ALREADY_ENABLED: 'Die Zwei-Faktor-Authentifizierung ist bereits eingerichtet.',
   MFA_NOT_ENABLED:
     'Die Zwei-Faktor-Authentifizierung ist nicht eingerichtet. Bitte starten Sie die Einrichtung neu.',
+  // Password reset (#62): one text for every failure, as the server sends one code for all of them
+  // (unknown e-mail address, wrong, expired or used up code; BR-25), so the page says nothing more.
+  INVALID_RESET_CODE:
+    'Die E-Mail-Adresse oder der Code ist ungültig oder abgelaufen. Bitte fragen Sie in der Praxis nach einem neuen Code.',
   FORBIDDEN: 'Dazu sind Sie nicht berechtigt.',
   NOT_FOUND: 'Dieser Eintrag wurde nicht gefunden.',
   CONFLICT:
