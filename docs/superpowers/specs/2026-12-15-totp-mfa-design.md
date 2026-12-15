@@ -1,6 +1,6 @@
 # TOTP multi-factor authentication (#21, with #76 and BR-26)
 
-Status: draft for approval · Branch: `feat/21-totp-mfa` · Date: 2026-12-15
+Status: approved · Branch: `feat/21-totp-mfa` · Date: 2026-12-15
 
 ## Intent
 
@@ -245,6 +245,11 @@ phone.
 - Audit `details` keys (keep to the allow-listed style: `reason`, `stage`, `remaining`).
 - Where the MFA design doc lives (new file preferred if it gets long).
 
-## Open questions for Noah
+## Decided after review
 
-See the message that accompanies this document (dev seed accounts and the demo).
+- **Dev seed:** unchanged. Seeded `STAFF`/`DOCTOR`/`ADMIN` accounts enrol through the real MFA
+  page on their first login (this also demos MFA). `local-testing.md` explains it and gives a
+  one-liner to generate codes from the shown secret without a phone.
+- Status: approved by Noah on 2026-12-15, including the builder calls listed above
+  (409 for verify with MFA already enabled, recovery code outside login = counted 400, other
+  sessions kept on enabling MFA, versioned and user-bound ciphertext, configurable limits).
