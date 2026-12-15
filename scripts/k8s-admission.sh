@@ -9,6 +9,10 @@
 # before the manifests are applied. The policies are filled in here, so each value has one source:
 # the public key from infrastructure/signing/cosign.pub, the PostgreSQL image from
 # infrastructure/k8s/postgres.yaml.
+#
+# Private GHCR packages (#196): with GHCR_USER and GHCR_TOKEN set, the secret `ghcr-pull` is created
+# in the namespace `kyverno` (Kyverno reads image and signature itself) and the signature policy
+# references it. Without them the policy reads anonymously, which works while the packages are public.
 set -euo pipefail
 
 context="${1:?usage: $0 <kube-context>}"
@@ -25,7 +29,19 @@ for deployment in admission-controller background-controller cleanup-controller 
 done
 "${kubectl[@]}" wait --for=condition=Established crd/imagevalidatingpolicies.policies.kyverno.io --timeout=120s
 
-# 2. The policies, with the values filled in.
+# 2. Credentials for private packages, only when a token is given. The secret lives only in the
+# (ephemeral) cluster; the token never appears in a manifest or on the command line.
+pull_secret_block=""
+if [[ -n "${GHCR_USER:-}" && -n "${GHCR_TOKEN:-}" ]]; then
+  scripts/k8s-pull-secret.sh "$context" kyverno
+  pull_secret_block=$'  credentials:
+    secrets:
+      - ghcr-pull'
+else
+  echo "GHCR_USER/GHCR_TOKEN not set: Kyverno reads the signatures anonymously (public packages only)"
+fi
+
+# 3. The policies, with the values filled in.
 postgres_image="$(sed -n 's/^ *image: *\(postgres:[^ ]*@sha256:[0-9a-f]\{64\}\).*/\1/p' infrastructure/k8s/postgres.yaml | head -n 1)"
 if [[ -z "$postgres_image" ]]; then
   echo "no PostgreSQL image pinned by digest in infrastructure/k8s/postgres.yaml" >&2
@@ -41,8 +57,9 @@ sed "s|POSTGRES_IMAGE|$postgres_image|" infrastructure/admission/allowed-images.
 
 # The key goes into a YAML block scalar, indented like the `data:` line expects.
 key_block="$(sed 's/^/            /' infrastructure/signing/cosign.pub)"
-awk -v key="$key_block" '
+awk -v key="$key_block" -v pull="$pull_secret_block" '
   /data: PUBLIC_KEY/ { sub(/PUBLIC_KEY/, "|"); print; print key; next }
+  /# PULL_SECRET/ { if (pull != "") print pull; next }
   { print }
 ' infrastructure/admission/verify-images.yaml | "${kubectl[@]}" apply --filename -
 

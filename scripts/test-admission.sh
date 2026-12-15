@@ -12,8 +12,9 @@
 #   3. foreign:  an nginx image that is not one of ours                     -> refused by the
 #                ValidatingAdmissionPolicy (allowed-images.yaml)
 # Output: reports/deploy/admission.txt (the refusal messages are the evidence). Exit code 1 if a
-# case does not behave as expected. Needs python3 and network access to ghcr.io (anonymous) for
-# case 2.
+# case does not behave as expected. Needs python3 and network access to ghcr.io for case 2:
+# with GHCR_USER and GHCR_TOKEN set (private packages, #196) the token request is authenticated,
+# otherwise anonymous. The token is never printed.
 set -euo pipefail
 
 context="${1:?usage: $0 <kube-context> <namespace>}"
@@ -31,11 +32,19 @@ if [[ "$signed" != ghcr.io/jankrus/doctorholiday-frontend@sha256:* ]]; then
   exit 1
 fi
 
-# The linux/amd64 manifest inside the signed image index, read anonymously from the registry.
+# The linux/amd64 manifest inside the signed image index, read from the registry: anonymously, or
+# with GHCR_USER/GHCR_TOKEN for private packages (#196). The credentials go to curl as a config on
+# stdin, so they show up neither in the process list nor in the output.
 repository="${signed%@*}"
 repository="${repository#ghcr.io/}"
-token="$(curl --fail --silent --show-error --proto '=https' \
-  "https://ghcr.io/token?scope=repository:${repository}:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+token_url="https://ghcr.io/token?scope=repository:${repository}:pull"
+if [[ -n "${GHCR_USER:-}" && -n "${GHCR_TOKEN:-}" ]]; then
+  token_response="$(printf 'user = "%s:%s"\n' "$GHCR_USER" "$GHCR_TOKEN" \
+    | curl --fail --silent --show-error --proto '=https' --config - "$token_url")"
+else
+  token_response="$(curl --fail --silent --show-error --proto '=https' "$token_url")"
+fi
+token="$(sed -n 's/.*"token":"\([^"]*\)".*/\1/p' <<< "$token_response")"
 platform_digest="$(curl --fail --silent --show-error --proto '=https' \
   --header "Authorization: Bearer $token" \
   --header 'Accept: application/vnd.oci.image.index.v1+json' \

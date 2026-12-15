@@ -14,6 +14,11 @@
 #   kubelet runs exactly the signed image; a tag cannot be moved between check and pull.
 # - failurePolicy Fail: if Kyverno or the registry cannot be reached, the pod is refused, not let
 #   through (fail closed, like the quality gate).
+# - Private packages (#196): Kyverno reads the image and its signature from GHCR itself, in its own
+#   namespace, so it needs its own credentials. When GHCR_USER and GHCR_TOKEN are set,
+#   `scripts/k8s-admission.sh` creates the secret `ghcr-pull` in the namespace `kyverno` and puts
+#   its reference in place of the PULL_SECRET line. Without a token (public packages) the line is
+#   removed and Kyverno reads anonymously. No token is written here.
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:
@@ -25,6 +30,7 @@ spec:
   evaluation:
     background:
       enabled: false
+  # PULL_SECRET
   validationActions:
     - Deny
   matchConstraints:
