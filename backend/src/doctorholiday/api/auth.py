@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from doctorholiday.api.common import NO_STORE, client_ip
+from doctorholiday.api.common import NO_STORE, UtcDatetime, client_ip
 from doctorholiday.auth.dependencies import (
     ActiveUser,
     CurrentSession,
@@ -59,6 +59,7 @@ from doctorholiday.models import (
     User,
 )
 from doctorholiday.repositories import (
+    access_grants,
     admin_bootstrap,
     appointments,
     invitations,
@@ -125,8 +126,12 @@ class SessionInfo(BaseModel):
     state: SessionState
     # Only in ACTIVE (BR-05).
     user: CurrentUser | None = None
+    # `ADMIN` in ACTIVE only, and only while a TBAC grant is active: its expiry (BR-17).
+    appointment_access_until: UtcDatetime | None = Field(
+        default=None, serialization_alias="appointmentAccessUntil"
+    )
     # `ADMIN` in ACTIVE only, and only while the practice settings were never saved (BR-18): the
-    # frontend then shows the setup page. `appointmentAccessUntil` follows with the grants (#55).
+    # frontend then shows the setup page.
     setup_required: bool | None = Field(default=None, serialization_alias="setupRequired")
 
 
@@ -146,8 +151,10 @@ def session_info(db: Session, state: SessionState, user: User) -> SessionInfo:
         return SessionInfo(state=state)
     credential = users.get_credential(db, user.id)
     mfa_enabled = credential is not None and credential.mfa_enabled
+    grant = access_grants.active_grant(db, user.id) if user.role is Role.ADMIN else None
     return SessionInfo(
         state=state,
+        appointment_access_until=grant.expires_at if grant else None,
         setup_required=(
             True if user.role is Role.ADMIN and practice_settings.setup_pending(db) else None
         ),
@@ -480,6 +487,9 @@ def logout(authenticated: CurrentSession, request: Request, db: DbSession) -> Re
     response_model_exclude_none=True,
 )
 def me(authenticated: CurrentSession, response: Response, db: DbSession) -> SessionInfo:
+    # The frontend calls /me on every page load, so expired TBAC grants get their audit event
+    # soon even without a job (BR-17).
+    access_grants.log_expired(db)
     response.headers.update(NO_STORE)
     return session_info(db, authenticated.session.state, authenticated.user)
 

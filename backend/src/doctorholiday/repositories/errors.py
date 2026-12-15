@@ -19,3 +19,7 @@ class WorkingHoursOverlapError(DataConflictError):
 
 class OpenInvitationExistsError(DataConflictError):
     """The e-mail already has an open invitation (`invitations_one_open_per_email`, BR-14)."""
+
+
+class AccessGrantActiveError(DataConflictError):
+    """The admin already has an active grant (`admin_access_grants_no_overlap`, BR-17)."""

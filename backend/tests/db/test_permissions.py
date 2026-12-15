@@ -43,8 +43,9 @@ EXTRA = {
     "deleteOwnAccount",
     # The optional MFA offer of patients (A36, BR-26; #21).
     "declineMfaOffer",
-    # Invitations (A16, #55).
+    # Invitations (A16) and time-limited access to appointment data (A19, tag `admin`; #55).
     "inviteUser",
+    "grantAppointmentAccess",
 }
 
 OPERATIONS = [
