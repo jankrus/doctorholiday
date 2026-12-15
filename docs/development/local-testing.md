@@ -210,8 +210,7 @@ Two parallel first logins becoming admin at once cannot be reproduced reliably b
 IP and its rate limit counter, which already serialises them); `make test-db` covers it with
 `test_concurrent_first_logins_promote_exactly_one`.
 
-Not built yet, so not testable: MFA enrolment of the new admin (#21) and the `/setup` page after the bootstrap
-(`setupRequired`, needs `PUT /api/v1/settings`).
+The first login of the new admin leads to the `/setup` page (`setupRequired`, #175); the admin page (`/admin`, #177) lists and manages the accounts. Not built yet, so not testable: MFA enrolment of the new admin (#21) and invitations (#55).
 
 ### Toasts (#72)
 
@@ -244,6 +243,6 @@ Start with `curl -s http://localhost:8080/readyz`: `{"status":"ready"}` means ba
 | `make -C backend seed` says `refused` | `SEED_DEV_DATA` is not `true`, `DATABASE_URL` is not local, or `SEED_PASSWORD` is too common | See [Seed data](../../backend/README.md#seed-data). |
 | `uv` complains about its version | `backend/pyproject.toml` requires uv 0.12.23 to < 0.13 | `uv self update` or install a matching version. |
 | „Termin buchen“ never shows a free time | No doctor has working hours: fresh database without seed data | `make db-reset && make -C backend seed`. |
-| An app page has no data | Staff and admin screens are placeholders until #26 | Expected for now. |
+| An app page has no data | Fresh database without seed data: no doctor, no appointments, no staff account | `make db-reset && make -C backend seed` (local only). In a cluster a doctor can only come from an invitation (#55). |
 
 **Network exposure:** the backend binds to `127.0.0.1` by default (`HOST`, [#91](https://github.com/jankrus/doctorholiday/issues/91)), so only your machine can reach port 8080; the container image sets `HOST=0.0.0.0`. Do not set `HOST=0.0.0.0` in `backend/.env` on a shared network, and never put real data into the local database. If the Vite proxy cannot reach the backend (`localhost` resolving to `::1` first), set `API_PROXY_TARGET=http://127.0.0.1:8080`.

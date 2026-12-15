@@ -50,7 +50,7 @@ Getestet auf Linux und macOS. **Unter Windows WSL2 (Ubuntu) mit der WSL-Integrat
 | kubectl | höchstens eine Minor-Version Abstand zu Kubernetes 1.35 | <https://kubernetes.io/docs/tasks/tools/> |
 | make, bash, openssl, curl, git | übliche Versionen | Paketverwaltung des Systems |
 | python3 | 3.x, nur für `make smoke` und die Auswertung der Scanner (`make up` braucht es nicht) | Paketverwaltung des Systems |
-| cosign | 2.x, nur zum manuellen Prüfen der Signaturen (folgt mit [#35](https://github.com/jankrus/doctorholiday/issues/35)) | <https://docs.sigstore.dev/cosign/system_config/installation/> |
+| cosign | 3.x (die Pipeline nutzt v3.1.4), für `make up IMAGE_SOURCE=registry`, `make package` und zum manuellen Prüfen der Signaturen; `make up` mit dem Standard (lokaler Build) braucht es nicht | <https://docs.sigstore.dev/cosign/system_config/installation/> |
 | gh | optional, nur für `make evidence` | <https://cli.github.com/> |
 
 Frei sein müssen die Ports **80 und 443** auf `127.0.0.1` (der kind-Knoten bindet sie nur an localhost). `make check-tools` prüft, ob alles vorhanden ist.
