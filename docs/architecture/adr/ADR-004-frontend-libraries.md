@@ -100,7 +100,7 @@ vulnerable tooling contradicts the quality gate's intent (CVSS ≥ 7.0 blocks), 
     (`react`, `react-dom`, `react-router`, `@radix-ui/themes`, `@radix-ui/react-toast`, `openapi-fetch`, `uqr` and
     their transitive deps) end up in the bundle; `@radix-ui/react-toast` was already one of the transitive ones. ESLint forbids `dangerouslySetInnerHTML`, `eval` and similar escape hatches. No secrets or
     API keys exist in the frontend; the build reads no `VITE_*` variables.
-*   **Development (Cons):** Node.js ≥ 22.13 is required (Vitest 5, jsdom 29), ≥ 22.22 since #171 (React Router 8). ESLint 8 was end of life; the
+*   **Development (Cons):** Node.js ≥ 22.13 is required (Vitest 5, jsdom 29), ≥ 22.22 since #171 (React Router 8), ≥ 22.22.2 since #213 (jsdom 31). ESLint 8 was end of life; the
     migration to ESLint 10 (#172) needed no new decision beyond this one, but it turned on the React compiler rules of
     `eslint-plugin-react-hooks` 7 (no `Date.now()` while rendering, no state set in an effect), which the code now follows
     instead of disabling them. The Radix Themes stylesheet is large; it can be split into its token,
