@@ -53,6 +53,7 @@ Run from `backend/`; `make help` lists all targets. From the repo root, `make te
 | :--- | :--- | :--- |
 | Install / update `.venv` from the lockfile | `make install` | `uv sync --locked` |
 | Tests | `make test` | `uv run --locked pytest` |
+| Security tests | `make test-security` | `uv run --locked pytest -m sr`: the tests that name the requirement (SR-01 to SR-11) they verify with `@pytest.mark.sr("SR-nn")` (#22) |
 | Lint + format check | `make lint` | `uv run --locked ruff check . && uv run --locked ruff format --check .` |
 | Auto-fix + format | `make format` | `uv run ruff check --fix . && uv run ruff format .` |
 | Run the API | `make run` | `uv run --locked --env-file .env python -m doctorholiday` |

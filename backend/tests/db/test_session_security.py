@@ -14,11 +14,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from doctorholiday.auth.sessions import COOKIE_NAME, hash_token, new_token
-from doctorholiday.models import RateLimit, RateLimitScope, UserSession
+from doctorholiday.models import AdminBootstrap, RateLimit, RateLimitScope, Role, User, UserSession
 from tests.db.conftest import UserFactory, create_session
 
 pytestmark = pytest.mark.sr("SR-01")
@@ -43,6 +43,34 @@ def no_leftover_limits(db_engine: Engine) -> Iterator[None]:
     clear()
     yield
     clear()
+
+
+@pytest.fixture(autouse=True)
+def bootstrapped_admin(db_engine: Engine, make_committed_user: UserFactory) -> Iterator[User]:
+    """An already bootstrapped system, so the first login here does not make anyone an admin.
+
+    Restored afterwards, because test_seed.py expects the state of a fresh database.
+    """
+    with Session(db_engine) as session:
+        before = session.get_one(AdminBootstrap, 1)
+    admin = make_committed_user(Role.ADMIN)
+    with Session(db_engine) as session, session.begin():
+        session.execute(
+            update(AdminBootstrap)
+            .where(AdminBootstrap.id == 1)
+            .values(bootstrapped=True, admin_id=admin.id, bootstrapped_at=func.now())
+        )
+    yield admin
+    with Session(db_engine) as session, session.begin():
+        session.execute(
+            update(AdminBootstrap)
+            .where(AdminBootstrap.id == 1)
+            .values(
+                bootstrapped=before.bootstrapped,
+                admin_id=before.admin_id,
+                bootstrapped_at=before.bootstrapped_at,
+            )
+        )
 
 
 def browser(app: FastAPI, token: str | None = None) -> TestClient:
