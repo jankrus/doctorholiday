@@ -5,6 +5,7 @@ import {
   passwordLength,
   recoveryCodeError,
   totpCodeError,
+  validatePasswordChange,
   validatePracticeSettings,
   validateRegistration,
 } from './validation';
@@ -100,5 +101,51 @@ describe('validatePracticeSettings', () => {
   ])('rejects %o', (change, field) => {
     const result = validatePracticeSettings({ ...input, ...change });
     expect('errors' in result && Object.keys(result.errors)).toEqual([field]);
+  });
+});
+
+describe('validatePasswordChange', () => {
+  const change = {
+    currentPassword: 'the old passphrase',
+    newPassword: 'a brand new passphrase',
+    confirmPassword: 'a brand new passphrase',
+  };
+
+  it('accepts a complete change', () => {
+    expect(validatePasswordChange(change)).toBeNull();
+  });
+
+  it('counts the length in code points, as the backend does', () => {
+    const emoji = '\u{1F600}'.repeat(12); // 12 code points, 24 UTF-16 units
+    expect(
+      validatePasswordChange({ ...change, newPassword: emoji, confirmPassword: emoji }),
+    ).toBeNull();
+    const eleven = '\u{1F600}'.repeat(11);
+    expect(
+      validatePasswordChange({ ...change, newPassword: eleven, confirmPassword: eleven }),
+    ).toEqual({ newPassword: 'Bitte verwenden Sie mindestens 12 Zeichen.' });
+  });
+
+  it('names every wrong field, in form order', () => {
+    expect(
+      validatePasswordChange({
+        currentPassword: '',
+        newPassword: 'short',
+        confirmPassword: 'other',
+      }),
+    ).toEqual({
+      currentPassword: 'Bitte geben Sie Ihr aktuelles Passwort ein.',
+      newPassword: 'Bitte verwenden Sie mindestens 12 Zeichen.',
+      confirmPassword: 'Die Passw\u00f6rter stimmen nicht \u00fcberein.',
+    });
+  });
+
+  it('rejects a new password over 128 characters', () => {
+    const long = 'x'.repeat(129);
+    expect(validatePasswordChange({ ...change, newPassword: long, confirmPassword: long })).toEqual(
+      {
+        newPassword: 'Bitte verwenden Sie h\u00f6chstens 128 Zeichen.',
+      },
+    );
   });
 });

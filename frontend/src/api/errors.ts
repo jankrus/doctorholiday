@@ -19,6 +19,8 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   MFA_NOT_ENABLED:
     'Die Zwei-Faktor-Authentifizierung ist nicht eingerichtet. Bitte starten Sie die Einrichtung neu.',
   FORBIDDEN: 'Dazu sind Sie nicht berechtigt.',
+  // Password change and account deletion check the password again (A23, A24).
+  REAUTHENTICATION_FAILED: 'Das eingegebene Passwort ist nicht korrekt.',
   NOT_FOUND: 'Dieser Eintrag wurde nicht gefunden.',
   CONFLICT:
     'Die Daten wurden inzwischen geändert. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',

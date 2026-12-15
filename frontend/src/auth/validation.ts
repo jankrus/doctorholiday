@@ -64,6 +64,36 @@ export function validateRegistration(
   return Object.keys(errors).length > 0 ? errors : null;
 }
 
+export type PasswordChangeInput = {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+};
+
+/** Field errors of the password change in form order (A23, BR-01), or `null` if it may be sent. */
+export function validatePasswordChange(
+  input: PasswordChangeInput,
+): FieldErrors<keyof PasswordChangeInput> | null {
+  const errors: FieldErrors<keyof PasswordChangeInput> = {};
+
+  if (!input.currentPassword) {
+    errors.currentPassword = 'Bitte geben Sie Ihr aktuelles Passwort ein.';
+  }
+
+  const length = passwordLength(input.newPassword);
+  if (length < PASSWORD_MIN_LENGTH) {
+    errors.newPassword = `Bitte verwenden Sie mindestens ${PASSWORD_MIN_LENGTH} Zeichen.`;
+  } else if (length > PASSWORD_MAX_LENGTH) {
+    errors.newPassword = `Bitte verwenden Sie höchstens ${PASSWORD_MAX_LENGTH} Zeichen.`;
+  }
+
+  if (input.confirmPassword !== input.newPassword) {
+    errors.confirmPassword = 'Die Passwörter stimmen nicht überein.';
+  }
+
+  return Object.keys(errors).length > 0 ? errors : null;
+}
+
 const TOTP_CODE = /^[0-9]{6}$/;
 const RECOVERY_CODE = /^[a-z2-7]{5}-[a-z2-7]{5}$/;
 
