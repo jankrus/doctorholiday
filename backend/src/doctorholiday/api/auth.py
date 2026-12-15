@@ -1,9 +1,10 @@
-"""Register, login, logout, the current session, password change and deletion of the own patient
-account (A01, A03, A06, A22, A23, A24).
+"""Register, accept an invitation, login, logout, the current session, password change and deletion
+of the own patient account (A01, A02, A03, A06, A22, A23, A24).
 
 The first successful login while no admin exists becomes ADMIN (#15). Login starts the session in
 the state BR-05 demands (MFA_PENDING, MFA_ENROLLMENT_REQUIRED or ACTIVE); the MFA endpoints are in
-api/mfa.py (#21). Not here yet: CSRF protection, invitations.
+api/mfa.py (#21). Invited practice members accept their invitation here (A02, BR-14, #55); the
+admin creates it in api/users.py (A16).
 """
 
 import logging
@@ -32,6 +33,7 @@ from doctorholiday.auth.passwords import (
 from doctorholiday.auth.rate_limiting import (
     RateLimiter,
     account_key,
+    invitation_acceptance_limit,
     ip_key,
     login_limits,
     reauthentication_limit,
@@ -59,13 +61,21 @@ from doctorholiday.models import (
 from doctorholiday.repositories import (
     admin_bootstrap,
     appointments,
+    invitations,
     practice_settings,
     sessions,
     users,
 )
 from doctorholiday.repositories.audit import audit_target, record_event
 from doctorholiday.repositories.errors import EmailAlreadyRegisteredError
-from doctorholiday.validation import DisplayName, Email, NewPassword, Password, RequestModel
+from doctorholiday.validation import (
+    DisplayName,
+    Email,
+    InvitationToken,
+    NewPassword,
+    Password,
+    RequestModel,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +86,12 @@ class RegisterRequest(RequestModel):
     email: Email
     password: NewPassword
     display_name: DisplayName | None = Field(default=None, alias="displayName")
+
+
+class InvitationAcceptRequest(RequestModel):
+    # No `role` and no `email`: both come from the invitation; extra="forbid" rejects them (BR-14).
+    token: InvitationToken = Field(repr=False)
+    password: NewPassword
 
 
 class LoginRequest(RequestModel):
@@ -216,6 +232,113 @@ def register(body: RegisterRequest, request: Request, db: DbSession) -> Response
         logger.info("user registered", extra={"userId": str(user.id), "role": user.role})
     # The same answer in both cases, so the endpoint cannot be used to find accounts.
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+INVALID_INVITATION_MESSAGE = "This invitation is invalid or has expired."
+
+
+@router.post(
+    "/invitations/accept",
+    operation_id="acceptInvitation",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(reject_session)],
+)
+def accept_invitation(body: InvitationAcceptRequest, request: Request, db: DbSession) -> Response:
+    """Create the invited account with e-mail, role and display name from the invitation (BR-14).
+
+    Every invalid token (unknown, used, replaced, expired, or its admin no longer an active admin)
+    gets the same `400`, counted per client IP (#77); the audit event keeps the reason. `409` (the
+    e-mail got an account meanwhile) and `422` need a valid token and are not counted. Refusals are
+    returned, not raised, so their audit event and the counter are kept. Does not log in.
+    """
+    settings: Settings = request.app.state.settings
+    ip = client_ip(request)
+    limiter = RateLimiter(db, (invitation_acceptance_limit(settings), ip_key(ip)))
+    # Before the token is looked up or a password hashed.
+    if (retry_after := limiter.retry_after()) is not None:
+        record_event(
+            db,
+            action=AuditAction.INVITATION_ACCEPTED,
+            outcome=AuditOutcome.FAILURE,
+            ip=ip,
+            details={"reason": "RATE_LIMITED"},
+        )
+        logger.info("invitation acceptance rate limited")
+        return rate_limited_response(request, retry_after)
+
+    invitation, inviter_active = invitations.lock_for_acceptance(db, hash_token(body.token))
+    refusal = invitations.refusal(db, invitation, inviter_active=inviter_active)
+    if refusal is not None or invitation is None:
+        if limiter.count():
+            logger.warning("invitation acceptance lockout started")
+        record_event(
+            db,
+            action=AuditAction.INVITATION_ACCEPTED,
+            outcome=AuditOutcome.FAILURE,
+            target=audit_target("invitation", invitation.id) if invitation else None,
+            ip=ip,
+            details={"reason": refusal},
+        )
+        logger.info("invalid invitation token", extra={"reason": refusal})
+        return error_response(
+            request,
+            status.HTTP_400_BAD_REQUEST,
+            ErrorCode.INVALID_INVITATION,
+            INVALID_INVITATION_MESSAGE,
+        )
+
+    def refuse(code: ErrorCode, status_code: int, message: str, reason: str) -> Response:
+        record_event(
+            db,
+            action=AuditAction.INVITATION_ACCEPTED,
+            outcome=AuditOutcome.FAILURE,
+            target=audit_target("invitation", invitation.id),
+            ip=ip,
+            details={"reason": reason},
+        )
+        logger.info("invitation acceptance refused", extra={"reason": reason})
+        return error_response(request, status_code, code, message)
+
+    password = body.password.get_secret_value()
+    if is_common_password(password, email=invitation.email):
+        return refuse(
+            ErrorCode.PASSWORD_TOO_COMMON,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "This password is too common. Please choose another one.",
+            "PASSWORD_TOO_COMMON",
+        )
+    try:
+        user = users.create_user(
+            db,
+            email=invitation.email,
+            display_name=invitation.display_name,
+            role=invitation.role,
+            password_hash=hash_password(password),
+        )
+    except EmailAlreadyRegisteredError:
+        # Patient and staff identities stay separate: the invitation stays unused (BR-14).
+        return refuse(
+            ErrorCode.CONFLICT,
+            status.HTTP_409_CONFLICT,
+            "An account with this e-mail address exists. Please ask the practice for a new "
+            "invitation to another address.",
+            "EMAIL_TAKEN",
+        )
+    invitations.mark_accepted(db, invitation, user.id)
+    record_event(
+        db,
+        action=AuditAction.INVITATION_ACCEPTED,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=user.id,
+        target=audit_target("user", user.id),
+        ip=ip,
+        details={"invitationId": str(invitation.id), "role": user.role.value},
+    )
+    logger.info(
+        "invitation accepted",
+        extra={"userId": str(user.id), "invitationId": str(invitation.id), "role": user.role},
+    )
+    return Response(status_code=status.HTTP_201_CREATED)
 
 
 @router.post(

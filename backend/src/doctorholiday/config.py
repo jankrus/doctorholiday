@@ -86,6 +86,11 @@ class Settings(DatabaseSettings):
     mfa_max_failures_per_user: int = Field(default=5, ge=1, le=100)
     mfa_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
     mfa_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    # Invitation acceptance (#77): this many invalid tokens per client IP within the window lock
+    # that IP for the lockout time.
+    invitation_max_failures_per_ip: int = Field(default=10, ge=1, le=1000)
+    invitation_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
+    invitation_lockout_minutes: int = Field(default=15, ge=1, le=1440)
 
     @field_validator("trusted_proxies", mode="before")
     @classmethod

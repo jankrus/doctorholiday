@@ -5,15 +5,17 @@ e-mail revokes the open one. The partial unique index `invitations_one_open_per_
 at most one stay open, also for concurrent requests. Rows are never deleted.
 """
 
+import enum
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from doctorholiday.db import violated_constraint
 from doctorholiday.models import Invitation, Role
+from doctorholiday.repositories import clock, users
 from doctorholiday.repositories.errors import OpenInvitationExistsError
 
 # Must match `invitations_expiry_check` (V002).
@@ -65,3 +67,60 @@ def create_invitation(
         raise
     session.refresh(invitation)
     return invitation
+
+
+class InvitationRefusal(enum.StrEnum):
+    """Why a token cannot be accepted; only for the audit log, the client sees one answer."""
+
+    UNKNOWN = "UNKNOWN"
+    USED = "USED"
+    REVOKED = "REVOKED"
+    EXPIRED = "EXPIRED"
+    INVITER_INACTIVE = "INVITER_INACTIVE"
+
+
+def lock_for_acceptance(session: Session, token_hash: bytes) -> tuple[Invitation | None, bool]:
+    """The invitation with this token hash, locked until the transaction ends (`FOR UPDATE`), and
+    whether its inviting admin is still an active admin (#55).
+
+    The inviter's row is share-locked first (`users.lock_active_admin(shared=True)`), then the
+    invitation: the same order as creating an invitation (all admins, then the invitations of the
+    e-mail), so accepting while the e-mail is invited again cannot deadlock. The share lock makes a
+    concurrent demotion or deactivation of the inviter either commit first and be seen here, or
+    wait until the account exists. Two acceptances of one token run one after the other.
+    """
+    found = session.scalars(select(Invitation).where(Invitation.token_hash == token_hash))
+    invitation = found.one_or_none()
+    if invitation is None:
+        return None, False
+    inviter_active = users.lock_active_admin(session, invitation.invited_by_id, shared=True)
+    locked = session.scalars(
+        select(Invitation)
+        .where(Invitation.id == invitation.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+    return locked, inviter_active
+
+
+def refusal(
+    session: Session, invitation: Invitation | None, *, inviter_active: bool
+) -> InvitationRefusal | None:
+    """None if the locked invitation can be accepted now, else the reason."""
+    if invitation is None:
+        return InvitationRefusal.UNKNOWN
+    if invitation.accepted_at is not None:
+        return InvitationRefusal.USED
+    if invitation.revoked_at is not None:
+        return InvitationRefusal.REVOKED
+    if invitation.expires_at <= clock.database_now(session):
+        return InvitationRefusal.EXPIRED
+    if not inviter_active:
+        return InvitationRefusal.INVITER_INACTIVE
+    return None
+
+
+def mark_accepted(session: Session, invitation: Invitation, user_id: uuid.UUID) -> None:
+    invitation.accepted_at = func.now()
+    invitation.user_id = user_id
+    session.flush()
