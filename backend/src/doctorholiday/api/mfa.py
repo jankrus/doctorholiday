@@ -20,16 +20,23 @@ from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy.orm import Session
 
-from doctorholiday.api.auth import SessionInfo, session_info
+from doctorholiday.api.auth import SessionInfo, rate_limited_response, session_info
 from doctorholiday.api.common import NO_STORE, client_ip
 from doctorholiday.auth import recovery_codes, secret_box, totp
 from doctorholiday.auth.dependencies import Authenticated, CurrentSession, EnrollingSession
+from doctorholiday.auth.rate_limiting import RateLimiter, mfa_verification_limit, user_key
 from doctorholiday.auth.secret_box import SecretBoxError
 from doctorholiday.auth.sessions import hash_token, new_token, set_session_cookie
 from doctorholiday.config import Settings
 from doctorholiday.db import DbSession
 from doctorholiday.errors import INTERNAL_MESSAGE, ApiError, ErrorCode, error_response
-from doctorholiday.models import AuditAction, AuditOutcome, Credential, SessionState
+from doctorholiday.models import (
+    AuditAction,
+    AuditOutcome,
+    Credential,
+    RateLimitScope,
+    SessionState,
+)
 from doctorholiday.repositories import clock, mfa, sessions
 from doctorholiday.repositories.audit import audit_target, record_event
 from doctorholiday.validation import RequestModel
@@ -184,6 +191,14 @@ def verify(
             details=details,
         )
 
+    # Per user, before any code is checked: a locked user gets no further guesses, not even a
+    # correct one, and a new login does not reset the counter (BR-03, #76).
+    limiter = RateLimiter(db, (mfa_verification_limit(settings), user_key(user.id)))
+    if (retry_after := limiter.retry_after()) is not None:
+        audit(AuditOutcome.FAILURE, {"reason": "RATE_LIMITED"})
+        logger.info("MFA verification rate limited", extra={"userId": str(user.id)})
+        return rate_limited_response(request, retry_after)
+
     credential = _locked_credential(db, authenticated)
     # Nothing to verify: neither a confirmed nor an unconfirmed secret (BR-06), or a login that
     # waits for MFA although it was reset meanwhile.
@@ -217,13 +232,16 @@ def verify(
         remaining = _matching_recovery_code(db, credential, body.recovery_code)
 
     if step is None and remaining is None:
+        if locked := limiter.count():
+            logger.warning("MFA verification lockout started", extra={"scopes": locked})
         audit(AuditOutcome.FAILURE, {"reason": "INVALID_CODE", "method": method})
         logger.info("MFA verification failed", extra={"userId": str(user.id), "method": method})
-        # Returned, not raised: raising would roll back the audit event.
+        # Returned, not raised: raising would roll back the audit event and the counter.
         return error_response(
             request, status.HTTP_400_BAD_REQUEST, ErrorCode.INVALID_MFA_CODE, _INVALID_CODE_MESSAGE
         )
 
+    limiter.reset(RateLimitScope.MFA_VERIFICATION_USER)
     new_codes: list[str] | None = None
     # Confirmation accepts TOTP codes only, so outside a login `step` is set here.
     if not login and step is not None:

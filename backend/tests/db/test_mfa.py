@@ -31,6 +31,7 @@ from doctorholiday.models import (
     AuditEvent,
     AuditOutcome,
     Credential,
+    RateLimitScope,
     RecoveryCode,
     Role,
     SessionState,
@@ -42,9 +43,12 @@ from tests.db.conftest import ClientFactory as SessionClientFactory
 from tests.db.conftest import database_now
 from tests.db.helpers import wait_until_waiting_for_locks
 from tests.db.test_auth import (  # noqa: F401 - fixtures: every login keeps its role
+    assert_rate_limited,
     audit_events,
     bootstrapped_admin,
     change_session,
+    counter_row,
+    move_counter_back,
     register,
     session_row,
     unbootstrapped,
@@ -785,3 +789,132 @@ def test_mfa_audit_and_logs_never_contain_secrets(
         assert secret not in text
         assert first not in text
         assert "aaaaa-aaaaa" not in text
+
+
+# ---------- Rate limit (BR-03, #76) ----------
+
+MFA_LOCKOUT = timedelta(minutes=15)
+
+
+def wrong_code(engine: Engine, secret: str) -> str:
+    return f"{(int(code_now(engine, secret)) + 500_000) % 1_000_000:06d}"
+
+
+def fail_mfa(client: TestClient, engine: Engine, secret: str, times: int) -> list[Response]:
+    return [verify(client, code=wrong_code(engine, secret)) for _ in range(times)]
+
+
+@pytest.fixture
+def mfa_user(make_user: UserFactory, db_engine: Engine, settings: Settings) -> tuple[User, str]:
+    user = make_user(Role.STAFF)
+    return user, enable_mfa(db_engine, settings, user)
+
+
+def test_sixth_wrong_code_is_429_with_retry_after(
+    new_client: ClientFactory, db_engine: Engine, mfa_user: tuple[User, str]
+) -> None:
+    user, secret = mfa_user
+    client = pending_client(new_client, user)
+
+    responses = fail_mfa(client, db_engine, secret, 6)
+
+    assert [r.status_code for r in responses[:5]] == [400] * 5
+    assert_rate_limited(responses[5], MFA_LOCKOUT)
+
+
+def test_correct_code_is_429_while_locked(
+    new_client: ClientFactory, db_engine: Engine, mfa_user: tuple[User, str]
+) -> None:
+    user, secret = mfa_user
+    client = pending_client(new_client, user)
+    fail_mfa(client, db_engine, secret, 5)
+
+    response = verify(client, code=code_now(db_engine, secret))
+
+    assert_rate_limited(response, MFA_LOCKOUT)
+    assert client.get("/api/v1/auth/me").json() == {"state": "MFA_PENDING"}
+    assert credential_of(db_engine, user).totp_last_step is None
+
+
+def test_logout_and_login_do_not_reset_the_mfa_counter(
+    new_client: ClientFactory, db_engine: Engine, mfa_user: tuple[User, str]
+) -> None:
+    user, secret = mfa_user
+    first = pending_client(new_client, user)
+    fail_mfa(first, db_engine, secret, 4)
+    assert first.post("/api/v1/auth/logout").status_code == 204
+
+    second = pending_client(new_client, user)
+    responses = fail_mfa(second, db_engine, secret, 2)
+
+    assert responses[0].status_code == 400
+    assert_rate_limited(responses[1], MFA_LOCKOUT)
+
+
+def test_success_resets_the_mfa_counter(
+    new_client: ClientFactory, db_engine: Engine, mfa_user: tuple[User, str]
+) -> None:
+    user, secret = mfa_user
+    client = pending_client(new_client, user)
+    fail_mfa(client, db_engine, secret, 4)
+    assert verify(client, code=code_now(db_engine, secret)).status_code == 200
+
+    assert counter_row(db_engine, str(user.id), RateLimitScope.MFA_VERIFICATION_USER) is None
+
+
+def test_mfa_lockout_ends_after_the_lockout_time(
+    new_client: ClientFactory, db_engine: Engine, mfa_user: tuple[User, str]
+) -> None:
+    user, secret = mfa_user
+    client = pending_client(new_client, user)
+    fail_mfa(client, db_engine, secret, 5)
+    assert_rate_limited(verify(client, code=code_now(db_engine, secret)), MFA_LOCKOUT)
+
+    move_counter_back(db_engine, str(user.id), MFA_LOCKOUT, RateLimitScope.MFA_VERIFICATION_USER)
+
+    assert verify(client, code=code_now(db_engine, secret)).status_code == 200
+
+
+def test_wrong_recovery_codes_count_too(
+    new_client: ClientFactory, db_engine: Engine, mfa_user: tuple[User, str]
+) -> None:
+    user, _ = mfa_user
+    client = pending_client(new_client, user)
+
+    responses = [verify(client, recoveryCode="aaaaa-aaaaa") for _ in range(6)]
+
+    assert [r.status_code for r in responses[:5]] == [400] * 5
+    assert_rate_limited(responses[5], MFA_LOCKOUT)
+
+
+def test_409_answers_are_not_counted(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.PATIENT)
+    client = client_as(user)
+
+    statuses = {verify(client, code="123456").status_code for _ in range(7)}
+
+    assert statuses == {409}
+    # The limiter keeps a row per key; nothing was counted on it.
+    counter = counter_row(db_engine, str(user.id), RateLimitScope.MFA_VERIFICATION_USER)
+    assert counter is None or (counter.attempts, counter.locked_until) == (0, None)
+
+
+def test_rate_limited_verification_is_audited_without_the_code(
+    new_client: ClientFactory, db_engine: Engine, mfa_user: tuple[User, str]
+) -> None:
+    user, secret = mfa_user
+    client = pending_client(new_client, user)
+    fail_mfa(client, db_engine, secret, 5)
+    code = code_now(db_engine, secret)
+
+    verify(client, code=code)
+
+    events = audit_events(db_engine, AuditAction.MFA_VERIFIED, user)
+    assert len(events) == 6
+    assert (events[-1].outcome, events[-1].details) == (
+        AuditOutcome.FAILURE,
+        {"reason": "RATE_LIMITED"},
+    )
+    assert code not in str([event.details for event in events])

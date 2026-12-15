@@ -80,6 +80,12 @@ class Settings(DatabaseSettings):
     reauth_max_failures_per_user: int = Field(default=5, ge=1, le=100)
     reauth_window_minutes: int = Field(default=15, ge=1, le=1440)
     reauth_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    # MFA verification (#21, #76): this many wrong TOTP or recovery codes per user within the window
+    # lock that user's MFA verification for the lockout time. Per user, not per session, so a new
+    # login does not reset the counter.
+    mfa_max_failures_per_user: int = Field(default=5, ge=1, le=100)
+    mfa_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
+    mfa_lockout_minutes: int = Field(default=15, ge=1, le=1440)
 
     @field_validator("trusted_proxies", mode="before")
     @classmethod

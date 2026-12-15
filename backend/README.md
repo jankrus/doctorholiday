@@ -94,6 +94,9 @@ Read only from environment variables and validated at startup (`src/doctorholida
 | `REAUTH_MAX_FAILURES_PER_USER` | no (5) | 1-100; wrong current passwords per user at password change within the window before it is locked |
 | `REAUTH_WINDOW_MINUTES` | no (15) | 1-1440; how long wrong current passwords are counted |
 | `REAUTH_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked user gets `429` for password changes |
+| `MFA_MAX_FAILURES_PER_USER` | no (5) | 1-100; wrong MFA codes (TOTP or recovery) per user within the window before MFA verification is locked |
+| `MFA_FAILURE_WINDOW_MINUTES` | no (15) | 1-1440; how long wrong MFA codes are counted |
+| `MFA_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked user gets `429` for MFA verification |
 
 There is no session signing key: session tokens are random and only their SHA-256 hash is stored, and CSRF protection is an `Origin` / `Sec-Fetch-Site` check, so nothing is signed (#59). A required secret needs a documented consumer (`MFA_ENCRYPTION_KEY`: TOTP secrets, #21; `DATABASE_URL`: the database).
 
