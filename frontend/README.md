@@ -67,6 +67,12 @@ and nothing is sent; an address that is already known answers `409 CONFLICT`. A 
 `409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend does
 (#18). Switching the session resets the accounts.
 
+Accepting an invitation (`/invitation`, #179) works against the mock: make an invitation on the admin page, switch to
+`?as=none` (the token survives the switch) and enter the token shown there once; a second use and any other token
+answer the same `400 INVALID_INVITATION`, the fixed token `Demo-Token-` followed by zeros `409 CONFLICT`, a password
+under 12 characters `422`, `passwordpassword` `422 PASSWORD_TOO_COMMON`. The real backend (#55) is not built yet and
+answers 404.
+
 To jump to a state directly, open one of these URLs; it redirects to the matching start page:
 
 | URL                                                             | Session                    |
@@ -131,6 +137,7 @@ Colours, typography, layout and form patterns are described in the
 | `/appointments/book`                 | `PATIENT`: availability browser and booking (A07, A08)                    | #25      |
 | `/appointments/:id/reschedule`       | `PATIENT`: move an own appointment (A30)                                  | #25      |
 | `/staff`                             | `STAFF`, `DOCTOR`: working hours and absences of a doctor (A13, A14, A31) | #176     |
+| `/invitation`                        | public: accept an invitation with its token and a new password (A02)      | #179     |
 | `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10) | #178     |
 | `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)       | #178     |
 | `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)              | #178     |

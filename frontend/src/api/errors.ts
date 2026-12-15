@@ -22,6 +22,10 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   NOT_FOUND: 'Dieser Eintrag wurde nicht gefunden.',
   CONFLICT:
     'Die Daten wurden inzwischen geändert. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',
+  // Accepting an invitation (#179): one text for an unknown, an expired and a used token; the page also
+  // maps INVALID_INVITATION itself, so this is the fallback for any other place.
+  INVALID_INVITATION:
+    'Das Token ist ungültig, abgelaufen oder schon benutzt. Bitte fragen Sie die Administration der Praxis nach einer neuen Einladung.',
   PAYLOAD_TOO_LARGE: 'Die Anfrage ist zu groß.',
   RATE_LIMITED:
     'Zu viele Versuche. Bitte warten Sie einen Moment und versuchen Sie es dann erneut.',

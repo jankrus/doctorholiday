@@ -7,6 +7,7 @@ import { ToastRouteSync } from './components/Toasts';
 import { AppLayout, appLayoutLoader } from './pages/AppLayout';
 import { AdminPage, adminAction, adminLoader } from './pages/admin/AdminPage';
 import { AuthLayout } from './pages/auth/AuthLayout';
+import { InvitationPage, invitationAction } from './pages/auth/InvitationPage';
 import { LoginPage, loginAction } from './pages/auth/LoginPage';
 import { MfaPage, mfaAction, mfaShouldRevalidate } from './pages/auth/MfaPage';
 import { RegisterPage, registerAction } from './pages/auth/RegisterPage';
@@ -71,6 +72,12 @@ export const routes: RouteObject[] = [
             element: <MfaPage />,
           },
           { path: 'setup', loader: setupLoader, action: setupAction, element: <SetupPage /> },
+          {
+            path: 'invitation',
+            loader: guestOnly,
+            action: invitationAction,
+            element: <InvitationPage />,
+          },
         ],
       },
       // Form target only; a direct visit goes to the start page.

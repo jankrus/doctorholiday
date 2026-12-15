@@ -97,6 +97,12 @@ export function LoginPage() {
             <RouterLink to="/register">Jetzt registrieren</RouterLink>
           </Link>
         </Text>
+        <Text as="p" size="2">
+          <Text color="gray">Einladung der Praxis erhalten?</Text>{' '}
+          <Link asChild weight="medium">
+            <RouterLink to="/invitation">Einladung annehmen</RouterLink>
+          </Link>
+        </Text>
         <Text as="p" size="2" color="gray">
           Passwort vergessen? Bitte wenden Sie sich an die Praxis.
         </Text>

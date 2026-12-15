@@ -12,6 +12,16 @@ describe('errorMessage', () => {
     expect(text).not.toContain('internal detail');
   });
 
+  it('says the same for INVALID_INVITATION whatever the server wrote (#179)', () => {
+    const texts = ['No such token.', 'Token expired.', 'Token used.'].map((message) =>
+      errorMessage(apiError('INVALID_INVITATION', message)),
+    );
+
+    expect(new Set(texts).size).toBe(1);
+    expect(texts[0]).toContain('ungültig, abgelaufen oder schon benutzt');
+    expect(texts[0]).not.toBe(GENERIC_ERROR_MESSAGE);
+  });
+
   it('tells the user to choose another password for PASSWORD_TOO_COMMON (#90)', () => {
     const text = errorMessage(apiError('PASSWORD_TOO_COMMON', 'internal detail'));
     expect(text).toBe(
