@@ -123,7 +123,38 @@ type MockAppointment = {
   createdAt: string;
   cancelledAt?: string;
   cancelledBy?: 'PATIENT' | 'PRACTICE';
+  // Who the appointment is for (#212): a patient account or a guest (BR-24). Only the practice
+  // sees these fields; the patient's own view leaves them out, as the backend does.
+  patient?: { id: string; deleted: boolean; email?: string; displayName?: string };
+  guest?: { name: string; phone: string };
 };
+
+// Patient accounts the practice can book for by e-mail (#212). The first one is the signed-in
+// patient of `?as=PATIENT`.
+const PATIENTS = [
+  {
+    id: '00000000-0000-4000-8000-0000000000c1',
+    deleted: false,
+    email: 'patient@example.test',
+    displayName: 'Erika Mustermann',
+  },
+  {
+    id: '00000000-0000-4000-8000-0000000000c2',
+    deleted: false,
+    email: 'max@example.test',
+    displayName: 'Max Muster',
+  },
+];
+const [ERIKA, MAX] = PATIENTS;
+const E164 = /^\+[1-9][0-9]{6,14}$/;
+
+/** The patient's own view of an appointment: without `patient` and `guest`. */
+function ownView(appointment: MockAppointment): MockAppointment {
+  const own = { ...appointment };
+  delete own.patient;
+  delete own.guest;
+  return own;
+}
 
 /** Every start time of a doctor with `hours` in [from, to), ignoring bookings and absences. */
 function workingStarts(hours: MockHours[], from: Date, to: Date, minutes: number): Date[] {
@@ -203,7 +234,8 @@ function seedAppointments(minutes: number): MockAppointment[] {
     reason: string,
     extra: Partial<MockAppointment> = {},
   ): MockAppointment => ({
-    id: `00000000-0000-4000-8000-0000000000a${id}`,
+    // a1 … a9, then aa, ab …: always a valid UUID.
+    id: `00000000-0000-4000-8000-0000000000${(0xa0 + id).toString(16)}`,
     status: 'BOOKED',
     reason,
     doctor: doctor === 1 ? DOCTOR_B : DOCTOR_A,
@@ -211,6 +243,7 @@ function seedAppointments(minutes: number): MockAppointment[] {
     endsAt: new Date(start.getTime() + minutes * MINUTE).toISOString(),
     bookedBy: 'PATIENT',
     createdAt: new Date(now - 7 * DAY).toISOString(),
+    patient: ERIKA,
     ...extra,
   });
   return [
@@ -231,6 +264,22 @@ function seedAppointments(minutes: number): MockAppointment[] {
     }),
     make(8, at(-118, 9.25), 1, 'PRESCRIPTION'),
     make(9, at(-390, 8.5), 0, 'CHECKUP'),
+    // Appointments of other people, only in the practice's list (#212): another patient, two
+    // guests booked by phone, and a patient who has deleted the account.
+    make(10, at(2, 10), 0, 'VACCINATION', { patient: MAX }),
+    make(11, at(2, 14.5), 1, 'PRESCRIPTION', {
+      patient: undefined,
+      guest: { name: 'Hans Gast', phone: '+491701234567' },
+      bookedBy: 'PRACTICE',
+    }),
+    make(12, at(3, 8.5), 0, 'CHECKUP', {
+      patient: undefined,
+      guest: { name: 'Lena Anrufer', phone: '+4930123456789' },
+      bookedBy: 'PRACTICE',
+    }),
+    make(13, at(4, 11), 1, 'FOLLOW_UP', {
+      patient: { id: '00000000-0000-4000-8000-0000000000c3', deleted: true },
+    }),
   ];
 }
 
@@ -503,7 +552,37 @@ export function mockApi(): Plugin {
             const items = appointments
               .filter(
                 (a) =>
+                  a.patient?.email === currentEmail &&
                   (!status || a.status === status) &&
+                  (!from || a.startsAt >= new Date(from).toISOString()) &&
+                  (!to || a.startsAt < new Date(to).toISOString()),
+              )
+              .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+              .map(ownView);
+            sendJson(res, 200, page(items, query));
+            return;
+          }
+
+          // All appointments of the practice (A12, #212), with the patient or guest. An admin
+          // would need an active time-limited grant (BR-17), which the mock does not offer.
+          case 'GET /v1/appointments': {
+            if (role === 'ADMIN') {
+              sendJson(res, 403, apiError('ACCESS_GRANT_REQUIRED', 'Grant required.'));
+              return;
+            }
+            if (role !== 'STAFF' && role !== 'DOCTOR') {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+              return;
+            }
+            const status = query.get('status');
+            const doctorId = query.get('doctorId');
+            const from = query.get('from');
+            const to = query.get('to');
+            const items = appointments
+              .filter(
+                (a) =>
+                  (!status || a.status === status) &&
+                  (!doctorId || a.doctor.id === doctorId) &&
                   (!from || a.startsAt >= new Date(from).toISOString()) &&
                   (!to || a.startsAt < new Date(to).toISOString()),
               )
@@ -513,16 +592,41 @@ export function mockApi(): Plugin {
           }
 
           case 'POST /v1/appointments': {
-            const body = (await readJson(req)) as Record<string, string>;
+            const body = (await readJson(req)) as Record<string, unknown>;
             const doctor = DOCTORS.find((d) => d.id === body.doctorId);
-            const start = new Date(body.startsAt ?? '');
-            if (!patientSession()) {
+            const start = new Date(String(body.startsAt ?? ''));
+            const named = body.patientEmail !== undefined || body.guest !== undefined;
+            // STAFF books for someone else (#212): exactly one of patientEmail and guest.
+            const guest = body.guest as { name?: string; phone?: string } | undefined;
+            const forPatient =
+              role === 'STAFF'
+                ? PATIENTS.find(
+                    (p) =>
+                      p.email ===
+                      String(body.patientEmail ?? '')
+                        .trim()
+                        .toLowerCase(),
+                  )
+                : PATIENTS.find((p) => p.email === currentEmail);
+            const party = (a: MockAppointment) =>
+              guest ? a.guest?.phone === guest.phone : a.patient?.id === forPatient?.id;
+            if (role !== 'STAFF' && !patientSession()) {
               sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
-            } else if (!doctor) {
+            } else if (patientSession() && named) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (
+              role === 'STAFF' &&
+              ((body.patientEmail === undefined) === (guest === undefined) ||
+                (guest !== undefined &&
+                  (!guest.name?.trim() || !E164.test(String(guest.phone ?? '')))))
+            ) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid input.'));
+            } else if (!doctor || (!guest && !forPatient)) {
               sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
             } else if (
               appointments.filter(
-                (a) => a.status === 'BOOKED' && new Date(a.endsAt).getTime() > Date.now(),
+                (a) =>
+                  party(a) && a.status === 'BOOKED' && new Date(a.endsAt).getTime() > Date.now(),
               ).length >= 5
             ) {
               sendJson(res, 409, apiError('APPOINTMENT_LIMIT_REACHED', 'Limit reached.'));
@@ -535,25 +639,34 @@ export function mockApi(): Plugin {
               const appointment: MockAppointment = {
                 id: crypto.randomUUID(),
                 status: 'BOOKED',
-                reason: body.reason ?? 'OTHER',
+                reason: String(body.reason ?? 'OTHER'),
                 doctor,
                 startsAt: start.toISOString(),
                 endsAt: new Date(
                   start.getTime() + settings.appointmentMinutes * MINUTE,
                 ).toISOString(),
-                bookedBy: 'PATIENT',
+                bookedBy: role === 'STAFF' ? 'PRACTICE' : 'PATIENT',
                 createdAt: new Date().toISOString(),
+                ...(guest
+                  ? { guest: { name: String(guest.name).trim(), phone: String(guest.phone) } }
+                  : { patient: forPatient }),
               };
               appointments.push(appointment);
-              sendJson(res, 201, appointment);
+              sendJson(res, 201, role === 'STAFF' ? appointment : ownView(appointment));
             }
             return;
           }
 
           case 'POST /v1/appointments/{id}/cancel':
           case 'POST /v1/appointments/{id}/reschedule': {
-            const appointment = appointments.find((a) => a.id === action?.[1]);
-            if (!patientSession() || !appointment) {
+            // The patient acts on own appointments until the deadline; staff and doctors on all
+            // of them until the start (BR-11, BR-22, #212).
+            const practice = role === 'STAFF' || role === 'DOCTOR';
+            const appointment = appointments.find(
+              (a) => a.id === action?.[1] && (practice || a.patient?.email === currentEmail),
+            );
+            const view = (a: MockAppointment) => (practice ? a : ownView(a));
+            if ((!patientSession() && !practice) || !appointment) {
               sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
               return;
             }
@@ -566,7 +679,7 @@ export function mockApi(): Plugin {
               sendJson(res, 409, apiError(code, 'Not possible.'));
               return;
             }
-            if (deadlinePassed(appointment)) {
+            if (!practice && deadlinePassed(appointment)) {
               sendJson(res, 409, apiError('CANCELLATION_DEADLINE_PASSED', 'Too late.'));
               return;
             }
@@ -574,9 +687,9 @@ export function mockApi(): Plugin {
               Object.assign(appointment, {
                 status: 'CANCELLED',
                 cancelledAt: new Date().toISOString(),
-                cancelledBy: 'PATIENT',
+                cancelledBy: practice ? 'PRACTICE' : 'PATIENT',
               });
-              sendJson(res, 200, appointment);
+              sendJson(res, 200, view(appointment));
               return;
             }
             const body = (await readJson(req)) as Record<string, string>;
@@ -594,7 +707,7 @@ export function mockApi(): Plugin {
                   start.getTime() + settings.appointmentMinutes * MINUTE,
                 ).toISOString(),
               });
-              sendJson(res, 200, appointment);
+              sendJson(res, 200, view(appointment));
             }
             return;
           }
