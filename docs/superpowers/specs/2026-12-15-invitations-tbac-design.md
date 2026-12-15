@@ -121,8 +121,12 @@ body `InvitationAcceptRequest` (`token`, `password`; any other field, e.g. `role
 3. It is invalid if it is unknown, accepted, revoked, expired (database clock), or its inviter is no
    longer an active, not deleted `ADMIN`. The inviter's row is read `FOR SHARE`, so a concurrent
    demotion or deactivation of the inviter (which takes `FOR NO KEY UPDATE`) either finishes first
-   and is seen, or waits until this acceptance has committed. Lock order: invitation, then inviter;
-   the user management never locks invitations, so the two cannot deadlock. Every case gives the same `400 INVALID_INVITATION` body
+   and is seen, or waits until this acceptance has committed. Lock order: inviter, then invitation
+   (amended during implementation: the spec's first order, invitation then inviter, deadlocked
+   against creating an invitation, which locks the admins and then the e-mail's invitations; see
+   `test_accepting_while_the_email_is_invited_again_never_deadlocks`). Demoting or deactivating
+   an admin revokes their open invitations after the admin locks, the same order (amended after
+   the final review, so a reinstated admin's invitations stay void). Every case gives the same `400 INVALID_INVITATION` body
    and is audited as `INVITATION_ACCEPTED` `FAILURE` with target `invitation:<id>` if known and
    `reason` one of `UNKNOWN`, `USED`, `REVOKED`, `EXPIRED`, `INVITER_INACTIVE`.
 4. `is_common_password(password, email=invitation.email)`: `422 PASSWORD_TOO_COMMON`, like
@@ -166,7 +170,7 @@ grant, no IP, details `expiresAt`) and sets `expiry_logged_at = now()`. `SKIP LO
 make sure each event is written exactly once, also with several pods.
 
 It runs in requests that commit: `GET /auth/me` (every role, every state; the frontend calls it on
-every page load), A19, and A10/A12 after the grant check passed. On a refused request the event is
+every page load), A19, and A10/A12 before the grant check (for every role). On a refused request the event is
 rolled back with it and written by the next one. The event's own timestamp is when it was written;
 `details.expiresAt` says when the grant really ended. If no one calls these endpoints, the event
 waits; that is the accepted price of having no job.

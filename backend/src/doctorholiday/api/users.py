@@ -175,6 +175,14 @@ def _done(
     return User.of(target, mfa_enabled=users.is_mfa_enabled(db, target.id))
 
 
+def _revoke_invitations_of(db: DbSession, target: UserRow) -> None:
+    """An admin who is demoted or deactivated loses their open invitations for good (BR-14), so
+    an invitation made while the account was compromised does not come back with the account."""
+    revoked = invitations.revoke_by_inviter(db, target.id)
+    if revoked:
+        logger.info("invitations revoked", extra={"userId": str(target.id), "count": revoked})
+
+
 def _end_sessions(db: DbSession, response: Response, *, admin: UserRow, target: UserRow) -> None:
     """Delete every session of the target (role assignment rule 5). If that includes the caller's
     own, the response clears the cookie as well."""
@@ -249,6 +257,8 @@ def change_role(
     old_role = target.role
     target.role = new_role
     db.flush()
+    if old_role is Role.ADMIN:
+        _revoke_invitations_of(db, target)
     _end_sessions(db, response, admin=admin, target=target)
     return _done(
         db,
@@ -295,6 +305,8 @@ def deactivate_user(
 
     target.is_active = False
     db.flush()
+    if target.role is Role.ADMIN:
+        _revoke_invitations_of(db, target)
     _end_sessions(db, response, admin=admin, target=target)
     return _done(
         db, request, response, admin=admin, action=AuditAction.USER_DEACTIVATED, target=target

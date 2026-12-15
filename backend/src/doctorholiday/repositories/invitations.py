@@ -37,6 +37,23 @@ def revoke_open(session: Session, email: str) -> int:
     return result.rowcount
 
 
+def revoke_by_inviter(session: Session, inviter_id: uuid.UUID) -> int:
+    """Revoke every open invitation the admin created, when the admin is demoted or deactivated
+    (BR-14): the invitations stay void even if the admin is reinstated later. Called under the
+    user-management locks (admins, then the target), so the order is admins, target, invitations,
+    as when an invitation is created; returns how many."""
+    result = session.execute(
+        update(Invitation)
+        .where(
+            Invitation.invited_by_id == inviter_id,
+            Invitation.accepted_at.is_(None),
+            Invitation.revoked_at.is_(None),
+        )
+        .values(revoked_at=func.now())
+    )
+    return result.rowcount
+
+
 def create_invitation(
     session: Session,
     *,

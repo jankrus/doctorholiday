@@ -438,9 +438,25 @@ def test_the_new_account_must_enrol_mfa(admin_client: TestClient, guest: TestCli
 
 
 def test_concurrent_accepts_create_one_account(
-    admin_client: TestClient, new_client: Callable[[], TestClient], db_engine: Engine
+    admin_client: TestClient, api_app: FastAPI, db_engine: Engine
 ) -> None:
-    clients = [new_client(), new_client()]
+    # Two IPs, so the per-IP rate-limit row does not already serialise the two requests: only
+    # the lock on the invitation does.
+    with ExitStack() as stack:
+        clients = [
+            contract.install(
+                stack.enter_context(
+                    TestClient(api_app, base_url="https://testserver", client=(f"10.254.{n}.1", 1))
+                )
+            )
+            for n in range(2)
+        ]
+        _accept_concurrently(clients, admin_client, db_engine)
+
+
+def _accept_concurrently(
+    clients: list[TestClient], admin_client: TestClient, db_engine: Engine
+) -> None:
     for _ in range(10):
         invitation = invited(admin_client)
 
@@ -567,3 +583,32 @@ def test_accepting_while_the_email_is_invited_again_never_deadlocks(
         )
 
         assert (accepted.status_code, again.status_code) in {(201, 409), (400, 201)}
+
+
+@pytest.mark.parametrize("how", ["demoted-and-promoted", "deactivated-and-reactivated"])
+def test_an_invitation_stays_void_when_its_admin_comes_back(
+    client_as: ClientFactory,
+    make_committed_user: UserFactory,
+    guest: TestClient,
+    db_engine: Engine,
+    how: str,
+) -> None:
+    """Demoting or deactivating an admin revokes their open invitations for good: one made while
+    the account was compromised does not work again after the admin is reinstated (BR-14)."""
+    inviter, other = make_committed_user(Role.ADMIN), make_committed_user(Role.ADMIN)
+    invitation = invited(client_as(inviter), role="ADMIN")
+    manager = client_as(other)
+    if how == "demoted-and-promoted":
+        steps = [("patch", "role", {"role": "STAFF"}), ("patch", "role", {"role": "ADMIN"})]
+    else:
+        steps = [("post", "deactivate", None), ("post", "reactivate", None)]
+    for method, action, body in steps:
+        response = manager.request(
+            method.upper(), f"/api/v1/users/{inviter.id}/{action}", json=body
+        )
+        assert response.status_code == 200, response.json()
+
+    assert accept(guest, invitation["token"]).status_code == 400
+    assert invitation_row(db_engine, invitation["id"]).revoked_at is not None
+    [*_, event] = acceptance_events(db_engine, invitation["id"])
+    assert event.details == {"reason": "REVOKED"}

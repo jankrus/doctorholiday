@@ -1353,7 +1353,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Token unknown, expired or already used (`INVALID_INVITATION`). */
+            /** @description Token unknown, used, replaced, expired, or its inviting admin is no longer an active admin (`INVALID_INVITATION`). */
             400: {
                 headers: {
                     [name: string]: unknown;
