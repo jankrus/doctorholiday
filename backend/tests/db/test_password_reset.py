@@ -763,14 +763,18 @@ def test_the_eleventh_failure_from_one_ip_is_rate_limited(
     code = issue_code(as_staff, patient)
     client = anon()
 
-    failed = fail_times(client, patient.email, FAILURE_LIMIT)
+    # The failures go to an unknown e-mail, so the patient's own code stays alive and untouched.
+    failed = fail_times(client, unknown_email(), FAILURE_LIMIT)
 
     assert [response.status_code for response in failed] == [400] * FAILURE_LIMIT
-    # Locked means locked: the correct code is not even checked.
+    assert failed_attempts(db_engine, patient) == 0
+    # Locked means locked: the live, correct code is not even checked.
     locked = redeem(client, patient.email, code)
     assert_rate_limited(locked, LOCKOUT)
-    assert failed_attempts(db_engine, patient) == 5  # not touched by the locked request
+    assert failed_attempts(db_engine, patient) == 0  # not touched by the locked request
+    assert len(open_codes(db_engine, patient)) == 1  # not used up
     assert can_log_in(anon(), patient, OLD_PASSWORD)
+    assert not can_log_in(anon(), patient, NEW_PASSWORD)
     assert_rate_limited(redeem(client, patient.email, wrong_code(code)), LOCKOUT)
 
 

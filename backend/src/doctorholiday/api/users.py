@@ -47,7 +47,7 @@ from doctorholiday.models import User as UserRow
 from doctorholiday.repositories import reset_codes as reset_code_rows
 from doctorholiday.repositories import sessions, users
 from doctorholiday.repositories.audit import audit_target, record_event
-from doctorholiday.validation import Email
+from doctorholiday.validation import Email, ResetCode
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +101,7 @@ class PasswordResetCodeRequest(CamelRequest):
 class PasswordResetCodeIssued(ResponseModel):
     """`PasswordResetCodeIssued` in openapi.yaml: the only time the code is ever shown."""
 
-    code: str
+    code: ResetCode
     expires_at: UtcDatetime
 
 

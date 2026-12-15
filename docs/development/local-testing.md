@@ -224,7 +224,7 @@ scenario uses curl. The seeded accounts use `SEED_PASSWORD`, and the new passwor
 | R3 | Log in as `dev-patient-1@example.com` with the old password, then with the new one | Old password: `401 INVALID_CREDENTIALS`. New password: `200`. Any session of that patient from before R2 is gone. |
 | R4 | Repeat R2 with the same code | `400 INVALID_RESET_CODE`, the same body as for a wrong code or an unknown e-mail. |
 | R5 | Issue a new code, then send a wrong one (`aaaaa-aaaaa`) 5 times, then the right one | Every wrong try is `400`; after the fifth, the right code fails too. Issue a new one to continue. |
-| R6 | Send a wrong code for any e-mail 10 times from one machine, then an 11th | `429 RATE_LIMITED` with `Retry-After`, also for a correct code, for 15 minutes. |
+| R6 | Send wrong codes for any e-mail from one machine until the answer is `429` (failures from R4 and R5 within the last 15 minutes count too; the limit is 10) | `429 RATE_LIMITED` with `Retry-After`, also for a correct code, for 15 minutes. |
 | R7 | `SELECT action, outcome, details FROM audit_events WHERE action IN ('PASSWORD_RESET_CODE_ISSUED','PASSWORD_RESET') ORDER BY timestamp DESC LIMIT 10;` | `PASSWORD_RESET_CODE_ISSUED` with the staff account as actor; `PASSWORD_RESET` `SUCCESS` and `FAILURE` with `details.reason`; never a code, e-mail or password. |
 
 Not testable yet: a user with MFA lands in `MFA_PENDING` after a reset. Today the tests only check that the MFA data is

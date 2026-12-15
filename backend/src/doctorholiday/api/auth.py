@@ -11,7 +11,7 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from doctorholiday.api.common import NO_STORE, CamelRequest, client_ip
@@ -67,7 +67,14 @@ from doctorholiday.repositories import (
 from doctorholiday.repositories import reset_codes as reset_code_rows
 from doctorholiday.repositories.audit import audit_target, record_event
 from doctorholiday.repositories.errors import EmailAlreadyRegisteredError
-from doctorholiday.validation import DisplayName, Email, NewPassword, Password, RequestModel
+from doctorholiday.validation import (
+    DisplayName,
+    Email,
+    NewPassword,
+    Password,
+    RequestModel,
+    ResetCode,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -92,11 +99,9 @@ class PasswordChangeRequest(RequestModel):
 
 class PasswordResetRequest(CamelRequest):
     email: Email
-    # The contract's ResetCode. A code in another form (upper case, with a space) is a `422`
-    # before anything is looked up, so it counts as no attempt.
-    code: Annotated[
-        str, StringConstraints(pattern=r"^[a-z2-7]{5}-[a-z2-7]{5}$", min_length=11, max_length=11)
-    ]
+    # A code in another form (upper case, with a space) is a `422` before anything is looked up,
+    # so it counts as no attempt.
+    code: ResetCode
     new_password: NewPassword
 
 
