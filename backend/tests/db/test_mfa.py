@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pyotp
@@ -23,6 +24,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from pydantic import SecretStr
 from sqlalchemy import Engine, select, update
+from sqlalchemy import text as sql
 from sqlalchemy.orm import Session
 
 from doctorholiday.auth import secret_box, totp
@@ -126,8 +128,12 @@ def credential_of(engine: Engine, user: User) -> Credential:
         return session.get_one(Credential, user.id)
 
 
+def enroll(client: TestClient, password: str = PASSWORD) -> Response:
+    return client.post("/api/v1/auth/mfa/enroll", json={"password": password})
+
+
 def enrol(client: TestClient) -> dict[str, str]:
-    response = client.post("/api/v1/auth/mfa/enroll")
+    response = enroll(client)
     assert response.status_code == 200, response.json()
     return response.json()
 
@@ -244,6 +250,33 @@ def test_staff_must_enrol_again_after_admin_mfa_reset(
     assert login_as(new_client(), user).json() == {"state": "MFA_ENROLLMENT_REQUIRED"}
 
 
+V007 = Path(__file__).parents[2] / "migrations" / "V007__end_practice_sessions_without_mfa.sql"
+
+
+def test_migration_ends_practice_sessions_from_before_mfa(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    """Sessions created before #21 never went through `login_state`: a practice account without
+    MFA must not keep an `ACTIVE` one (BR-05, #207 review). Everything else stays."""
+    staff, admin = make_user(Role.STAFF), make_user(Role.ADMIN)
+    doctor, patient = make_user(Role.DOCTOR), make_user(Role.PATIENT)
+    enable_mfa(db_engine, settings, doctor)
+    ended = [client_as(staff), client_as(admin)]
+    kept = [
+        client_as(doctor),
+        client_as(patient),
+        client_as(staff, SessionState.MFA_ENROLLMENT_REQUIRED),
+    ]
+
+    with Session(db_engine) as session, session.begin():
+        session.execute(sql(V007.read_text(encoding="utf-8")))
+
+    for client in ended:
+        assert session_row(db_engine, client.cookies[COOKIE_NAME]) is None
+    for client in kept:
+        assert session_row(db_engine, client.cookies[COOKIE_NAME]) is not None
+
+
 # ---------- Enrolment (A05, BR-06) ----------
 
 
@@ -310,7 +343,7 @@ def test_enrol_with_mfa_enabled_is_409(
     user = make_user(Role.STAFF)
     secret = enable_mfa(db_engine, settings, user)
 
-    response = client_as(user).post("/api/v1/auth/mfa/enroll")
+    response = enroll(client_as(user))
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "MFA_ALREADY_ENABLED"
@@ -331,7 +364,7 @@ def test_enrol_in_mfa_pending_is_mfa_required(
     user = make_user(Role.STAFF)
     enable_mfa(db_engine, settings, user)
 
-    response = client_as(user, SessionState.MFA_PENDING).post("/api/v1/auth/mfa/enroll")
+    response = enroll(client_as(user, SessionState.MFA_PENDING))
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "MFA_REQUIRED"
@@ -359,11 +392,71 @@ def test_enrol_does_not_change_the_session(
     client = client_as(make_user(Role.STAFF), SessionState.MFA_ENROLLMENT_REQUIRED)
     cookie = client.cookies[COOKIE_NAME]
 
-    response = client.post("/api/v1/auth/mfa/enroll")
+    response = enroll(client)
 
     assert COOKIE_NAME not in response.cookies
     assert client.cookies[COOKIE_NAME] == cookie
     assert client.get("/api/v1/auth/me").json() == {"state": "MFA_ENROLLMENT_REQUIRED"}
+
+
+WRONG_PASSWORD = "not the password at all"
+
+
+@pytest.mark.parametrize(
+    ("role", "state"),
+    [(Role.STAFF, SessionState.MFA_ENROLLMENT_REQUIRED), (Role.PATIENT, SessionState.ACTIVE)],
+)
+def test_enrol_with_a_wrong_password_is_refused(
+    client_as: SessionClientFactory,
+    make_user: UserFactory,
+    db_engine: Engine,
+    role: Role,
+    state: SessionState,
+) -> None:
+    """A stolen session cannot put the attacker's authenticator on the account (#207 review)."""
+    user = make_user(role)
+
+    response = enroll(client_as(user, state), WRONG_PASSWORD)
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "REAUTHENTICATION_FAILED"
+    assert credential_of(db_engine, user).mfa_secret_enc is None
+    [event] = audit_events(db_engine, AuditAction.MFA_ENROLLED, user)
+    assert (event.outcome, event.actor_id, event.details) == (
+        AuditOutcome.FAILURE,
+        user.id,
+        {"reason": "WRONG_PASSWORD"},
+    )
+
+
+def test_enrol_without_a_password_is_422(
+    client_as: SessionClientFactory, make_user: UserFactory, db_engine: Engine
+) -> None:
+    user = make_user(Role.STAFF)
+
+    response = client_as(user, SessionState.MFA_ENROLLMENT_REQUIRED).post("/api/v1/auth/mfa/enroll")
+
+    assert response.status_code == 422
+    assert credential_of(db_engine, user).mfa_secret_enc is None
+
+
+def test_wrong_enrol_passwords_share_the_reauthentication_limit(
+    client: TestClient, make_user: UserFactory, db_engine: Engine
+) -> None:
+    """The same per-user limit as password change and account deletion (BR-03)."""
+    user = make_user(Role.PATIENT)
+    login_as(client, user)
+    for _ in range(3):
+        assert enroll(client, WRONG_PASSWORD).status_code == 403
+    for _ in range(2):
+        wrong = {"currentPassword": WRONG_PASSWORD, "newPassword": f"{PASSWORD} and more"}
+        assert client.post("/api/v1/auth/password", json=wrong).status_code == 403
+
+    # Locked: not even the right password gets through, and nothing is stored.
+    assert_rate_limited(enroll(client), timedelta(minutes=15))
+    assert credential_of(db_engine, user).mfa_secret_enc is None
+    events = audit_events(db_engine, AuditAction.MFA_ENROLLED, user)
+    assert events[-1].details == {"reason": "RATE_LIMITED"}
 
 
 # ---------- Verification (A04, BR-05, BR-07) ----------
@@ -506,6 +599,69 @@ def test_confirmation_in_active_rotates_the_session(
     confirm_enrolment(client, db_engine)
 
     assert client.cookies[COOKIE_NAME] != before
+
+
+@pytest.mark.parametrize("role", [Role.PATIENT, Role.STAFF])
+def test_confirmation_ends_every_other_session(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine, role: Role
+) -> None:
+    """Like a password change (BR-15): a session held before MFA was enabled, e.g. by whoever
+    made the owner enable it, is gone (#207 review)."""
+    user = make_user(role)
+    client, other = new_client(), new_client()
+    login_as(client, user)
+    login_as(other, user)
+
+    confirm_enrolment(client, db_engine)
+
+    assert other.get("/api/v1/auth/me").status_code == 401
+    assert client.get("/api/v1/auth/me").json()["state"] == "ACTIVE"
+
+
+def test_login_verification_keeps_the_other_sessions(
+    new_client: ClientFactory, make_user: UserFactory, db_engine: Engine, settings: Settings
+) -> None:
+    user = make_user(Role.DOCTOR)
+    secret = enable_mfa(db_engine, settings, user)
+    first, second = pending_client(new_client, user), pending_client(new_client, user)
+    assert verify(first, code=code_now(db_engine, secret)).status_code == 200
+
+    assert verify(second, code=code_now(db_engine, secret, steps=1)).status_code == 200
+
+    assert first.get("/api/v1/auth/me").json()["state"] == "ACTIVE"
+
+
+@pytest.mark.parametrize(
+    ("role", "state"),
+    [(Role.PATIENT, SessionState.ACTIVE), (Role.STAFF, SessionState.MFA_ENROLLMENT_REQUIRED)],
+)
+def test_confirmation_keeps_the_absolute_expiry_of_the_login(
+    new_client: ClientFactory,
+    make_user: UserFactory,
+    db_engine: Engine,
+    role: Role,
+    state: SessionState,
+) -> None:
+    """The absolute timeout counts from the password login; enrolling late in the session does
+    not extend it (#207 review). Only `MFA_PENDING → ACTIVE` starts it anew."""
+    client = new_client()
+    login_as(client, make_user(role))
+    token = client.cookies[COOKIE_NAME]
+    row = session_row(db_engine, token)
+    assert row is not None
+    assert row.state is state
+    # As if the login was 7 h 50 min ago: 10 minutes are left.
+    expires_at = database_now(db_engine) + timedelta(minutes=10)
+    change_session(
+        db_engine, token, created_at=expires_at - timedelta(hours=8), expires_at=expires_at
+    )
+
+    confirm_enrolment(client, db_engine)
+
+    after = session_row(db_engine, client.cookies[COOKIE_NAME])
+    assert after is not None
+    assert after.state is SessionState.ACTIVE
+    assert after.expires_at == expires_at
 
 
 def test_wrong_code_is_400_and_session_stays_pending(
@@ -833,7 +989,7 @@ def test_mfa_audit_and_logs_never_contain_secrets(
         secret = enrol(client)["secret"]
         first = code_now(db_engine, secret)
         assert verify(client, code=first).status_code == 200
-        codes = client.post("/api/v1/auth/mfa/enroll")  # 409, audited
+        codes = enroll(client)  # 409, audited
         client.post("/api/v1/auth/logout")
         pending = pending_client(new_client, user)
         verify(pending, code=first)  # reused, 400
@@ -852,6 +1008,7 @@ def test_mfa_audit_and_logs_never_contain_secrets(
         assert secret not in text
         assert not contains_code(text, first)
         assert "aaaaa-aaaaa" not in text
+        assert PASSWORD not in text
 
 
 # ---------- Rate limit (BR-03, #76) ----------

@@ -1,11 +1,14 @@
 """TOTP MFA: enrolment (A05), verification (A04) and declining the optional offer (A36)
 (#21, BR-05, BR-06, BR-07, BR-26).
 
-- `enroll` creates a secret and returns it once; MFA stays disabled until the first valid code.
+- `enroll` asks for the password again, like a password change (BR-15), so a stolen session
+  cannot put the attacker's authenticator on the account. It creates a secret and returns it
+  once; MFA stays disabled until the first valid code.
 - `verify` has two uses, chosen by the session state, never by the request:
   `MFA_PENDING` completes a login with a TOTP code or a recovery code; `MFA_ENROLLMENT_REQUIRED`
   or `ACTIVE` with an unconfirmed secret confirms the enrolment with a TOTP code and returns ten
-  recovery codes, exactly once. Every success moves the session to `ACTIVE` under a new token.
+  recovery codes, exactly once, and ends every other session of the user. Every success moves the
+  session to `ACTIVE` under a new token; only a completed login starts the absolute timeout anew.
 
 The secret leaves the server exactly once, in the enrolment response, and is stored only
 encrypted (auth/secret_box.py). Every code check works on the locked credential row, so a code is
@@ -30,7 +33,13 @@ from doctorholiday.auth.dependencies import (
     EnrollingSession,
     require_roles,
 )
-from doctorholiday.auth.rate_limiting import RateLimiter, mfa_verification_limit, user_key
+from doctorholiday.auth.passwords import verify_password
+from doctorholiday.auth.rate_limiting import (
+    RateLimiter,
+    mfa_verification_limit,
+    reauthentication_limit,
+    user_key,
+)
 from doctorholiday.auth.secret_box import SecretBoxError
 from doctorholiday.auth.sessions import hash_token, new_token, set_session_cookie
 from doctorholiday.config import Settings
@@ -46,7 +55,7 @@ from doctorholiday.models import (
 )
 from doctorholiday.repositories import clock, mfa, sessions
 from doctorholiday.repositories.audit import audit_target, record_event
-from doctorholiday.validation import RequestModel
+from doctorholiday.validation import Password, RequestModel
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +68,10 @@ RecoveryCodeValue = Annotated[
 ]
 
 _INVALID_CODE_MESSAGE = "The code is invalid or has expired."
+
+
+class MfaEnrollRequest(RequestModel):
+    password: Password
 
 
 class MfaEnrollResponse(BaseModel):
@@ -92,14 +105,18 @@ def _locked_credential(db: Session, authenticated: Authenticated) -> Credential:
 
 @router.post("/enroll", operation_id="enrollMfa", response_model=MfaEnrollResponse)
 def enroll(
-    authenticated: EnrollingSession, request: Request, response: Response, db: DbSession
+    body: MfaEnrollRequest,
+    authenticated: EnrollingSession,
+    request: Request,
+    response: Response,
+    db: DbSession,
 ) -> object:
     settings: Settings = request.app.state.settings
     user = authenticated.user
     ip = client_ip(request)
     target = audit_target("user", user.id)
-    credential = _locked_credential(db, authenticated)
-    if credential.mfa_enabled:
+
+    def refuse(reason: str) -> None:
         record_event(
             db,
             action=AuditAction.MFA_ENROLLED,
@@ -107,8 +124,34 @@ def enroll(
             actor_id=user.id,
             target=target,
             ip=ip,
-            details={"reason": "ALREADY_ENABLED"},
+            details={"reason": reason},
         )
+
+    # The same per-user limit as password change and account deletion: all three re-check the
+    # password. Before the check: a locked user gets no further guesses, not even a correct one.
+    limiter = RateLimiter(db, (reauthentication_limit(settings), user_key(user.id)))
+    if (retry_after := limiter.retry_after()) is not None:
+        refuse("RATE_LIMITED")
+        logger.info("MFA enrolment rate limited", extra={"userId": str(user.id)})
+        return rate_limited_response(request, retry_after)
+
+    credential = _locked_credential(db, authenticated)
+    if not verify_password(credential.password_hash, body.password.get_secret_value()):
+        if locked := limiter.count():
+            logger.warning("re-authentication lockout started", extra={"scopes": locked})
+        refuse("WRONG_PASSWORD")
+        logger.info("MFA enrolment failed: re-authentication", extra={"userId": str(user.id)})
+        # Returned, not raised: raising would roll back the audit event and the counter.
+        return error_response(
+            request,
+            status.HTTP_403_FORBIDDEN,
+            ErrorCode.REAUTHENTICATION_FAILED,
+            "The password is incorrect.",
+        )
+    limiter.reset(RateLimitScope.REAUTHENTICATION_USER)
+
+    if credential.mfa_enabled:
+        refuse("ALREADY_ENABLED")
         logger.info("MFA enrolment refused: already enabled", extra={"userId": str(user.id)})
         # Returned, not raised: raising would roll back the audit event.
         return error_response(
@@ -259,6 +302,11 @@ def verify(
             step=step,
             code_hashes=[recovery_codes.hash_code(code) for code in new_codes],
         )
+        # Like a password change (BR-15): a session held before MFA was enabled, maybe by whoever
+        # made the owner enable it, ends now. Only this one goes on, under a new token.
+        sessions.delete_other_sessions(
+            db, user_id=user.id, keep_token_hash=authenticated.session.token_hash
+        )
         audit(AuditOutcome.SUCCESS, {"stage": "CONFIRMED"})
         logger.info("MFA enabled", extra={"userId": str(user.id)})
     elif step is not None:
@@ -280,7 +328,12 @@ def verify(
         expected_state=authenticated.session.state,
         new_token_hash=hash_token(token),
         state=SessionState.ACTIVE,
-        absolute_timeout=timedelta(minutes=settings.session_absolute_timeout_minutes),
+        # A completed login gets the full absolute timeout, as a login without MFA does. Confirming
+        # an enrolment keeps the expiry of the password login, so a late enrolment does not
+        # extend the session.
+        absolute_timeout=(
+            timedelta(minutes=settings.session_absolute_timeout_minutes) if login else None
+        ),
     ):
         # Logged out, completed by a concurrent request or expired while this one waited for the
         # locks. Raised, so the transaction rolls back: no recovery code is used up, no success is
