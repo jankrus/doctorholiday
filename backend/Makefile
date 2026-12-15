@@ -13,6 +13,9 @@ install: ## Create .venv with the exact versions from uv.lock
 test: ## Run the test suite
 	$(UV_RUN) pytest
 
+test-security: ## Run only the tests that name a security requirement (marker sr, #22)
+	$(UV_RUN) pytest -m sr
+
 lint: ## Check lint and formatting (no changes)
 	$(UV_RUN) ruff check .
 	$(UV_RUN) ruff format --check .
