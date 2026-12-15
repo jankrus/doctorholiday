@@ -61,6 +61,9 @@ class Settings(DatabaseSettings):
     # long after the login (absolute), whatever the activity.
     session_idle_timeout_minutes: int = Field(default=30, ge=1, le=1440)
     session_absolute_timeout_minutes: int = Field(default=480, ge=1, le=10080)
+    # A login that still waits for its MFA code (MFA_PENDING) ends this long after the password at
+    # the latest (#21): a stolen password gets only a short window to guess codes in.
+    session_mfa_pending_timeout_minutes: int = Field(default=5, ge=1, le=5)
     # Rate limiting (BR-03, auth/rate_limiting.py). Login: this many failed logins per e-mail
     # address or per client IP within the window lock that key for the lockout time. The IP limit
     # is higher because a practice or household shares one IP behind NAT.

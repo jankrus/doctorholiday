@@ -84,6 +84,7 @@ Read only from environment variables and validated at startup (`src/doctorholida
 | `LOG_LEVEL` | no (`INFO`) | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 | `SESSION_IDLE_TIMEOUT_MINUTES` | no (30) | 1-1440; a session ends after this long without a request |
 | `SESSION_ABSOLUTE_TIMEOUT_MINUTES` | no (480) | 1-10080, at least the idle timeout; a session ends this long after the login |
+| `SESSION_MFA_PENDING_TIMEOUT_MINUTES` | no (5) | 1-5; a login that still waits for its MFA code (`MFA_PENDING`) ends this long after the password |
 | `LOGIN_MAX_FAILURES_PER_ACCOUNT` | no (5) | 1-100; failed logins per e-mail address within the window before it is locked |
 | `LOGIN_MAX_FAILURES_PER_IP` | no (20) | 1-1000; failed logins per client IP within the window before it is locked |
 | `LOGIN_FAILURE_WINDOW_MINUTES` | no (15) | 1-1440; how long failed logins are counted |

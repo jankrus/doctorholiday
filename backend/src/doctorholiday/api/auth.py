@@ -1,8 +1,9 @@
 """Register, login, logout, the current session, password change and deletion of the own patient
 account (A01, A03, A06, A22, A23, A24).
 
-The first successful login while no admin exists becomes ADMIN (#15). Not here yet: MFA, CSRF
-protection, invitations. Search for MVP-TEMP to find the temporary shortcuts.
+The first successful login while no admin exists becomes ADMIN (#15). Login starts the session in
+the state BR-05 demands (MFA_PENDING, MFA_ENROLLMENT_REQUIRED or ACTIVE); the MFA endpoints are in
+api/mfa.py (#21). Not here yet: CSRF protection, invitations.
 """
 
 import logging
@@ -21,6 +22,7 @@ from doctorholiday.auth.dependencies import (
     reject_session,
     require_roles,
 )
+from doctorholiday.auth.mfa import login_state
 from doctorholiday.auth.passwords import (
     hash_password,
     is_common_password,
@@ -110,7 +112,7 @@ class SessionInfo(BaseModel):
     setup_required: bool | None = Field(default=None, serialization_alias="setupRequired")
 
 
-def _rate_limited(request: Request, retry_after: int) -> Response:
+def rate_limited_response(request: Request, retry_after: int) -> Response:
     # Returned, not raised, like a failed login: raising would roll back the audit event.
     return error_response(
         request,
@@ -121,7 +123,7 @@ def _rate_limited(request: Request, retry_after: int) -> Response:
     )
 
 
-def _session_info(db: Session, state: SessionState, user: User) -> SessionInfo:
+def session_info(db: Session, state: SessionState, user: User) -> SessionInfo:
     if state is not SessionState.ACTIVE:
         return SessionInfo(state=state)
     credential = users.get_credential(db, user.id)
@@ -160,7 +162,7 @@ def register(body: RegisterRequest, request: Request, db: DbSession) -> Response
             details={"reason": "RATE_LIMITED"},
         )
         logger.info("registration rate limited")
-        return _rate_limited(request, retry_after)
+        return rate_limited_response(request, retry_after)
     if limiter.count():
         logger.warning("registration lockout started")
 
@@ -236,7 +238,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: DbSessio
             details={"reason": "RATE_LIMITED"},
         )
         logger.info("login rate limited")
-        return _rate_limited(request, retry_after)
+        return rate_limited_response(request, retry_after)
 
     password = body.password.get_secret_value()
     if user is None:
@@ -297,19 +299,22 @@ def login(body: LoginRequest, request: Request, response: Response, db: DbSessio
             ip=ip,
         )
         logger.warning("first admin bootstrapped", extra={"userId": str(user.id)})
-        # TODO(#21): the new admin must enrol MFA before any other action, i.e. this session
-        # starts in MFA_ENROLLMENT_REQUIRED instead of ACTIVE.
 
     token = new_token()
-    # MVP-TEMP: always ACTIVE. With MFA (#21), staff roles start in MFA_ENROLLMENT_REQUIRED and
-    # accounts with MFA in MFA_PENDING (BR-05).
-    state = SessionState.ACTIVE
+    # After the bootstrap, so a new admin must enrol MFA before anything else (BR-05). The
+    # password alone only reaches MFA_PENDING once MFA is enabled, and that session is short.
+    state = login_state(user.role, mfa_enabled=credential.mfa_enabled)
+    timeout = (
+        settings.session_mfa_pending_timeout_minutes
+        if state is SessionState.MFA_PENDING
+        else settings.session_absolute_timeout_minutes
+    )
     sessions.create_session(
         db,
         token_hash=hash_token(token),
         user_id=user.id,
         state=state,
-        absolute_timeout=timedelta(minutes=settings.session_absolute_timeout_minutes),
+        absolute_timeout=timedelta(minutes=timeout),
     )
     record_event(
         db,
@@ -322,7 +327,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: DbSessio
     logger.info("login succeeded", extra={"userId": str(user.id)})
     set_session_cookie(response, token)
     response.headers.update(NO_STORE)
-    return _session_info(db, state, user)
+    return session_info(db, state, user)
 
 
 @router.post("/logout", operation_id="logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -349,7 +354,7 @@ def logout(authenticated: CurrentSession, request: Request, db: DbSession) -> Re
 )
 def me(authenticated: CurrentSession, response: Response, db: DbSession) -> SessionInfo:
     response.headers.update(NO_STORE)
-    return _session_info(db, authenticated.session.state, authenticated.user)
+    return session_info(db, authenticated.session.state, authenticated.user)
 
 
 @router.post("/password", operation_id="changePassword", status_code=status.HTTP_204_NO_CONTENT)
@@ -376,7 +381,7 @@ def change_password(
             details={"reason": "RATE_LIMITED"},
         )
         logger.info("password change rate limited", extra={"userId": str(user.id)})
-        return _rate_limited(request, retry_after)
+        return rate_limited_response(request, retry_after)
 
     credential = users.get_credential(db, user.id)
     if credential is None or not verify_password(
@@ -459,7 +464,7 @@ def delete_own_account(
             details={"reason": "RATE_LIMITED"},
         )
         logger.info("account deletion rate limited", extra={"userId": str(user.id)})
-        return _rate_limited(request, retry_after)
+        return rate_limited_response(request, retry_after)
 
     credential = users.get_credential(db, user.id)
     if credential is None or not verify_password(
