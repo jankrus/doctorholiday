@@ -285,12 +285,17 @@ def _own_appointment(db: Session, user: User, appointment_id: uuid.UUID) -> Appo
     """The appointment, locked; `404` if unknown or, for a PATIENT, someone else's (IDOR).
 
     For a PATIENT both are audited (`hidden_object`); the practice may act on every appointment,
-    so for them an unknown ID is a plain `404`."""
+    so for them an unknown ID is a plain `404`. A PATIENT's ownership is checked before the lock:
+    if the lock came first, a foreign appointment that the practice holds locked would answer only
+    once their transaction ends, so the delay would show that the ID exists, and a patient could
+    hold up other people's bookings."""
+    if user.role is Role.PATIENT:
+        unlocked = appointments.get_appointment(db, appointment_id)
+        if unlocked is None or unlocked.patient_id != user.id:
+            raise hidden_object(
+                user.id, kind="appointment", object_id=appointment_id, exists=unlocked is not None
+            )
     row = appointments.lock_appointment(db, appointment_id)
-    if user.role is Role.PATIENT and (row is None or row.patient_id != user.id):
-        raise hidden_object(
-            user.id, kind="appointment", object_id=appointment_id, exists=row is not None
-        )
     if row is None:
         raise not_found()
     return row

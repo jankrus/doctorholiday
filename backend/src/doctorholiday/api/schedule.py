@@ -114,9 +114,10 @@ class AbsenceCreateRequest(CamelRequest):
 def schedule_doctor(db: Session, user: User, doctor_id: uuid.UUID, *, lock: bool = False) -> User:
     """The doctor whose schedule `user` may manage, else `404` (BR-08, BR-12, footnote 6)."""
     # Checked against the session, never the request: a doctor gets 404 for every other ID,
-    # audited; the lookup without a lock only tells another doctor from an unknown ID.
+    # audited; the lookup without a lock only tells an existing account (of any role or status)
+    # from an unknown ID, so a probe of a real patient or staff ID is not logged as a typo.
     if user.role is Role.DOCTOR and doctor_id != user.id:
-        exists = users.get_active_doctor(db, doctor_id) is not None
+        exists = users.get_user(db, doctor_id) is not None
         raise hidden_object(user.id, kind="user", object_id=doctor_id, exists=exists)
     doctor = users.get_active_doctor(db, doctor_id, lock=lock)
     if doctor is None:

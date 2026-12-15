@@ -122,7 +122,7 @@ The three remaining categories are not implemented as dedicated, threat-driven c
 | TH-50, TH-75 | Pool limits, bookings serialised per doctor | SR-03 |
 | TH-15, TH-68 | Ingress rate-limit annotations | SR-11 |
 
-**Residual risk.** A determined flood or a failed node makes the application unavailable until it restarts; the single database is a single point of failure. Rated Low to Medium for a local demo. **In production:** WAF and rate limiting at the edge, horizontal scaling with several replicas, a replicated database, load tests and alerting.
+**Residual risk.** A determined flood or a failed node makes the application unavailable until it restarts; the single database is a single point of failure. Every denied request writes one `ACCESS_DENIED` event (#100) and only the ingress limit per client IP bounds them, so a logged-in user can grow the append-only audit table; the actor of every row is known, so the account can be deactivated. Rated Low to Medium for a local demo. **In production:** WAF and rate limiting at the edge, a per-user limit on denied requests, horizontal scaling with several replicas, a replicated database, load tests and alerting.
 
 ## 4. Consistency with stride.md
 

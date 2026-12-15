@@ -11,6 +11,7 @@ and the request's own writes are still rolled back. Which denials count:
 - a patient booking for someone else (`403 FORBIDDEN`, `reason: BOOK_FOR_OTHERS`).
 """
 
+import threading
 import uuid
 from collections.abc import Iterator
 from datetime import date, time, timedelta
@@ -213,6 +214,44 @@ def test_a_patient_acting_on_a_foreign_appointment_is_audited_and_changes_nothin
     assert audit_events(db_engine, AuditAction.APPOINTMENT_RESCHEDULED, target) == []
 
 
+@pytest.mark.parametrize("action", ["cancel", "reschedule"])
+def test_a_patient_gets_the_foreign_404_without_waiting_for_the_practices_lock(
+    client_as: ClientFactory,
+    make_committed_user: UserFactory,
+    doctor: User,
+    monday: date,
+    db_engine: Engine,
+    action: str,
+) -> None:
+    """Ownership is checked before `FOR UPDATE`: a foreign appointment that the practice holds
+    locked answers as fast as an unknown ID, so the delay does not show that it exists (#215)."""
+    patient_a, patient_b = make_committed_user(), make_committed_user()
+    foreign = book(db_engine, doctor, patient_b, at(monday, 8))
+    body = {"startsAt": iso(at(monday, 9))} if action == "reschedule" else None
+    client = client_as(patient_a)
+    responses: list[Any] = []
+
+    with Session(db_engine) as practice, practice.begin():
+        # The practice is rescheduling the appointment: its row stays locked until the end.
+        practice.execute(select(Appointment).where(Appointment.id == foreign.id).with_for_update())
+        request = threading.Thread(
+            target=lambda: responses.append(
+                client.post(f"/api/v1/appointments/{foreign.id}/{action}", json=body)
+            )
+        )
+        request.start()
+        request.join(timeout=5)
+        answered_while_locked = not request.is_alive()
+    request.join()
+
+    assert answered_while_locked
+    [response] = responses
+    assert response.status_code == 404
+    assert error(response) == NOT_FOUND
+    [event] = denials(db_engine, patient_a)
+    assert (event.details or {})["reason"] == "FOREIGN_OBJECT"
+
+
 def test_practice_roles_get_no_denial_for_an_unknown_appointment(
     client_as: ClientFactory, make_committed_user: UserFactory, db_engine: Engine
 ) -> None:
@@ -337,6 +376,26 @@ def test_a_doctor_opening_another_doctors_schedule_is_audited_once_per_request(
         (f"user:{unknown}", "UNKNOWN_OBJECT"),
     ]
     assert all((e.details or {})["operationId"] == "getDoctorSchedule" for e in events)
+
+
+def test_a_doctor_probing_any_existing_account_is_logged_as_foreign(
+    client_as: ClientFactory, make_committed_user: UserFactory, doctor: User, db_engine: Engine
+) -> None:
+    """Every existing account counts as foreign, not only active doctors: a probe of a real
+    patient, staff or deactivated doctor ID must not look like a typo in the audit log (#215)."""
+    retired = make_committed_user(Role.DOCTOR)
+    with Session(db_engine) as session, session.begin():
+        session.get_one(User, retired.id).is_active = False
+    others = [make_committed_user(), make_committed_user(Role.STAFF), retired]
+    client = client_as(doctor)
+
+    responses = [client.get(f"/api/v1/doctors/{other.id}/schedule") for other in others]
+
+    assert all(response.status_code == 404 for response in responses)
+    assert all(error(response) == NOT_FOUND for response in responses)
+    assert [(e.target, (e.details or {})["reason"]) for e in denials(db_engine, doctor)] == [
+        (f"user:{other.id}", "FOREIGN_OBJECT") for other in others
+    ]
 
 
 def test_a_doctor_deleting_another_doctors_absence_is_audited_and_changes_nothing(
