@@ -16,6 +16,7 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   INVALID_MFA_CODE: 'Der Code ist ungültig oder abgelaufen. Bitte versuchen Sie es erneut.',
   MFA_REQUIRED: 'Bitte bestätigen Sie zuerst Ihre Anmeldung mit dem zweiten Faktor.',
   MFA_ALREADY_ENABLED: 'Die Zwei-Faktor-Authentifizierung ist bereits eingerichtet.',
+  REAUTHENTICATION_FAILED: 'Das Passwort ist falsch.',
   MFA_NOT_ENABLED:
     'Die Zwei-Faktor-Authentifizierung ist nicht eingerichtet. Bitte starten Sie die Einrichtung neu.',
   FORBIDDEN: 'Dazu sind Sie nicht berechtigt.',

@@ -31,6 +31,15 @@ async function typeCode(label: string, code: string) {
 
 const codeBoxes = () => screen.getAllByLabelText(/^Ziffer \d von 6$/);
 
+const PASSWORD = 'correct horse battery staple';
+
+/** The enrolment starts only with the password (re-authentication, #21). */
+async function startEnrolment(button: string, password = PASSWORD) {
+  const user = userEvent.setup();
+  if (password) await user.type(await screen.findByLabelText('Passwort'), password);
+  await user.click(await screen.findByRole('button', { name: button }));
+}
+
 describe('MFA login challenge', () => {
   function renderChallenge(verify: (body: unknown) => Response) {
     const sent: unknown[] = [];
@@ -99,15 +108,20 @@ describe('MFA login challenge', () => {
 
 describe('MFA enrolment', () => {
   function renderEnrolment(confirm: () => Response) {
+    const enrolments: unknown[] = [];
     const fetchMock = stubSession(
       { state: 'MFA_ENROLLMENT_REQUIRED' },
       {
-        '/api/v1/auth/mfa/enroll': () =>
-          Response.json({
+        '/api/v1/auth/mfa/enroll': async (request) => {
+          const body = await request.json();
+          enrolments.push(body);
+          if (body.password !== PASSWORD) return apiError('REAUTHENTICATION_FAILED', 403);
+          return Response.json({
             secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
             otpauthUri:
               'otpauth://totp/Doctor%20Holiday:admin%40example.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Doctor%20Holiday',
-          }),
+          });
+        },
         '/api/v1/auth/mfa/verify': async (_, setSession) => {
           const response = confirm();
           if (response.ok) setSession((await response.clone().json()).session);
@@ -115,7 +129,7 @@ describe('MFA enrolment', () => {
         },
       },
     );
-    return { router: renderRoute('/mfa'), fetchMock };
+    return { router: renderRoute('/mfa'), fetchMock, enrolments };
   }
 
   const confirmed = () =>
@@ -125,19 +139,38 @@ describe('MFA enrolment', () => {
     });
 
   async function startAndConfirm(code = '123456') {
-    await userEvent.click(await screen.findByRole('button', { name: 'Einrichtung starten' }));
+    await startEnrolment('Einrichtung starten');
     const user = await typeCode('Bestätigungscode', code);
     await user.click(screen.getByRole('button', { name: 'Bestätigen und aktivieren' }));
   }
 
   it('shows the QR code and the key for manual entry', async () => {
-    renderEnrolment(confirmed);
-    await userEvent.click(await screen.findByRole('button', { name: 'Einrichtung starten' }));
+    const { enrolments } = renderEnrolment(confirmed);
+    await startEnrolment('Einrichtung starten');
 
     expect(
       await screen.findByRole('img', { name: 'QR-Code für die Authenticator-App' }),
     ).toBeInTheDocument();
     expect(screen.getByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeInTheDocument();
+    expect(enrolments).toEqual([{ password: PASSWORD }]);
+  });
+
+  it('stays at the start after a wrong password and clears the field', async () => {
+    renderEnrolment(confirmed);
+    await startEnrolment('Einrichtung starten', 'wrong password');
+
+    expect(await findToast()).toHaveTextContent('Das Passwort ist falsch.');
+    expect(screen.queryByRole('img', { name: /QR-Code/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Passwort')).toHaveFocus());
+    expect(screen.getByLabelText('Passwort')).toHaveValue('');
+  });
+
+  it('asks for the password before sending anything', async () => {
+    const { enrolments } = renderEnrolment(confirmed);
+    await startEnrolment('Einrichtung starten', '');
+
+    expect(await screen.findByText('Bitte geben Sie Ihr Passwort ein.')).toBeInTheDocument();
+    expect(enrolments).toEqual([]);
   });
 
   it('shows the recovery codes once and continues only after confirming they are saved', async () => {
@@ -221,7 +254,7 @@ describe('optional MFA offer for patients', () => {
 
   it('can be accepted and ends with the recovery codes', async () => {
     const { router } = renderOffer();
-    await userEvent.click(await screen.findByRole('button', { name: 'Zweiten Faktor einrichten' }));
+    await startEnrolment('Zweiten Faktor einrichten');
     const user = await typeCode('Bestätigungscode', '123456');
     await user.click(screen.getByRole('button', { name: 'Bestätigen und aktivieren' }));
     await screen.findByRole('list', { name: 'Wiederherstellungscodes' });
