@@ -4,8 +4,9 @@
 - `ActiveUser`: the user of an `ACTIVE` session; every other endpoint that needs a login uses
   this one (e.g. bookings, #17). Other states get `403 MFA_REQUIRED`.
 - `require_roles(...)`: an `ActiveUser` whose role is one of the given ones, else `403 FORBIDDEN`
-  (RBAC, `x-roles` in openapi.yaml). Object-level checks ("own only") stay in the endpoint,
-  which answers `404` for foreign objects.
+  (RBAC, `x-roles` in openapi.yaml), audited as `ACCESS_DENIED` (BR-19) through
+  `AccessDeniedError` and its handler `audit_access_denied`. Object-level checks
+  ("own only") stay in the endpoint, which answers `404` for foreign objects.
 - `reject_session`: for register and login, which only callers without a session may use.
 - `public`: for the probes, which need no login.
 
@@ -15,20 +16,25 @@ route has none, so a new endpoint without an explicit rule never goes live.
 """
 
 import logging
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request, status
-from sqlalchemy.orm import Session
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 
+from doctorholiday.api.common import client_ip
 from doctorholiday.auth.sessions import hash_token, token_from_cookie
 from doctorholiday.config import Settings
 from doctorholiday.db import DbSession
-from doctorholiday.errors import ApiError, ErrorCode, forbidden
-from doctorholiday.models import Role, SessionState, User, UserSession
+from doctorholiday.errors import FORBIDDEN_MESSAGE, ApiError, ErrorCode, error_response
+from doctorholiday.models import AuditAction, AuditOutcome, Role, SessionState, User, UserSession
 from doctorholiday.repositories import sessions, users
+from doctorholiday.repositories.audit import record_event
 
 logger = logging.getLogger(__name__)
 
@@ -54,11 +60,17 @@ def _authenticate(request: Request, db: Session) -> Authenticated | None:
     if token is None:
         return None
     settings: Settings = request.app.state.settings
-    user_session = sessions.refresh_session(
-        db,
-        token_hash=hash_token(token),
-        idle_timeout=timedelta(minutes=settings.session_idle_timeout_minutes),
-    )
+    # Check and refresh in a short transaction of their own, committed at once: the refresh locks
+    # the session row, and held until the request ends, that lock would deadlock with an admin
+    # action that deletes this user's sessions while the request waits for one of its locks, e.g.
+    # two admins demoting each other (#18). A failed request still counts as activity.
+    session_factory: sessionmaker[Session] = request.app.state.session_factory
+    with session_factory() as refresh, refresh.begin():
+        user_session = sessions.refresh_session(
+            refresh,
+            token_hash=hash_token(token),
+            idle_timeout=timedelta(minutes=settings.session_idle_timeout_minutes),
+        )
     if user_session is None:
         return None
     user = users.get_user(db, user_session.user_id)
@@ -93,8 +105,55 @@ _marked(_require_active_user, _LOGGED_IN)
 ActiveUser = Annotated[User, Depends(_require_active_user)]
 
 
-def require_roles(*allowed: Role) -> Callable[[User], User]:
-    """Dependency: the active user if their role is allowed, else `403 FORBIDDEN`.
+class AccessDeniedError(ApiError):
+    """`403 FORBIDDEN`, audited as `ACCESS_DENIED` (BR-19) by `audit_access_denied`.
+
+    Carries IDs only, never database rows: by the time the handler runs, the request transaction
+    is rolled back and its session closed. `reason` and `target` are optional details.
+    """
+
+    def __init__(
+        self, actor_id: uuid.UUID, *, reason: str | None = None, target: str | None = None
+    ) -> None:
+        super().__init__(status.HTTP_403_FORBIDDEN, ErrorCode.FORBIDDEN, FORBIDDEN_MESSAGE)
+        self.actor_id = actor_id
+        self.reason = reason
+        self.target = target
+
+
+def audit_access_denied(request: Request, exc: AccessDeniedError) -> JSONResponse:
+    """Exception handler for `AccessDeniedError`: write the event, then answer `403`.
+
+    It runs once the request transaction (DbSession, scope="function") has been rolled back and
+    its connection returned to the pool, so the event outlives the rollback and a denied request
+    never holds two connections at once: a flood of denied requests cannot exhaust the pool and
+    lose the events (#18 review). A plain `def`, so Starlette runs it in the thread pool. The
+    details name the operation (and the reason, if any), never the body. If the event cannot be
+    written, the failure is logged and the request is denied all the same.
+    """
+    route = request.scope.get("route")
+    details = {"operationId": getattr(route, "operation_id", None) or "unknown"}
+    if exc.reason is not None:
+        details["reason"] = exc.reason
+    session_factory: sessionmaker[Session] = request.app.state.session_factory
+    try:
+        with session_factory() as session, session.begin():
+            record_event(
+                session,
+                action=AuditAction.ACCESS_DENIED,
+                outcome=AuditOutcome.DENIED,
+                actor_id=exc.actor_id,
+                target=exc.target,
+                ip=client_ip(request),
+                details=details,
+            )
+    except SQLAlchemyError:
+        logger.exception("access denial not audited", extra={"userId": str(exc.actor_id)})
+    return error_response(request, exc.status_code, exc.code, exc.message)
+
+
+def require_roles(*allowed: Role) -> Callable[..., User]:
+    """Dependency: the active user if their role is allowed, else `403 FORBIDDEN`, audited.
 
     The role comes from the database row of the session's user, never from the request.
     """
@@ -103,7 +162,7 @@ def require_roles(*allowed: Role) -> Callable[[User], User]:
     def dependency(user: ActiveUser) -> User:
         if user.role not in roles:
             logger.info("role not allowed", extra={"userId": str(user.id), "role": user.role})
-            raise forbidden()
+            raise AccessDeniedError(user.id)
         return user
 
     return _marked(dependency, frozenset(role.value for role in roles))

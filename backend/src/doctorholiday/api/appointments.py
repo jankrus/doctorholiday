@@ -193,8 +193,9 @@ def book_appointment(
     patient, guest = _booking_party(db, user, body)
 
     # Lock order: the party first, then the doctor (module docstring).
-    if patient is not None:
-        users.lock_user(db, patient.id)
+    # The patient may have been deactivated or deleted since it was read (BR-13).
+    if patient is not None and not users.lock_user(db, patient.id):
+        raise not_found()
     if guest is not None:
         appointments.lock_guest_phone(db, guest.phone)
     doctor = users.get_active_doctor(db, body.doctor_id, lock=True)

@@ -61,6 +61,11 @@ def delete_other_sessions(session: Session, *, user_id: uuid.UUID, keep_token_ha
     )
 
 
+def delete_all_sessions(session: Session, *, user_id: uuid.UUID) -> None:
+    """Delete every session of the user, e.g. after a role change or deactivation (BR-15)."""
+    session.execute(delete(UserSession).where(UserSession.user_id == user_id))
+
+
 def rotate_token(session: Session, *, old_token_hash: bytes, new_token_hash: bytes) -> None:
     """Give the session a new token, so the old cookie value stops working (BR-05)."""
     session.execute(

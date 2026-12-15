@@ -1,9 +1,11 @@
 """Helpers for the schedule and appointment API tests (#17): rows written directly, committed."""
 
+import time as clock
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import Engine, select
+import pytest
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
 from doctorholiday.models import (
@@ -105,3 +107,22 @@ def new_guest() -> dict[str, str]:
     """Guest contact with a phone number of its own, so the per-phone limit (BR-24) of one test
     never affects another."""
     return {"name": "Erika Mustermann", "phone": f"+49170{uuid.uuid4().int % 10**8:08d}"}
+
+
+def wait_until_waiting_for_locks(engine: Engine, count: int = 1) -> None:
+    """Wait until `count` other sessions of the application role wait for a row lock."""
+    deadline = clock.monotonic() + 5
+    with engine.connect() as connection:
+        while clock.monotonic() < deadline:
+            waiting = connection.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE usename = current_user AND wait_event_type = 'Lock'"
+                )
+            ).scalar_one()
+            # pg_stat_activity is a snapshot per transaction: end it, or every poll sees the first.
+            connection.rollback()
+            if waiting >= count:
+                return
+            clock.sleep(0.02)
+    pytest.fail(f"{count} request(s) never waited for the first transaction")

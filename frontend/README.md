@@ -64,8 +64,8 @@ booked appointment answers `409 ABSENCE_HAS_APPOINTMENTS`, overlapping ranges `4
 The admin page (`/admin`, #177) has 26 accounts in the mock (the admin, a staff member, two doctors of which one is
 deactivated, 22 patients), so the filters and the paging have something to do. An invitation shows a random token once
 and nothing is sent; an address that is already known answers `409 CONFLICT`. A role change of a patient answers
-`409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend will
-(#18, #55). Switching the session resets the accounts.
+`409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend does
+(#18). Switching the session resets the accounts.
 
 To jump to a state directly, open one of these URLs; it redirects to the matching start page:
 
