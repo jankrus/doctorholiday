@@ -40,9 +40,39 @@ source "$(dirname "$0")/lib/api.sh"
 if [[ "$target" == "$demo_host" ]]; then api_init "$base" 127.0.0.1; else api_init "$base"; fi
 
 step() { echo "  ok  $1"; }
+# Once the first login has become the admin, a new run refuses this cluster: from then on a stop must
+# still print the accounts made so far, or nobody could ever log in as the admin.
+admin_ready=0
+admin_totp=""
+doctor_totp=""
 die() {
   echo >&2
   echo "Demo setup stopped: $1" >&2
+  if [[ "$admin_ready" == 1 ]]; then
+    cat >&2 << EOF
+
+The admin exists already, so a new make demo refuses this cluster. Shown once, note it now:
+
+  Admin    $admin_email
+           password     $admin_password
+           TOTP secret  ${admin_totp:-(MFA not confirmed: the next login enrols it again)}
+EOF
+    [[ -n "$admin_totp" ]] && echo "           otpauth URI  $admin_uri" >&2
+    if [[ -n "$doctor_totp" ]]; then
+      cat >&2 << EOF
+
+  Doctor   $doctor_email   ($doctor_name)
+           password     $doctor_password
+           TOTP secret  $doctor_totp
+           otpauth URI  $doctor_uri
+EOF
+    fi
+    cat >&2 << EOF
+
+Either log in as the admin and finish by hand (invite a doctor on the admin page), or start over
+with: make down && make up && make demo
+EOF
+  fi
   exit 1
 }
 check() { # check <description> <expected> <actual>: stops at the first unexpected answer
@@ -81,6 +111,7 @@ check "session is valid" 200 "$status"
 if [[ "$(json_field state)" != "MFA_ENROLLMENT_REQUIRED" ]]; then
   die "the first login did not become the admin (role $(json_field user.role)): somebody logged in first, so this cluster is not fresh. $admin_email stays a patient account. Start over with: make down && make up && make demo"
 fi
+admin_ready=1
 enrol_mfa admin "$admin_password"
 admin_totp="$totp_secret"
 admin_uri="$otpauth_uri"
