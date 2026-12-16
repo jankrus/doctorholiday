@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import {
   Form,
+  Link as RouterLink,
   useActionData,
   useFetcher,
   useLoaderData,
@@ -76,7 +77,7 @@ export async function adminLoader(args: LoaderFunctionArgs): Promise<AdminData |
 }
 
 export type AdminResult = {
-  done?: 'role' | 'deactivated' | 'reactivated';
+  done?: 'role' | 'deactivated' | 'reactivated' | 'mfaReset';
   /** The one-time token: it lives in this result only and is gone with the next submit or page. */
   invitation?: Invitation;
   /** The one-time password reset code (A34): in the data of the dialog's fetcher only, gone when it closes. */
@@ -87,7 +88,10 @@ export type AdminResult = {
   id?: string;
 };
 
-/** An invitation (A16), a role change (A17), a deactivation (A18), a reactivation (A33) or a reset code (A34). */
+/**
+ * An invitation (A16), a role change (A17), a deactivation (A18), a reactivation (A33), a reset code
+ * (A34) or the reset of another account's second factor (A25).
+ */
 export async function adminAction({ request }: ActionFunctionArgs): Promise<AdminResult> {
   const form = await request.formData();
   const intent = String(form.get('intent') ?? '');
@@ -121,6 +125,13 @@ export async function adminAction({ request }: ActionFunctionArgs): Promise<Admi
         ? { id, done: intent === 'deactivate' ? 'deactivated' : 'reactivated' }
         : { id, error: adminError(error, intent) };
     }
+    if (intent === 'mfaReset') {
+      // 204 has no body: success is the status, not `data`.
+      const { error, response } = await api.POST('/api/v1/users/{id}/mfa/reset', {
+        params: { path: { id } },
+      });
+      return response.ok ? { id, done: 'mfaReset' } : { id, error: adminError(error, intent) };
+    }
     if (intent === 'resetCode') {
       const email = String(form.get('email') ?? '');
       const { data, error } = await api.POST('/api/v1/users/password-reset-codes', {
@@ -143,14 +154,21 @@ function adminError(error: unknown, intent: string): string {
       return 'Das ist die letzte aktive Administration. Bitte ernennen Sie zuerst jemand anderen zur Administration.';
     case 'ROLE_CHANGE_NOT_ALLOWED':
       return 'Bei einem Patientenkonto lässt sich die Rolle nicht ändern. Konten für das Praxisteam entstehen nur über eine Einladung.';
+    case 'MFA_NOT_ENABLED':
+      return intent === 'mfaReset'
+        ? 'Für dieses Konto ist kein zweiter Faktor eingerichtet. Bitte laden Sie die Seite neu.'
+        : errorMessage(error);
     case 'NOT_FOUND':
-      return intent === 'resetCode'
-        ? 'Zu diesem Konto gibt es keinen aktiven Zugang mehr. Bitte laden Sie die Seite neu.'
-        : errorMessage(error);
+      if (intent === 'resetCode')
+        return 'Zu diesem Konto gibt es keinen aktiven Zugang mehr. Bitte laden Sie die Seite neu.';
+      if (intent === 'mfaReset')
+        return 'Dieses Konto wurde nicht gefunden. Bitte laden Sie die Seite neu.';
+      return errorMessage(error);
     case 'FORBIDDEN':
-      return intent === 'resetCode'
-        ? 'Für das eigene Konto lässt sich kein Code ausstellen.'
-        : errorMessage(error);
+      if (intent === 'resetCode') return 'Für das eigene Konto lässt sich kein Code ausstellen.';
+      if (intent === 'mfaReset')
+        return 'Den eigenen zweiten Faktor können Sie hier nicht zurücksetzen.';
+      return errorMessage(error);
     case 'CONFLICT':
       return intent === 'invite'
         ? 'Das ist so nicht möglich. Möglicherweise gibt es für diese E-Mail-Adresse schon ein Konto oder eine offene Einladung.'
@@ -164,6 +182,7 @@ const DONE_TEXT = {
   role: 'Die Rolle wurde geändert. Die Person muss sich neu anmelden.',
   deactivated: 'Das Konto wurde deaktiviert.',
   reactivated: 'Das Konto wurde wieder aktiviert.',
+  mfaReset: 'Der zweite Faktor wurde zurückgesetzt. Die Person ist abgemeldet.',
 } as const;
 
 export function AdminPage() {
@@ -175,8 +194,8 @@ export function AdminPage() {
     <Flex direction="column" gap="6">
       <PageHeader title="Verwaltung">
         Hier laden Sie Mitglieder des Praxisteams ein und verwalten alle Konten: Rolle ändern,
-        Konten deaktivieren und wieder aktivieren. Patientenkonten entstehen durch die
-        Registrierung, Konten für das Praxisteam nur durch eine Einladung.
+        Konten deaktivieren und wieder aktivieren, den zweiten Faktor zurücksetzen. Patientenkonten
+        entstehen durch die Registrierung, Konten für das Praxisteam nur durch eine Einladung.
       </PageHeader>
 
       <InviteForm result={result} />
@@ -460,6 +479,16 @@ function UserCard({ user, isMe }: { user: User; isMe: boolean }) {
         </Flex>
         <Flex gap="2" wrap="wrap">
           {PASSWORD_RESET_ENABLED && user.isActive && !isMe && <ResetCodeDialog user={user} />}
+          <Button asChild variant="soft" color="gray" size="2">
+            <RouterLink
+              to={`/admin/audit?actor=${user.id}`}
+              aria-label={`Protokoll: ${userName(user)}`}
+            >
+              Protokoll
+            </RouterLink>
+          </Button>
+          {/* Never the own account (BR-16); without a second factor there is nothing to reset. */}
+          {user.mfaEnabled && !isMe && <ActionDialog user={user} kind="mfaReset" isMe={isMe} />}
           {user.isActive && <ActionDialog user={user} kind="role" isMe={isMe} />}
           {user.isActive ? (
             <ActionDialog user={user} kind="deactivate" isMe={isMe} />
@@ -490,6 +519,12 @@ const DIALOG = {
     title: 'Konto wieder aktivieren?',
     submit: 'Konto aktivieren',
     color: undefined,
+  },
+  mfaReset: {
+    button: 'Zwei-Faktor zurücksetzen',
+    title: 'Zweiten Faktor zurücksetzen?',
+    submit: 'Zurücksetzen',
+    color: 'red',
   },
 } as const;
 
@@ -553,6 +588,8 @@ function ActionDialog({
                 `${userName(user)} kann sich danach nicht mehr anmelden, alle Anmeldungen werden beendet. Das Konto und die Daten bleiben erhalten und lassen sich wieder aktivieren.`}
               {kind === 'reactivate' &&
                 `${userName(user)} kann sich danach wieder mit der bisherigen Rolle, dem Passwort und dem zweiten Faktor anmelden.`}
+              {kind === 'mfaReset' &&
+                `Die Authenticator-App und die Wiederherstellungscodes von ${userName(user)} gelten danach nicht mehr, alle Anmeldungen werden beendet. Ein Konto des Praxisteams richtet den zweiten Faktor bei der nächsten Anmeldung neu ein. Setzen Sie ihn nur zurück, wenn Sie die Person persönlich oder telefonisch erkannt haben.`}
             </AlertDialog.Description>
             {isMe && kind !== 'reactivate' && (
               <Text as="p" size="2" color="gray">

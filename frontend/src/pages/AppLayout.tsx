@@ -39,6 +39,7 @@ type NavItem = { to: string; label: string; matches: (path: string) => boolean }
 
 const isStaffAppointments = (path: string) => path.startsWith('/staff/appointments');
 const isStaffResetCodes = (path: string) => path.startsWith('/staff/reset-codes');
+const isAdminAudit = (path: string) => path.startsWith('/admin/audit');
 
 const PRACTICE_NAV: NavItem = {
   to: '/staff',
@@ -75,7 +76,14 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   ],
   STAFF: [PRACTICE_NAV, APPOINTMENTS_NAV, ...(PASSWORD_RESET_ENABLED ? [RESET_CODES_NAV] : [])],
   DOCTOR: [PRACTICE_NAV, APPOINTMENTS_NAV],
-  ADMIN: [{ to: '/admin', label: 'Verwaltung', matches: (path) => path.startsWith('/admin') }],
+  ADMIN: [
+    {
+      to: '/admin',
+      label: 'Verwaltung',
+      matches: (path) => path.startsWith('/admin') && !isAdminAudit(path),
+    },
+    { to: '/admin/audit', label: 'Protokoll', matches: isAdminAudit },
+  ],
 };
 
 /** Shell for the app pages: brand, account menu (with logout), the role's navigation, the page. */
