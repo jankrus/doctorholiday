@@ -7,7 +7,6 @@ at most one stay open, also for concurrent requests. Rows are never deleted.
 
 import enum
 import uuid
-from datetime import timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -18,8 +17,10 @@ from doctorholiday.models import Invitation, Role
 from doctorholiday.repositories import clock, users
 from doctorholiday.repositories.errors import OpenInvitationExistsError
 
-# Must match `invitations_expiry_check` (V002).
-INVITATION_VALIDITY = timedelta(hours=72)
+# Must match `invitations_expiry_check` (V002): 72 hours, built in SQL. A `timedelta` would go out
+# as '3 days', which PostgreSQL adds by the calendar of the session time zone: 71 or 73 hours
+# across a daylight-saving change, and the check fails.
+INVITATION_VALIDITY = func.make_interval(0, 0, 0, 0, 72)  # years, months, weeks, days, hours
 
 
 def revoke_open(session: Session, email: str) -> int:

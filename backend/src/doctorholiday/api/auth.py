@@ -255,8 +255,9 @@ def accept_invitation(body: InvitationAcceptRequest, request: Request, db: DbSes
 
     Every invalid token (unknown, used, replaced, expired, or its admin no longer an active admin)
     gets the same `400`, counted per client IP (#77); the audit event keeps the reason. `409` (the
-    e-mail got an account meanwhile) and `422` need a valid token and are not counted. Refusals are
-    returned, not raised, so their audit event and the counter are kept. Does not log in.
+    e-mail got an account meanwhile) and `422` need a valid token and are not counted, so neither
+    hashes the password. Refusals are returned, not raised, so their audit event and the counter
+    are kept. Does not log in.
     """
     settings: Settings = request.app.state.settings
     ip = client_ip(request)
@@ -306,6 +307,20 @@ def accept_invitation(body: InvitationAcceptRequest, request: Request, db: DbSes
         logger.info("invitation acceptance refused", extra={"reason": reason})
         return error_response(request, status_code, code, message)
 
+    def email_taken() -> Response:
+        # Patient and staff identities stay separate: the invitation stays unused (BR-14).
+        return refuse(
+            ErrorCode.CONFLICT,
+            status.HTTP_409_CONFLICT,
+            "An account with this e-mail address exists. Please ask the practice for a new "
+            "invitation to another address.",
+            "EMAIL_TAKEN",
+        )
+
+    # Before the hash: a 409 is not counted, so it must cost no Argon2id hash, or one valid token
+    # for a taken e-mail would buy unlimited hashes. The insert still catches a concurrent account.
+    if users.get_user_by_email(db, invitation.email) is not None:
+        return email_taken()
     password = body.password.get_secret_value()
     if is_common_password(password, email=invitation.email):
         return refuse(
@@ -323,14 +338,7 @@ def accept_invitation(body: InvitationAcceptRequest, request: Request, db: DbSes
             password_hash=hash_password(password),
         )
     except EmailAlreadyRegisteredError:
-        # Patient and staff identities stay separate: the invitation stays unused (BR-14).
-        return refuse(
-            ErrorCode.CONFLICT,
-            status.HTTP_409_CONFLICT,
-            "An account with this e-mail address exists. Please ask the practice for a new "
-            "invitation to another address.",
-            "EMAIL_TAKEN",
-        )
+        return email_taken()
     invitations.mark_accepted(db, invitation, user.id)
     record_event(
         db,

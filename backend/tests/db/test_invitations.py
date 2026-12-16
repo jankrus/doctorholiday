@@ -7,7 +7,7 @@ import re
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
 
@@ -15,9 +15,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, literal, select, text, update
 from sqlalchemy.orm import Session
 
+from doctorholiday.api import auth as auth_api
 from doctorholiday.auth.sessions import hash_token, new_token
 from doctorholiday.models import (
     AuditAction,
@@ -29,6 +30,7 @@ from doctorholiday.models import (
     SessionState,
     User,
 )
+from doctorholiday.repositories import invitations
 from doctorholiday.repositories.users import create_user
 from tests import contract
 from tests.db.conftest import DUMMY_PASSWORD_HASH, ClientFactory, UserFactory
@@ -393,6 +395,40 @@ def test_an_email_taken_meanwhile_is_409_and_keeps_the_invitation(
     assert invitation_row(db_engine, invitation["id"]).accepted_at is None
     [event] = acceptance_events(db_engine, invitation["id"])
     assert event.details == {"reason": "EMAIL_TAKEN"}
+
+
+def test_a_taken_email_is_409_without_hashing_the_password(
+    admin_client: TestClient, guest: TestClient, db_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 409 is not counted (#77), so it must not cost an Argon2id hash: else one valid token for
+    a taken e-mail would buy unlimited hashes for 72 hours."""
+    invitation = invited(admin_client)
+    with Session(db_engine) as session, session.begin():
+        create_user(
+            session,
+            email=invitation["email"],
+            display_name=None,
+            role=Role.PATIENT,
+            password_hash=DUMMY_PASSWORD_HASH,
+        )
+    hashed: list[object] = []
+    monkeypatch.setattr(auth_api, "hash_password", lambda password: hashed.append(password))
+
+    for _ in range(3):
+        assert accept(guest, invitation["token"]).status_code == 409
+
+    assert hashed == []
+
+
+def test_the_validity_is_72_hours_across_a_daylight_saving_change(db_engine: Engine) -> None:
+    """`invitations_expiry_check` (V002) wants exactly 72 hours, whatever the session time zone:
+    '3 days' would be 71 hours across the change to summer time in Berlin (28 March 2027)."""
+    start = datetime(2027, 3, 26, 12, tzinfo=UTC)
+    with Session(db_engine) as session, session.begin():
+        session.execute(text("SET LOCAL timezone TO 'Europe/Berlin'"))
+        end = session.scalars(select(literal(start) + invitations.INVITATION_VALIDITY)).one()
+
+    assert end - start == timedelta(hours=72)
 
 
 def test_a_common_password_is_422(
