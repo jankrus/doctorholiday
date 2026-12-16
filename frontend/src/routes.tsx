@@ -10,6 +10,7 @@ import { AdminPage, adminAction, adminLoader } from './pages/admin/AdminPage';
 import { AuditPage, auditLoader } from './pages/admin/AuditPage';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { ForgotPasswordPage, forgotPasswordAction } from './pages/auth/ForgotPasswordPage';
+import { InvitationPage, invitationAction } from './pages/auth/InvitationPage';
 import { LoginPage, loginAction } from './pages/auth/LoginPage';
 import { MfaPage, mfaAction, mfaShouldRevalidate } from './pages/auth/MfaPage';
 import { RegisterPage, registerAction } from './pages/auth/RegisterPage';
@@ -85,6 +86,12 @@ export const routes: RouteObject[] = [
             element: <MfaPage />,
           },
           { path: 'setup', loader: setupLoader, action: setupAction, element: <SetupPage /> },
+          {
+            path: 'invitation',
+            loader: guestOnly,
+            action: invitationAction,
+            element: <InvitationPage />,
+          },
         ],
       },
       // Form target only; a direct visit goes to the start page.
