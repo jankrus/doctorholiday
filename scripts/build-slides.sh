@@ -19,13 +19,14 @@ else
   MOUNT="$PWD"
 fi
 
+# Used as ${user_args[@]+"${user_args[@]}"}: under set -u, bash 3.2 (macOS) fails on an empty array.
 user_args=()
 if [[ "$(uname -s)" == "Linux" ]]; then
   user_args=(--user "$(id -u):$(id -g)")
 fi
 
 pandoc_run() {
-  docker run --rm "${user_args[@]}" -e HOME=/tmp --tmpfs /tmp:exec \
+  docker run --rm ${user_args[@]+"${user_args[@]}"} -e HOME=/tmp --tmpfs /tmp:exec \
     -v "$MOUNT:/data" -w /data/docs/presentation "$PANDOC_IMAGE" \
     --resource-path=.:../architecture:../threat-model "$@"
 }
