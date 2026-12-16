@@ -5,6 +5,7 @@ import { logoutAction } from './auth/logout';
 import { loadSession } from './auth/session';
 import { ToastRouteSync } from './components/Toasts';
 import { AppLayout, appLayoutLoader } from './pages/AppLayout';
+import { AccountMfaPage, accountMfaLoader } from './pages/account/AccountMfaPage';
 import { AccountPage, accountAction, accountLoader } from './pages/account/AccountPage';
 import { AdminPage, adminAction, adminLoader } from './pages/admin/AdminPage';
 import { AuditPage, auditLoader } from './pages/admin/AuditPage';
@@ -12,7 +13,7 @@ import { AuthLayout } from './pages/auth/AuthLayout';
 import { ForgotPasswordPage, forgotPasswordAction } from './pages/auth/ForgotPasswordPage';
 import { InvitationPage, invitationAction } from './pages/auth/InvitationPage';
 import { LoginPage, loginAction } from './pages/auth/LoginPage';
-import { MfaPage, mfaAction, mfaShouldRevalidate } from './pages/auth/MfaPage';
+import { MfaPage, accountMfaAction, mfaAction, mfaShouldRevalidate } from './pages/auth/MfaPage';
 import { RegisterPage, registerAction } from './pages/auth/RegisterPage';
 import { SetupPage, setupAction, setupLoader } from './pages/auth/SetupPage';
 import { ErrorPage } from './pages/ErrorPage';
@@ -158,6 +159,14 @@ export const routes: RouteObject[] = [
             loader: accountLoader,
             action: accountAction,
             element: <AccountPage />,
+          },
+          {
+            path: 'account/mfa',
+            loader: accountMfaLoader,
+            action: accountMfaAction,
+            // Confirming turns MFA on: the loader would redirect before the recovery codes show.
+            shouldRevalidate: mfaShouldRevalidate,
+            element: <AccountMfaPage />,
           },
           {
             path: 'admin',
