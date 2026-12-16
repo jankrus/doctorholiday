@@ -289,7 +289,7 @@ after a cancellation.
 
 | Rule                                                                                                      | Reason                                                                                                                                                                                                                                                                   |
 | :-------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Styles live in CSS files using theme tokens; no `style` attributes, no CSS-in-JS.                         | Keeps a strict `style-src` CSP possible (#27). The three `<style>` elements that Radix adds at run time (scroll lock, ScrollArea, Select viewport) are allowed by a per-response nonce and two hashes, not by `'unsafe-inline'`.                                                                |
+| Styles live in CSS files using theme tokens; no `style` attributes, no CSS-in-JS.                         | Keeps a strict `style-src` CSP possible (#27). The three `<style>` elements that Radix adds at run time (scroll lock, ScrollArea, Select viewport) are allowed by a per-response nonce and two hashes, not by `'unsafe-inline'`.                                         |
 | No external fonts, images, icons or scripts.                                                              | CSP `default-src 'self'`, no tracking by third parties, GDPR.                                                                                                                                                                                                            |
 | User-facing error texts come from a fixed local map (`api/errors.ts`), never from the server's `message`. | Server details cannot leak into the UI (ADR-004).                                                                                                                                                                                                                        |
 | Login shows one generic error for every failure.                                                          | Does not reveal whether an account exists (BR-03).                                                                                                                                                                                                                       |
@@ -353,8 +353,22 @@ effort, including older people and people who are unwell. Code, comments and doc
    only in the result of that submit, so the next navigation removes it, "Token ausblenden" removes it at once, and it
    never goes into a URL. A patient account offers the role change too, because the refusal
    (`ROLE_CHANGE_NOT_ALLOWED`) is the backend's decision and its message teaches the admin that practice accounts come
-   from invitations. Not built: MFA reset of another account and the audit log view (both optional in #26).
-7. **Done, `/account` (#65)**: every role sees its e-mail address, name and role, and the state of the two-factor
+   from invitations. **MFA reset** (A25, #226): "Zwei-Faktor zurücksetzen" on every other account with a second
+   factor, behind a confirmation that says what follows (authenticator and recovery codes void, all sessions end, a
+   practice account enrols again at the next login, only after recognising the person). It depends on `mfaEnabled`,
+   not on a feature flag: until #207 no account can enrol on a real system, so the button does not show there. The
+   own account never gets it (BR-16). Each account also links to its entries in the audit log ("Protokoll").
+   Not built: the "MFA required" banner of #26. With #207 a practice account without MFA gets
+   `MFA_ENROLLMENT_REQUIRED` and the guard sends it to `/mfa`, so it never reaches `/admin` and the banner would
+   never show.
+7. **Done, `/admin/audit` (#226)**: the audit log (A21, FR-28), read-only, newest first, a second tab "Protokoll" for
+   `ADMIN`. Filters in the query string: action, outcome, person (`actor`, set by the link from an account and
+   removable) and a range of practice days (`from` and `to` both included; sent as UTC bounds, `to` as the start of
+   the next day because the contract's `to` is exclusive). A range that ends before it starts is explained at the
+   field and not sent. 20 entries per page; "Weiter" stops at the contract's maximum offset of 10 000 with the hint to
+   narrow the days. The log holds IDs, not names: a person and a target show as type and the last 8 characters of the
+   ID ("Konto 3f9c2a1b"), the own entries as "Sie", an anonymous request as "Unbekannt".
+8. **Done, `/account` (#65)**: every role sees its e-mail address, name and role, and the state of the two-factor
    sign-in ("aktiv" or "nicht eingerichtet"; practice roles are told it is mandatory and cannot be turned off).
    **Change password** (A23) takes the current password, the new one and a repeat with the same length hint as the
    registration; a saved change empties the fields and says that all other sessions ended (BR-15), and the errors are
@@ -363,7 +377,7 @@ effort, including older people and people who are unwell. Code, comments and doc
    (a toast would be inert behind the modal) and ends at `/login` with a notice. Linked from the account menu in the
    header ("Mein Konto"). Not built: setting up the second factor later (a patient who declined the offer); it needs the
    MFA endpoints of the backend (#21), and the section says so instead of offering a button that cannot work.
-8. **Done, the password reset screens (#62)**: the public page `/forgot-password` ("Passwort zurücksetzen", linked
+9. **Done, the password reset screens (#62)**: the public page `/forgot-password` ("Passwort zurücksetzen", linked
    from the login page as "Passwort vergessen?") takes the e-mail address, the code `xxxxx-xxxxx` and a new password
    with the hints of the registration; it brings the code into shape (blanks, capitals, a missing dash), shows one text
    for every `400 INVALID_RESET_CODE` and never what the server wrote, handles `429`, and leads to the login page
@@ -379,8 +393,8 @@ effort, including older people and people who are unwell. Code, comments and doc
    in (the link on the login page, the staff tab and the admin button) are switched off by
    `PASSWORD_RESET_ENABLED` in `src/features.ts` until #61 is merged: otherwise every address would be reported as
    "kein passendes Patientenkonto".
-9. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
-   checking the brand panel.
+10. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in
 registration.

@@ -109,9 +109,12 @@ export async function fetchAuditEvents(filter: AuditFilter): Promise<AuditEventP
   return data;
 }
 
-/** The first block of a UUID: enough to tell entries apart on screen. */
+/**
+ * The last 8 characters of a UUID: enough to tell entries apart on screen. The end, not the start,
+ * because fixed IDs (seed data, mock) differ only there; random IDs differ everywhere.
+ */
 export function shortId(id: string): string {
-  return id.slice(0, 8);
+  return id.slice(-8);
 }
 
 const TARGET_LABEL: Record<string, string> = {

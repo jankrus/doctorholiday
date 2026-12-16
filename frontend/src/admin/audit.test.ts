@@ -160,11 +160,11 @@ describe('labels', () => {
 
 describe('describeTarget', () => {
   it.each([
-    ['user:00000000-0000-4000-8000-000000000011', 'Konto 00000000'],
-    ['appointment:1a2b3c4d-0000-4000-8000-000000000011', 'Termin 1a2b3c4d'],
-    ['absence:1a2b3c4d-0000-4000-8000-000000000011', 'Abwesenheit 1a2b3c4d'],
-    ['admin_access_grant:1a2b3c4d-0000-4000-8000-000000000011', 'Terminzugriff 1a2b3c4d'],
-    ['settings:1a2b3c4d-0000-4000-8000-000000000011', 'settings 1a2b3c4d'],
+    ['user:00000000-0000-4000-8000-000000000011', 'Konto 00000011'],
+    ['appointment:1a2b3c4d-0000-4000-8000-000000000011', 'Termin 00000011'],
+    ['absence:1a2b3c4d-0000-4000-8000-000000000011', 'Abwesenheit 00000011'],
+    ['admin_access_grant:1a2b3c4d-0000-4000-8000-000000000011', 'Terminzugriff 00000011'],
+    ['settings:1a2b3c4d-0000-4000-8000-000000000011', 'settings 00000011'],
   ])('describes %s', (target, text) => {
     expect(describeTarget(target)).toBe(text);
   });
@@ -173,7 +173,7 @@ describe('describeTarget', () => {
     expect(describeTarget(undefined)).toBeUndefined();
   });
 
-  it('shortens an ID to its first 8 characters', () => {
-    expect(shortId(ACTOR)).toBe('00000000');
+  it('shortens an ID to its last 8 characters', () => {
+    expect(shortId(ACTOR)).toBe('00000011');
   });
 });

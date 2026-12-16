@@ -76,8 +76,8 @@ describe('AuditPage', () => {
     expect(within(second as HTMLElement).getByText('Zugriff verweigert')).toBeVisible();
     expect(within(second as HTMLElement).getByText('Verweigert')).toBeVisible();
     expect(within(third as HTMLElement).getByText('Anmeldung')).toBeVisible();
-    expect(within(third as HTMLElement).getByText(/Durch: Konto 00000000/)).toBeVisible();
-    expect(within(third as HTMLElement).getByText(/Betrifft: Konto 00000000/)).toBeVisible();
+    expect(within(third as HTMLElement).getByText(/Durch: Konto 00000011/)).toBeVisible();
+    expect(within(third as HTMLElement).getByText(/Betrifft: Konto 00000011/)).toBeVisible();
     expect(within(third as HTMLElement).getByText(/IP 10\.0\.0\.7/)).toBeVisible();
   });
 
@@ -154,7 +154,7 @@ describe('AuditPage', () => {
   it('removes the person filter', async () => {
     const { router } = setup(`/admin/audit?actor=${STAFF}`);
     await screen.findByText('Einträge 1 bis 3 von 3');
-    expect(screen.getByText('Person 00000000')).toBeVisible();
+    expect(screen.getByText('Person 00000011')).toBeVisible();
 
     await typing().click(screen.getByRole('button', { name: 'Filter Person entfernen' }));
     await waitFor(() => expect(router.state.location.search).toBe(''));
