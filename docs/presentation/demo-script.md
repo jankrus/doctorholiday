@@ -26,6 +26,7 @@ Eine Stunde vorher, auf dem Rechner, der in der Prüfung benutzt wird:
 - [ ] Werkzeuge vorhanden: `make`, `kind`, `kubectl`, `cosign` (v3.1.4), `openssl`, `curl`, `git`. Unter Windows in Git Bash arbeiten, **nicht** im PowerShell-`bash` (das startet WSL).
 - [ ] Aktueller `main`: `git pull`, Arbeitsverzeichnis sauber.
 - [ ] Cluster vorgewärmt: `make down` und `make up` einmal ganz durchlaufen lassen (der erste Lauf braucht einige Minuten, das ist der Abschnitt „vorgewärmt“ der Aufgabe). Danach **ein zweites `make up`** zur Probe: es ist wiederholbar und war bei uns nach rund 50 Sekunden bei `Ready`.
+- [ ] Nach dem Vorwärmen **niemand anmelden und weder `make demo` noch `make smoke` ausführen**: `make demo` muss in der Prüfung der erste Login sein, sonst verweigert es den Lauf (dann vorher `make down && make up`). Ein zweites `make up` setzt die Datenbank nicht zurück, es ändert nichts. Eine Probe von `make demo` also auf einem anderen Rechner oder mit anschließendem `make down && make up`. Registrierungen sind auf 10 pro IP und Stunde begrenzt; Schritt 2 braucht vier.
 - [ ] Das Gate-Demo ist **kein** Live-Teil: Lauf-Link als Browser-Tab geöffnet (siehe Schritt 3).
 - [ ] Digest der Images für Schritt 4 liegt bereit: `git fetch origin evidence` und der aktuellste `image-ref.txt` unter `evidence/backend/run/` (oder Digest aus dem letzten grünen Lauf).
 - [ ] Browser-Tabs: Repository, Actions-Lauf des Demos, `docs/report/traceability.md`.
@@ -48,15 +49,23 @@ make up
 *Erwartet:* am Ende `https://doctorholiday.localhost answers` und `Ready`.
 *Rückfall:* hängt es länger als zwei Minuten, die Aufnahme von Schritt 1 abspielen und weitermachen; der Cluster läuft ja schon (vorgewärmt).
 
-### Schritt 2: die Anwendung und ihre Absicherung (ca. 1:15)
+### Schritt 2: Demo-Konten, Buchung im Browser, Smoke-Test (ca. 2:00)
 
 ```sh
-EXPECT_FIRST_ADMIN=1 make smoke
+make demo
 ```
 
-*Sagen:* „Das macht, was ein Browser tut, nur skriptgesteuert: der erste Login wird Admin, ein Cross-Site-Schreibzugriff bekommt 403, ein Patient kann das Audit-Log nicht lesen, nach dem Logout ist die Sitzung weg.“ (`EXPECT_FIRST_ADMIN=1` stimmt nur auf einem frischen System; auf einem Cluster, in dem schon jemand Admin ist, ohne diese Variable laufen lassen.)
-*Erwartet:* rund 17 Zeilen `PASS`, am Ende `Smoke test passed.` (etwa 6 Sekunden).
-*Rückfall:* Aufnahme; oder im Browser `https://doctorholiday.localhost` öffnen, das Zertifikat akzeptieren und ein Konto registrieren.
+*Sagen:* „Ohne Hintertür, nur über die öffentliche API: der erste Login auf dem frischen System wird Admin und muss zuerst MFA einrichten, der Admin lädt eine Ärztin ein, die Ärztin nimmt die Einladung mit dem Token an, richtet ihr MFA ein und setzt ihre Sprechzeiten, dann registriert sich ein Patient. Die Passwörter sind zufällig und stehen nur hier im Terminal, nirgends im Repository.“
+*Erwartet:* 20 Zeilen `ok`, dann `Demo ready` mit den drei Konten (gemessen 13 Sekunden). Passwort des Patienten notieren.
+*Dann im Browser:* <https://doctorholiday.localhost>, Zertifikatswarnung bestätigen, als Patient anmelden, das MFA-Angebot mit „Ohne zweiten Faktor fortfahren“ überspringen, „Termin buchen“, eine Uhrzeit bei Dr. Erika Mustermann wählen, Grund wählen, „Termin verbindlich buchen“. *Erwartet:* „Ihr Termin ist gebucht“.
+
+```sh
+make smoke
+```
+
+*Sagen:* „Das macht, was ein Browser tut, nur skriptgesteuert: ein Cross-Site-Schreibzugriff bekommt 403, ein Patient bucht bei der Demo-Ärztin, derselbe Termin ein zweites Mal ergibt 409, das Audit-Log bleibt dem Patienten verschlossen, nach dem Logout ist die Sitzung weg. In der Pipeline läuft derselbe Test auf einem frischen Cluster; dort wird er selbst Admin und lädt seine eigene Ärztin ein.“ (Nach `make demo` ist der Test nicht der erste Login, deshalb **ohne** `EXPECT_FIRST_ADMIN=1`.)
+*Erwartet:* 25 Zeilen `PASS`, zwei `INFO`, am Ende `Smoke test passed.` (gemessen 2 Sekunden).
+*Rückfall:* Aufnahme. Bricht `make demo` mit „this cluster is not fresh“ ab, hat sich vorher schon jemand angemeldet: dann ohne Demo-Konten weiter (im Browser ein Konto registrieren) und auf die Aufnahme verweisen; ein neuer Cluster (`make down && make up`) dauert zu lange.
 
 ### Schritt 3: das Quality Gate blockiert ein Secret (ca. 1:00, aufgezeichneter Lauf)
 
@@ -102,7 +111,7 @@ python3 scripts/check_pod_security.py < <(kubectl --context kind-doctorholiday -
 
 ### Zeitreserve
 
-Die sechs Schritte ergeben rund 6 Minuten. Fehlt Zeit, **Schritt 2 und 6 kürzen** (nur die letzten Zeilen zeigen), Schritt 3 und 4 sind die stärksten Belege und bleiben.
+Die sechs Schritte ergeben rund 6:45 Minuten (Schritt 2 ist mit Demo-Konten und Buchung im Browser 45 Sekunden länger geworden) und gehen damit in den Puffer. Fehlt Zeit, **Schritt 2 und 6 kürzen** (`make smoke` nur die letzten Zeilen zeigen, Schritt 6 weglassen), Schritt 3 und 4 sind die stärksten Belege und bleiben.
 
 ## 4. Mögliche Fragen des Prüfers
 
@@ -112,7 +121,8 @@ Die sechs Schritte ergeben rund 6 Minuten. Fehlt Zeit, **Schritt 2 und 6 kürzen
 | Warum Alpine mit Shell im Backend-Image? | Für Python 3.12 gibt es kein kostenloses Distroless- oder Chainguard-Image; Pip und Wheel sind entfernt, Nicht-Root, schreibgeschützt. | D-03 |
 | Warum kein Transparenzlog (Rekor)? | Schlüsselbasierte Signatur, ein öffentlicher Eintrag würde Image-Namen veröffentlichen und die Prüfung vom Netz abhängig machen; die Abgabe wird offline geprüft. | D-10, signing.md |
 | Was, wenn jemand `kubectl apply` direkt ausführt? | Dann umgeht er die Signaturprüfung der Pipeline. Admission-Control (Kyverno) wäre die Lösung, sie ist ein Zusatzziel (#45, D-05). | Kapitel e |
-| Wer wird Admin? | Der erste, der sich nach dem Deployment einloggt (Vorgabe §4); deshalb der eigene Login direkt nach `make up`. | D-07, roles-and-permissions.md |
+| Wer wird Admin? | Der erste, der sich nach dem Deployment einloggt (Vorgabe §4); deshalb `make demo` direkt nach `make up`, es bricht ab, wenn es nicht Admin geworden ist. | D-07, roles-and-permissions.md |
+| Woher kommt die Ärztin? | Nur aus einer Einladung des Admins (#55); `make demo` geht denselben Weg über die API, ohne Seed-Daten oder Datenbankzugriff. | #180, scripts/demo-setup.sh |
 | Woher wisst ihr, dass das Gate wirklich blockiert? | Drei absichtlich fehlgeschlagene Läufe, jeder blockiert aus genau dem erwarteten Grund; ein echter Lauf wurde ebenfalls blockiert. | Schritt 3, quality-gate.md |
 | Warum Traefik statt ingress-nginx? | ingress-nginx wird eingestellt. | ADR-005 |
 | Wie ist die Evidence organisiert? | `evidence/<image>/<typ>/<lauf>-<sha>-<datei>`, nichts wird überschrieben; vor der Abgabe auf `main` übernommen. | Doku Kapitel f, D-09 |
@@ -126,7 +136,7 @@ Für jeden Schritt eine kurze Bildschirmaufnahme (Windows: Xbox Game Bar mit `Wi
 | Datei | Inhalt | Aufgenommen | Von |
 | :--- | :--- | :--- | :--- |
 | `01-make-up.mp4` | `make up` bis `Ready` | offen | |
-| `02-smoke.mp4` | `make smoke` | offen | |
+| `02-demo-buchung-smoke.mp4` | `make demo`, Buchung im Browser, `make smoke` | offen | |
 | `03-gate-secret.mp4` | Lauf `secret` im Browser, Zusammenfassung | offen | |
 | `04-cosign.mp4` | `cosign verify` und `cosign tree` | offen | |
 | `05-netpol.mp4` | `make verify` | offen | |

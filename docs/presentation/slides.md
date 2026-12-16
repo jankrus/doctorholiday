@@ -133,12 +133,12 @@ Ca. 0:40. Ehrlichkeit ist hier Punktegewinn: jede Abweichung ist begründet und 
 # Demo
 
 1. `make up` bis **Ready** (vorgewärmt)
-2. Anwendung und Absicherung: Smoke-Test (Erst-Admin, CSRF 403, Patient ohne Zugriff, Logout)
+2. `make demo` (nur über die API), Buchung im Browser, Smoke-Test (Buchung, 409, CSRF 403)
 3. Gate blockiert ein Secret (aufgezeichneter Lauf)
 4. `cosign verify` und `cosign tree`
 5. NetworkPolicy-Test: blockiert und erlaubt
 6. `securityContext` der laufenden Pods
 
 ::: notes
-Ca. 6:00 insgesamt, Ablauf und Rückfallebenen in demo-script.md.
+Ca. 6:45 insgesamt, Ablauf und Rückfallebenen in demo-script.md.
 :::
