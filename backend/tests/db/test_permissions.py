@@ -8,6 +8,10 @@ from `x-roles` and `x-session-states` in openapi.yaml.
   the missing body, 403 ACCESS_GRANT_REQUIRED for ADMIN without a TBAC grant), it is never
   401, FORBIDDEN or MFA_REQUIRED.
 
+Every operation with `x-session-states`, built in any ticket, is also called in all three session
+states: outside its listed states it answers `403 MFA_REQUIRED`, inside them never 401, FORBIDDEN
+or MFA_REQUIRED (BR-05, #21).
+
 Object-level checks ("own only") are tested per endpoint in the other modules and for IDOR in
 `test_idor.py`. That every route declares a rule at all is `tests/test_authorization.py` (#16).
 """
@@ -38,6 +42,8 @@ EXTRA = {
     "resetUserMfa",
     "deleteOwnAccount",
     "issuePasswordResetCode",
+    # The optional MFA offer of patients (A36, BR-26; #21).
+    "declineMfaOffer",
 }
 
 OPERATIONS = [
@@ -125,3 +131,42 @@ def test_every_implemented_active_session_operation_is_in_the_matrix(api_app: Fa
 
     assert active_only == built
     assert all(operation["x-session-states"] == ["ACTIVE"] for _, _, operation in OPERATIONS)
+
+
+# ---------- Session states (BR-05, #21) ----------
+
+STATE_CASES = [
+    pytest.param(method, path, operation, state, id=f"{operation['operationId']}-{state}")
+    for method, path, operation in operations()
+    if "x-session-states" in operation
+    for state in SessionState
+]
+
+
+@pytest.mark.parametrize(("method", "path", "operation", "state"), STATE_CASES)
+def test_every_operation_answers_mfa_required_outside_its_session_states(
+    api_app: FastAPI,
+    client_as: ClientFactory,
+    make_committed_user: UserFactory,
+    method: str,
+    path: str,
+    operation: dict[str, Any],
+    state: SessionState,
+) -> None:
+    """In MFA_PENDING only A04, A06, A22; in MFA_ENROLLMENT_REQUIRED also A05; everything else
+    is `403 MFA_REQUIRED` (BR-05). Read from `x-session-states`, so a new endpoint is covered."""
+    implemented = {(m, route.path) for route in routes(api_app) for m in route.methods or ()}
+    if (method.upper(), path) not in implemented:
+        pytest.skip("not built yet")
+    # A role the operation allows, so only the session state can reject the call.
+    role = Role(operation["x-roles"][0])
+
+    response = _call(client_as(make_committed_user(role), state), method, path)
+
+    code = response.json()["error"]["code"] if response.status_code >= 400 else None
+    if state.value in operation["x-session-states"]:
+        assert response.status_code != 401
+        assert code not in {"FORBIDDEN", "MFA_REQUIRED"}, response.json()
+    else:
+        assert response.status_code == 403
+        assert code == "MFA_REQUIRED"

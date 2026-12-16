@@ -27,6 +27,7 @@ import { LogoutButton } from '../../components/LogoutButton';
 import { Notice } from '../../components/Notice';
 import { OtpInput } from '../../components/OtpInput';
 import { PageHeader } from '../../components/PageHeader';
+import { PasswordField } from '../../components/PasswordField';
 import { QrCode } from '../../components/QrCode';
 import { useErrorToast, useToast } from '../../components/Toasts';
 import './MfaPage.css';
@@ -34,7 +35,7 @@ import './MfaPage.css';
 type Mode = 'totp' | 'recovery';
 type FormResult = { fieldError?: string; error?: string };
 type ChallengeResult = FormResult & { mode: Mode };
-type EnrollResult = { enrollment?: MfaEnrollment; error?: string };
+type EnrollResult = FormResult & { enrollment?: MfaEnrollment };
 type ConfirmResult = FormResult & { recoveryCodes?: string[]; session?: SessionInfo };
 
 async function verify(body: { code: string } | { recoveryCode: string }) {
@@ -46,9 +47,11 @@ async function verify(body: { code: string } | { recoveryCode: string }) {
   }
 }
 
-async function enroll(): Promise<EnrollResult> {
+/** The password is asked again, so a stolen session cannot enrol someone else's app. */
+async function enroll(password: string): Promise<EnrollResult> {
+  if (!password) return { fieldError: 'Bitte geben Sie Ihr Passwort ein.' };
   try {
-    const { data, error } = await api.POST('/api/v1/auth/mfa/enroll');
+    const { data, error } = await api.POST('/api/v1/auth/mfa/enroll', { body: { password } });
     return data ? { enrollment: data } : { error: errorMessage(error) };
   } catch {
     return { error: errorMessage(null) };
@@ -66,9 +69,9 @@ async function decline(): Promise<FormResult | Response> {
 }
 
 /**
- * Four intents: `enroll` creates a TOTP secret, `confirm` enables MFA with the first code and
- * returns the recovery codes, `decline` turns down the optional offer for patients (BR-26),
- * anything else is the login challenge (TOTP or recovery code).
+ * Four intents: `enroll` checks the password again and creates a TOTP secret, `confirm` enables
+ * MFA with the first code and returns the recovery codes, `decline` turns down the optional offer
+ * for patients (BR-26), anything else is the login challenge (TOTP or recovery code).
  */
 export async function mfaAction({
   request,
@@ -77,7 +80,7 @@ export async function mfaAction({
   const intent = form.get('intent');
   const raw = String(form.get('code') ?? '');
 
-  if (intent === 'enroll') return enroll();
+  if (intent === 'enroll') return enroll(String(form.get('password') ?? ''));
   if (intent === 'decline') return decline();
 
   if (intent === 'confirm') {
@@ -253,6 +256,7 @@ function MfaEnrollment({ optional }: { optional: boolean }) {
   const enroll = useFetcher<EnrollResult>();
   const confirm = useFetcher<ConfirmResult>();
   const attempt = useAttemptKey(confirm.data);
+  const passwordAttempt = useAttemptKey(enroll.data);
   const enrollment = enroll.data?.enrollment;
   useErrorToast(enroll.data);
   useErrorToast(confirm.data);
@@ -279,11 +283,30 @@ function MfaEnrollment({ optional }: { optional: boolean }) {
             etwa zwei Minuten.
           </PageHeader>
         )}
-        <enroll.Form method="post">
+        <enroll.Form method="post" noValidate>
           <input type="hidden" name="intent" value="enroll" />
-          <Button type="submit" size="3" loading={enroll.state !== 'idle'} className="mfa-full">
-            {optional ? 'Zweiten Faktor einrichten' : 'Einrichtung starten'}
-          </Button>
+          <Flex direction="column" gap="5">
+            <FormField
+              label="Passwort"
+              hint="Zur Sicherheit bestätigen Sie die Einrichtung mit Ihrem Passwort."
+              error={enroll.data?.fieldError}
+            >
+              {(control) => (
+                // Remounted empty after a failed attempt.
+                <PasswordField
+                  {...control}
+                  key={passwordAttempt}
+                  name="password"
+                  size="3"
+                  autoComplete="current-password"
+                  autoFocus={passwordAttempt > 0}
+                />
+              )}
+            </FormField>
+            <Button type="submit" size="3" loading={enroll.state !== 'idle'} className="mfa-full">
+              {optional ? 'Zweiten Faktor einrichten' : 'Einrichtung starten'}
+            </Button>
+          </Flex>
         </enroll.Form>
         <LeaveEnrollment optional={optional} />
       </Flex>

@@ -48,6 +48,9 @@ lint-actions: check-pinning ## Lint the workflows with actionlint and zizmor (#3
 test-secret-rules: ## Test the Gitleaks rules for our own variables (#30)
 	scripts/test-secret-rules.sh
 
+test-admission-retry: ## Test the retry of the policy apply while Kyverno's webhook is not reachable yet
+	python3 scripts/test_k8s_admission.py
+
 test-gate: ## Test the quality gate (each failure mode on fixture reports) (#36)
 	python3 scripts/test_quality_gate.py
 
@@ -112,12 +115,15 @@ db-reset: ## Delete the local database and recreate it from the migrations
 TEST_DB := docker compose --project-name doctorholiday-test
 test-db: export DB_PORT := $(or $(TEST_DB_PORT),55432)
 
+test-security: ## Run the tests that name a security requirement (marker sr) against a fresh, migrated PostgreSQL (#22)
+	$(MAKE) test-db TEST_TARGET=test-security
+
 test-db: $(DB_SECRETS) ## Run the backend tests against a fresh, migrated PostgreSQL (deleted afterwards)
 	@$(TEST_DB) down --volumes --remove-orphans 2>/dev/null
 	$(TEST_DB) up --detach --wait db
 	$(TEST_DB) run --rm migrate
 	@status=0; \
 	TEST_DATABASE_URL="postgresql+psycopg://doctorholiday_app:$$(cat .secrets/db_app_password)@127.0.0.1:$$DB_PORT/doctorholiday" \
-		$(MAKE) -C backend test || status=$$?; \
+		$(MAKE) -C backend $(or $(TEST_TARGET),test) || status=$$?; \
 	$(TEST_DB) down --volumes; \
 	exit $$status

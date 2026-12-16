@@ -4,6 +4,8 @@ A route declares it by depending on one of the dependencies in `auth.dependencie
 (`require_roles`, `ActiveUser`, `CurrentSession`, `reject_session`, `public`). Each of them carries
 its allowed roles; a route with several of them allows the intersection. `enforce_default_deny`
 runs in `create_app`, and the tests compare `route_roles` with `x-roles` in `openapi.yaml`.
+The allowed session states (BR-05) add up the same way: `route_states` is compared with
+`x-session-states`.
 """
 
 from collections.abc import Iterator
@@ -12,16 +14,16 @@ from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 
-from doctorholiday.auth.dependencies import AUTHZ_ATTRIBUTE
+from doctorholiday.auth.dependencies import AUTHZ_ATTRIBUTE, SESSION_STATES_ATTRIBUTE
 
 
-def _rules(dependant: Dependant) -> list[frozenset[str]]:
+def _rules(dependant: Dependant, attribute: str = AUTHZ_ATTRIBUTE) -> list[frozenset[str]]:
     found: list[frozenset[str]] = []
-    roles = getattr(dependant.call, AUTHZ_ATTRIBUTE, None)
-    if roles is not None:
-        found.append(roles)
+    values = getattr(dependant.call, attribute, None)
+    if values is not None:
+        found.append(values)
     for child in dependant.dependencies:
-        found.extend(_rules(child))
+        found.extend(_rules(child, attribute))
     return found
 
 
@@ -38,6 +40,16 @@ def route_roles(route: RouteContext) -> frozenset[str] | None:
     if not isinstance(route.original_route, APIRoute) or route.dependant is None:
         return None
     found = _rules(route.dependant)
+    if not found:
+        return None
+    return frozenset.intersection(*found)
+
+
+def route_states(route: RouteContext) -> frozenset[str] | None:
+    """The session states in which the route may be called, or None if it needs no session."""
+    if not isinstance(route.original_route, APIRoute) or route.dependant is None:
+        return None
+    found = _rules(route.dependant, SESSION_STATES_ATTRIBUTE)
     if not found:
         return None
     return frozenset.intersection(*found)

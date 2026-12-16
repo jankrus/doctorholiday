@@ -5,6 +5,7 @@
 #   Traefik       ──8080──▶ backend
 #   backend       ──5432──▶ postgres
 #   db-migrate    ──5432──▶ postgres
+#   guest-cleanup ──5432──▶ postgres            (daily CronJob, #99)
 #   every pod     ──53────▶ kube-dns            (name resolution only)
 #
 # Nothing else: no pod may reach the internet (the backend needs none), the frontend cannot reach
@@ -151,6 +152,48 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: db-migrate
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: guest-cleanup-allow-egress-postgres
+  labels:
+    app.kubernetes.io/part-of: doctorholiday
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: guest-cleanup
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# A policy of its own instead of a third peer in `postgres-allow-backend-and-migrate`, so that
+# policy keeps its name (#99). Policies add up: postgres accepts the union of both.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-allow-guest-cleanup
+  labels:
+    app.kubernetes.io/part-of: doctorholiday
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: guest-cleanup
       ports:
         - protocol: TCP
           port: 5432

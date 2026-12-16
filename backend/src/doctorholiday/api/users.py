@@ -39,7 +39,7 @@ from doctorholiday.api.common import (
     client_ip,
 )
 from doctorholiday.auth import reset_codes
-from doctorholiday.auth.dependencies import AccessDeniedError, require_roles
+from doctorholiday.auth.dependencies import AccessDeniedError, DenialReason, require_roles
 from doctorholiday.auth.sessions import clear_session_cookie
 from doctorholiday.db import DbSession
 from doctorholiday.errors import ErrorCode, error_response, not_found
@@ -126,7 +126,7 @@ def _lock_admins(db: DbSession, admin: UserRow) -> set[uuid.UUID]:
     admins = users.lock_active_admins(db)
     if admin.id not in admins:
         logger.info("caller is no longer an active admin", extra={"userId": str(admin.id)})
-        raise AccessDeniedError(admin.id, reason="NOT_ADMIN")
+        raise AccessDeniedError(admin.id, reason=DenialReason.NOT_ADMIN)
     return admins
 
 
@@ -142,7 +142,7 @@ def _lock_staff(db: DbSession, staff: UserRow) -> None:
     row = users.lock_existing_user(db, staff.id)
     if row is None or not row.is_active or row.role is not Role.STAFF:
         logger.info("caller is no longer active staff", extra={"userId": str(staff.id)})
-        raise AccessDeniedError(staff.id, reason="NOT_STAFF")
+        raise AccessDeniedError(staff.id, reason=DenialReason.NOT_STAFF)
 
 
 def _refuse(
@@ -366,7 +366,7 @@ def reset_mfa(id: uuid.UUID, admin: AdminUser, request: Request, db: DbSession) 
         # factor (BR-16).
         logger.info("own MFA reset refused", extra={"userId": str(admin.id)})
         raise AccessDeniedError(
-            admin.id, reason="OWN_ACCOUNT", target=audit_target("user", admin.id)
+            admin.id, reason=DenialReason.OWN_ACCOUNT, target=audit_target("user", admin.id)
         )
     _lock_admins(db, admin)
     target = users.lock_existing_user(db, id)
@@ -417,7 +417,7 @@ def issue_password_reset_code(
             # other accounts, admins included (BR-25); that risk is part of TH-05.
             logger.info("own password reset code refused", extra={"userId": str(issuer.id)})
             raise AccessDeniedError(
-                issuer.id, reason="OWN_ACCOUNT", target=audit_target("user", issuer.id)
+                issuer.id, reason=DenialReason.OWN_ACCOUNT, target=audit_target("user", issuer.id)
             )
         _lock_admins(db, issuer)
     else:

@@ -70,9 +70,9 @@ Jede Komponente mit Zweck, Technik, den Geheimnissen, die sie hält, und den Sic
 | **Traefik** | Ingress-Controller in eigenem Namespace `traefik`, Ports 80/443 nur auf `127.0.0.1`; leitet `/api` an das Backend, `/` an das Frontend | TLS, HTTP wird umgeleitet, HSTS, Rate-Limit- und Größen-Middleware, kein Dashboard, nur lesende Rechte außerhalb des eigenen Namespaces (C-08.5, C-11.3, [ADR-005](../architecture/adr/ADR-005-ingress-controller.md)) |
 | **Frontend-Pod** | statische Dateien über `nginx-unprivileged`, kennt keine Geheimnisse | Security-Header, Nicht-Root, schreibgeschütztes Dateisystem (C-08.3, C-11.2) |
 | **Backend-Pod** | FastAPI mit Sitzungen, Rollenprüfung, Terminlogik | Validierung, Default-Deny, Fehlerhülle, Audit, Header, Origin-Prüfung (C-01 bis C-04, C-10, C-11.1) |
-| **PostgreSQL** | StatefulSet mit einem Replikat, drei Datenbankrollen (Superuser, Owner, Anwendung) | Anwendungsrolle mit minimalen Rechten, Audit-Tabelle nur `INSERT` (C-10.1), erreichbar nur vom Backend (C-08.4) |
+| **PostgreSQL** | StatefulSet mit einem Replikat, drei Datenbankrollen (Superuser, Owner, Anwendung) | Anwendungsrolle mit minimalen Rechten, Audit-Tabelle nur `INSERT` (C-10.1), erreichbar nur vom Backend, der Migration und dem Lösch-Job für Gastdaten (C-08.4) |
 | **Kubernetes-Secrets** | Datenbankpasswörter, `MFA_ENCRYPTION_KEY`, TLS-Schlüssel; zur Deploy-Zeit erzeugt | nie im Repository, nur per `secretKeyRef` in den Containern, die sie brauchen (C-05.2) |
-| **ServiceAccounts** | einer je Workload (`frontend`, `backend`, `postgres`, `db-migrate`) | keine Rollenbindungen, Token nicht eingehängt (C-08.2) |
+| **ServiceAccounts** | einer je Workload (`frontend`, `backend`, `postgres`, `db-migrate`, `guest-cleanup`) | keine Rollenbindungen, Token nicht eingehängt (C-08.2) |
 | **NetworkPolicies** | `default-deny-all` für Ingress und Egress, dann ausdrückliche Freigaben je Workload | getestet mit blockierten und erlaubten Verbindungen (C-08.4) |
 | **kind-Cluster und Makefile** | `make up` erzeugt Cluster, Calico, Namespace, Ingress, Secrets, Images, Manifeste und wartet auf „Ready“ | alle Werkzeuge und Fremd-Manifeste per Version und SHA-256 festgelegt ([infrastructure/kind/versions.env](../../infrastructure/kind/versions.env)) |
 
@@ -146,9 +146,9 @@ Die elf Sicherheitsanforderungen ([security-requirements.md](../architecture/sec
 
 **Wie es funktioniert.** Passwörter haben 12 bis 128 Zeichen, häufige Passwörter und die eigene E-Mail werden abgelehnt, gespeichert wird nur ein Argon2id-Hash. Eine Sitzung ist ein zufälliges Token; in der Datenbank steht nur dessen SHA-256, das Cookie `__Host-dh_session` trägt `HttpOnly; Secure; SameSite=Strict` und das Präfix `__Host-`. Beim Login entsteht eine **neue** Sitzungs-ID, eine mitgebrachte wird nicht übernommen; es gibt Leerlauf- und Gesamt-Timeout. Falsche E-Mail, falsches Passwort und deaktiviertes Konto antworten gleich und in ähnlicher Zeit (ein Dummy-Hash wird gerechnet). Die Anmeldung wird pro IP und pro Konto begrenzt (der sechste schnelle Fehlversuch liefert `429`), die Registrierung pro IP. Der **erste erfolgreiche Login auf einem frischen System wird Admin** (Vorgabe §4); gleichzeitige erste Logins befördern genau einen. Das Passwort lässt sich nur mit dem alten Passwort ändern, danach enden alle anderen Sitzungen.
 
-**Nachweis.** Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
+**Nachweis.** Angriffe auf das Sitzungstoken in `backend/tests/db/test_session_security.py` (untergeschobenes Token, gespeicherter Hash als Token, Token in Header oder URL, kopiertes Token nach dem Abmelden); Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
 
-**Lücken.** MFA fehlt; die Grenzen für MFA und Einladungen folgen mit deren Endpunkten (#76, #77). Der Passwort-Reset mit einem von der Praxis ausgegebenen Einmalcode (BR-25, #61) und seine Grenze pro IP (#78) sind umgesetzt; dass die Praxis die Identität des Anrufers vor der Ausgabe prüft, ist eine organisatorische Maßnahme und bleibt als Restrisiko (TH-89, akzeptiert, Social Engineering). Der Test, dass ein Nutzer mit MFA nach einem Reset in `MFA_PENDING` landet, folgt nach dem Merge von MFA (#21, PR #207). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
+**Lücken.** Die Grenze für Einladungen folgt mit deren Endpunkt (#77). Der Passwort-Reset mit einem von der Praxis ausgegebenen Einmalcode (BR-25, #61) und seine Grenze pro IP (#78) sind umgesetzt; dass die Praxis die Identität des Anrufers vor der Ausgabe prüft, ist eine organisatorische Maßnahme und bleibt als Restrisiko (TH-89, akzeptiert, Social Engineering). Ein Nutzer mit MFA muss nach einem Reset weiterhin den zweiten Faktor angeben (`MFA_PENDING`, getestet). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
 
 ### SR-02 Autorisierung mit Default-Deny und Objektprüfung
 
@@ -171,7 +171,7 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 **Wie es funktioniert.** Jede Anfrage wird gegen ein striktes Schema geprüft: unbekannte Felder werden abgelehnt, jeder String hat eine Obergrenze, IDs sind UUIDs, Wertemengen sind Enums, undeklarierte Query-Parameter werden abgelehnt. Es gibt ein Größenlimit (`413`) und nur JSON-Bodys (`415`), zusätzlich am Ingress (Middleware `request-limit`). SQL wird nie aus Strings gebaut: Zugriff nur über ORM und gebundene Parameter, eine eigene Semgrep-Regel (`.semgrep/raw-sql.yml`) meldet Verkettung. Integrität sichert die Datenbank selbst: eine Ausschluss-Constraint verhindert überlappende Buchungen, auch bei gleichzeitigen Anfragen.
 
-**Nachweis.** `test_every_route_uses_the_validation_layer`, `test_schema_violations`, `test_only_one_of_several_concurrent_overlapping_bookings_succeeds`; Semgrep-Bericht `evidence/backend/sast/00095-d01d074-semgrep-backend.json`.
+**Nachweis.** `test_every_route_uses_the_validation_layer`, `test_schema_violations`, `test_only_one_of_several_concurrent_overlapping_bookings_succeeds`; bösartige Eingaben in jedem Freitextfeld und jedem Bezeichner (20 Muster, darunter SQL-Injection, Skript, Steuerzeichen und überlange Werte) in `backend/tests/db/test_injection.py`: nie ein 5xx, keine Interna in der Antwort, ein Fehlertext wiederholt die Eingabe nie, angenommene Werte stehen unverändert in der Datenbank und die Tabellen bleiben erhalten; Semgrep-Bericht `evidence/backend/sast/00095-d01d074-semgrep-backend.json`.
 
 ### SR-04 Fehlerbehandlung und Logging ohne Lecks
 
@@ -220,7 +220,7 @@ cosign verify --key infrastructure/signing/cosign.pub --insecure-ignore-tlog=tru
 
 ### SR-08 Kubernetes Least Privilege
 
-**Wie es funktioniert.** Die Anwendung läuft im eigenen Namespace `doctorholiday` mit Pod Security Admission `restricted`. Jeder Workload hat einen eigenen ServiceAccount ohne Rechte und ohne eingehängtes Token. Jeder Container läuft als Nicht-Root mit schreibgeschütztem Root-Dateisystem, ohne Privilegien-Erhöhung, mit allen Capabilities entfernt und seccomp `RuntimeDefault`. `default-deny-all` sperrt Ingress und Egress, danach öffnen ausdrückliche Regeln nur, was gebraucht wird (zum Beispiel erreicht nur das Backend die Datenbank).
+**Wie es funktioniert.** Die Anwendung läuft im eigenen Namespace `doctorholiday` mit Pod Security Admission `restricted`. Jeder Workload hat einen eigenen ServiceAccount ohne Rechte und ohne eingehängtes Token. Jeder Container läuft als Nicht-Root mit schreibgeschütztem Root-Dateisystem, ohne Privilegien-Erhöhung, mit allen Capabilities entfernt und seccomp `RuntimeDefault`. `default-deny-all` sperrt Ingress und Egress, danach öffnen ausdrückliche Regeln nur, was gebraucht wird (zum Beispiel erreichen nur das Backend, die Migration und der tägliche Lösch-Job für Gastdaten die Datenbank).
 
 ```yaml
 # infrastructure/k8s/networkpolicies.yaml
@@ -256,7 +256,7 @@ securityContext:
 
 **Nachweis.** `test_audit_events`, `test_failed_login_for_unknown_email_is_audited_without_the_email`, `test_password_change_is_audited`.
 
-**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, Rollenverweigerungen (`ACCESS_DENIED`) und die Lese-Schnittstelle für Admins sind umgesetzt. Es fehlen Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen (#100) sowie die Ereignisse der noch nicht gebauten Endpunkte für Einladungen und MFA (die des Passwort-Resets sind umgesetzt).
+**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, jede Berechtigungsverweigerung (`ACCESS_DENIED`: Rolle, `MFA_REQUIRED`, TBAC und das `404` objektbezogener Prüfungen, wobei fremde und unbekannte IDs unterschieden werden, #100) und die Lese-Schnittstelle für Admins sind umgesetzt. Die Ereignisse von MFA und Passwort-Reset sind umgesetzt; es fehlen die der noch nicht gebauten Einladungen.
 
 ### SR-11 HTTP-Härtung gegen Browser-Angriffe
 
@@ -264,7 +264,7 @@ securityContext:
 
 **Nachweis.** `test_cross_site_post_with_foreign_origin_is_rejected`, `test_security_headers_on_every_response`; im Smoke-Test des Deployments `PASS  cross-site write is refused (403)` und `PASS  HSTS header on the API response`.
 
-**Stand.** Das Frontend setzt die Content-Security-Policy (`default-src 'self'`, kein Inline-Skript und kein Inline-Stil, #27) zusammen mit `nosniff`, Frame-Verbot, Referrer- und Permissions-Policy; ein Test prüft die Header-Datei (`frontend/src/securityHeaders.test.ts`). Gegen den laufenden Cluster wird der Header nicht geprüft.
+**Stand.** Das Frontend setzt die Content-Security-Policy (`default-src 'self'`, kein Inline-Skript, #27) zusammen mit `nosniff`, Frame-Verbot, Referrer- und Permissions-Policy. Inline-Stile sind nie über `'unsafe-inline'` erlaubt, sondern nur für die drei `<style>`-Elemente, die Radix beim Öffnen von Menüs, Auswahllisten und Dialogen selbst erzeugt: Die Scroll-Sperre enthält die Breite der Scrollleiste und bekommt deshalb eine Nonce (128 Bit, pro Antwort neu, nginx schreibt sie in `index.html`), die zwei festen Regeln der ScrollArea in Menüs und des Viewports einer Auswahlliste sind per Hash erlaubt. Zwei Tests prüfen das: `frontend/src/securityHeaders.test.ts` die Header-Datei und `frontend/src/radixCsp.test.tsx` die geöffneten Radix-Komponenten der App gegen die Policy, in beide Richtungen: Ein Radix-Update, das eine Regel ändert oder hinzufügt, fällt im Build auf und nicht erst im Browser. Gegen den laufenden Cluster prüft der Smoke-Test nur die Nonce (`PASS  the nonce of the style-src is the one in the entry document`, `PASS  every request gets a new nonce`), die übrigen Header nicht.
 
 ---
 
@@ -306,7 +306,6 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 | :--- | :--- | :--- |
 | **MFA mit TOTP** (SR-09, #21) | Grundlagen vorhanden, Ablauf fehlt | Staff, Doctor und Admin haben nur ein Passwort; TOTP wäre ohnehin phishbar (Produktion: WebAuthn). |
 | **Einladungen und das Erteilen von TBAC-Freigaben** (#55) | nicht gebaut | Rollenwechsel, Deaktivieren und MFA-Reset sind gebaut (#18, mit Verwaltungsseite), aber Staff- und Doctor-Konten können nicht eingeladen werden und der Admin kann keine zeitlich begrenzte Freigabe von Termindaten erteilen. Im Cluster gibt es deshalb keine Ärztinnen und Ärzte; lokal kommen sie aus den Seed-Daten. |
-| **Audit-Log** (#100) | teilweise | Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen werden nicht erfasst; Admin-Ereignisse, Rollenverweigerungen und das Lesen des Logs sind umgesetzt. |
 | **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |
 

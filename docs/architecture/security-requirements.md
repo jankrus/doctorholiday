@@ -19,7 +19,7 @@ This document lists the security requirements that Doctor Holiday **must** imple
 
 | ID | Title | Area | Priority | Status |
 | --- | --- | --- | --- | --- |
-| [SR-01](#sr-01-strong-authentication-and-session-management) | Strong authentication and session management | App | MUST | Done (password reset with a practice-issued code, [#61](https://github.com/jankrus/doctorholiday/issues/61), [#78](https://github.com/jankrus/doctorholiday/issues/78)) except MFA ([#21](https://github.com/jankrus/doctorholiday/issues/21)) and the limits of the endpoints that are not built (#76, #77) |
+| [SR-01](#sr-01-strong-authentication-and-session-management) | Strong authentication and session management | App | MUST | Done (TOTP MFA, [#21](https://github.com/jankrus/doctorholiday/issues/21); password reset with a practice-issued code, [#61](https://github.com/jankrus/doctorholiday/issues/61), [#78](https://github.com/jankrus/doctorholiday/issues/78)) except the limit of the endpoint that is not built (#77) |
 | [SR-02](#sr-02-authorisation-with-default-deny-and-object-level-checks) | Authorisation with default deny and object-level checks | App | MUST | Done: default deny, role matrix and IDOR tests ([#16](https://github.com/jankrus/doctorholiday/issues/16)), admin user management with last-admin protection ([#18](https://github.com/jankrus/doctorholiday/issues/18)); open: issuing TBAC grants ([#55](https://github.com/jankrus/doctorholiday/issues/55)) |
 | [SR-03](#sr-03-server-side-input-validation-and-safe-data-access) | Server-side input validation and safe data access | App | MUST | Done for the current endpoints (schema [#69](https://github.com/jankrus/doctorholiday/pull/69), validation layer [#13](https://github.com/jankrus/doctorholiday/issues/13)); new routes are checked by test |
 | [SR-04](#sr-04-error-handling-and-logging-without-information-leaks) | Error handling and logging without information leaks | App | MUST | Done (health, config, logging [#11](https://github.com/jankrus/doctorholiday/issues/11), error handling [#13](https://github.com/jankrus/doctorholiday/issues/13)); a broader security test suite is [#22](https://github.com/jankrus/doctorholiday/issues/22) |
@@ -27,8 +27,8 @@ This document lists the security requirements that Doctor Holiday **must** imple
 | [SR-06](#sr-06-sbom-and-vulnerability-scanning-with-a-blocking-quality-gate) | SBOM and vulnerability scanning with a blocking quality gate | CI/CD | MUST | Done (pipeline #31 to #36, evidence #44, dependency cooldown #96, dev dependencies in the scan #161); required status checks of the ruleset are not set |
 | [SR-07](#sr-07-signed-images-verified-before-deployment) | Signed images, verified before deployment | CI/CD | MUST | Done (#34, #35, #43, admission check #45); the local build and the archive source are not checked at admission |
 | [SR-08](#sr-08-kubernetes-least-privilege) | Kubernetes least privilege | K8s | MUST | Done (#37 to #42); no `kubectl auth can-i` check of the ServiceAccount rights |
-| [SR-09](#sr-09-multi-factor-authentication-with-totp) | Multi-factor authentication with TOTP | App | MUST for staff roles, bonus in the brief | Open: only the groundwork exists, the TOTP flow is [#21](https://github.com/jankrus/doctorholiday/issues/21) (bonus in the brief) |
-| [SR-10](#sr-10-security-audit-logging) | Security audit logging | App | MUST | Partly done: append-only table, events of the existing endpoints, role denials and the read endpoint for admins ([#20](https://github.com/jankrus/doctorholiday/issues/20), #18); other denials are [#100](https://github.com/jankrus/doctorholiday/issues/100) |
+| [SR-09](#sr-09-multi-factor-authentication-with-totp) | Multi-factor authentication with TOTP | App | MUST for staff roles, bonus in the brief | Done ([#21](https://github.com/jankrus/doctorholiday/issues/21), [#76](https://github.com/jankrus/doctorholiday/issues/76); design in [mfa.md](mfa.md)) |
+| [SR-10](#sr-10-security-audit-logging) | Security audit logging | App | MUST | Partly done: append-only table, events of the existing endpoints, every authorisation denial and the read endpoint for admins ([#20](https://github.com/jankrus/doctorholiday/issues/20), #18, [#100](https://github.com/jankrus/doctorholiday/issues/100)); events of the endpoints not built yet are open |
 | [SR-11](#sr-11-http-hardening-against-browser-attacks) | HTTP hardening against browser attacks | App | SHOULD | Done (API [#19](https://github.com/jankrus/doctorholiday/issues/19), frontend with the Content-Security-Policy [#27](https://github.com/jankrus/doctorholiday/issues/27)) |
 
 ## SR-01: Strong authentication and session management
@@ -131,13 +131,14 @@ This document lists the security requirements that Doctor Holiday **must** imple
 
 ## SR-09: Multi-factor authentication with TOTP
 
-- **Requirement:** `ADMIN`, `STAFF` and `DOCTOR` MUST use TOTP (RFC 6238) as a second factor; until it is enrolled and verified, their session may only enrol, verify, log out and read its state. `PATIENT` accounts MAY enable it voluntarily. The TOTP secret MUST be stored encrypted with a key from the environment, recovery codes MUST be shown once and stored only as hashes, and MFA verification MUST be rate limited. An admin MUST NOT be able to reset their own MFA.
+- **Requirement:** `ADMIN`, `STAFF` and `DOCTOR` MUST use TOTP (RFC 6238) as a second factor; until it is enrolled and verified, their session may only enrol, verify, log out and read its state. `PATIENT` accounts MAY enable it voluntarily. Enrolment MUST ask for the current password again, and confirming it MUST end every other session of the user. The TOTP secret MUST be stored encrypted with a key from the environment, recovery codes MUST be shown once and stored only as hashes, and MFA verification MUST be rate limited. An admin MUST NOT be able to reset their own MFA.
 - **Rationale:** A stolen password alone must not be enough to reach privileged accounts. The brief rates MFA as a bonus (+10 points).
 - **ASVS:** V2 Authentication (V2.8 one-time verifiers), V6 Cryptography.
 - **Business rules:** BR-05, BR-06, BR-07, BR-16.
 - **Verification:**
-  - Tests: a staff session in `MFA_ENROLLMENT_REQUIRED` receives `403 MFA_REQUIRED` on every other endpoint; wrong codes return `400` and are rate limited; a recovery code works once.
+  - Tests: a staff session in `MFA_ENROLLMENT_REQUIRED` receives `403 MFA_REQUIRED` on every other endpoint; wrong codes return `400` and are rate limited; a recovery code works once; enrolment with a wrong password is refused; confirming the enrolment ends the other sessions.
   - A database check shows `mfa_secret_enc` is not plain text and recovery codes are hashes.
+  - Implemented in `backend/tests/db/test_mfa.py`, `backend/tests/test_mfa_units.py` (fixed clock) and the session-state matrix in `backend/tests/db/test_permissions.py`.
 - **Issues:** [#21](https://github.com/jankrus/doctorholiday/issues/21), [#55](https://github.com/jankrus/doctorholiday/issues/55), [#76](https://github.com/jankrus/doctorholiday/issues/76), [#24](https://github.com/jankrus/doctorholiday/issues/24), [#65](https://github.com/jankrus/doctorholiday/issues/65).
 
 ## SR-10: Security audit logging

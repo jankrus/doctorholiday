@@ -580,7 +580,10 @@ def test_deactivation_ends_sessions_and_reactivation_restores_role_and_password(
     # ... but the old password works again, with the old role.
     login = log_in(login_client, doctor)
     assert login.status_code == 200
-    assert login.json()["user"]["role"] == "DOCTOR"
+    # A doctor without MFA must enrol first (BR-05); the role is the old one.
+    assert login.json() == {"state": "MFA_ENROLLMENT_REQUIRED"}
+    with Session(db_engine) as session:
+        assert session.get_one(User, doctor.id).role is Role.DOCTOR
     for action in (AuditAction.USER_DEACTIVATED, AuditAction.USER_REACTIVATED):
         [event] = audit_events(db_engine, action, target(doctor))
         assert event.outcome is AuditOutcome.SUCCESS
