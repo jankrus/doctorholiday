@@ -179,6 +179,53 @@ function seedUsers(): MockUser[] {
   ];
 }
 
+// Audit log of the admin page (#226): about 30 events of the last two weeks, newest first, so the
+// filters and the paging have something to do. IDs only, as in the backend (no personal data).
+type MockAuditEvent = {
+  id: string;
+  actorId?: string;
+  action: string;
+  target?: string;
+  ip?: string;
+  timestamp: string;
+  outcome: 'SUCCESS' | 'FAILURE' | 'DENIED';
+};
+
+const mockUserId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+function seedAuditEvents(): MockAuditEvent[] {
+  const pattern: [string, MockAuditEvent['outcome'], number | null, string | null][] = [
+    ['LOGIN', 'SUCCESS', 11, 'user:11'],
+    ['WORKING_HOURS_CHANGED', 'SUCCESS', 11, 'user:12'],
+    ['APPOINTMENT_BOOKED', 'SUCCESS', 100, 'appointment:a1'],
+    ['LOGIN', 'FAILURE', null, null],
+    ['ACCESS_DENIED', 'DENIED', 101, 'user:101'],
+    ['ABSENCE_CREATED', 'SUCCESS', 12, 'absence:b1'],
+    ['APPOINTMENT_CANCELLED', 'SUCCESS', 102, 'appointment:a2'],
+    ['LOGOUT', 'SUCCESS', 12, 'user:12'],
+    ['ROLE_CHANGED', 'SUCCESS', 1, 'user:13'],
+    ['MFA_VERIFIED', 'SUCCESS', 1, 'user:1'],
+  ];
+  const now = Date.now();
+  return Array.from({ length: 30 }, (_, i) => {
+    const [action, outcome, actor, target] = pattern[i % pattern.length] as (typeof pattern)[0];
+    const [type, ref] = (target ?? ':').split(':');
+    const targetId =
+      type === 'user'
+        ? mockUserId(Number(ref))
+        : `00000000-0000-4000-8000-0000000000${ref}`.slice(0, 36);
+    return {
+      id: `00000000-0000-4000-8000-0000000e${String(i).padStart(4, '0')}`,
+      ...(actor !== null ? { actorId: mockUserId(actor) } : {}),
+      action,
+      ...(target ? { target: `${type}:${targetId}` } : {}),
+      ip: `10.0.0.${(i % 7) + 2}`,
+      timestamp: new Date(now - (i + 1) * 11 * HOUR).toISOString(),
+      outcome,
+    };
+  });
+}
+
 /** One absence of doctor 2 next week, so the list on the staff page is not empty. */
 function seedAbsences(): MockAbsence[] {
   const today = dateKey(new Date());
@@ -304,6 +351,18 @@ export function mockApi(): Plugin {
 
   let users: MockUser[] = seedUsers();
   const invitedEmails = new Set<string>();
+  let auditEvents: MockAuditEvent[] = seedAuditEvents();
+  // What the admin does in the mock shows up in the log at once.
+  const audit = (action: string, targetUserId?: string) =>
+    auditEvents.unshift({
+      id: crypto.randomUUID(),
+      actorId: (session?.user as { id?: string } | undefined)?.id,
+      action,
+      ...(targetUserId ? { target: `user:${targetUserId}` } : {}),
+      ip: '127.0.0.1',
+      timestamp: new Date().toISOString(),
+      outcome: 'SUCCESS',
+    });
 
   const patientSession = () => (session?.user as { role?: Role } | undefined)?.role === 'PATIENT';
 
@@ -336,6 +395,7 @@ export function mockApi(): Plugin {
         takenByOthers.clear();
         users = seedUsers();
         invitedEmails.clear();
+        auditEvents = seedAuditEvents();
         hours = {};
         absences = seedAbsences();
         if (value === 'ADMIN' || value === 'ADMIN_SETUP') setupDone = value === 'ADMIN';
@@ -351,9 +411,8 @@ export function mockApi(): Plugin {
       server.middlewares.use('/api', async (req, res) => {
         const { pathname, searchParams: query } = new URL(req.url ?? '/', 'http://mock');
         const action = /^\/v1\/appointments\/([0-9a-f-]{36})\/(cancel|reschedule)$/.exec(pathname);
-        const userRoute = /^\/v1\/users\/([0-9a-f-]{36})\/(role|deactivate|reactivate)$/.exec(
-          pathname,
-        );
+        const userRoute =
+          /^\/v1\/users\/([0-9a-f-]{36})\/(role|deactivate|reactivate|mfa\/reset)$/.exec(pathname);
         const doctorRoute = /^\/v1\/doctors\/([0-9a-f-]{36})\/(schedule|working-hours)$/.exec(
           pathname,
         );
@@ -625,6 +684,7 @@ export function mockApi(): Plugin {
               sendJson(res, 409, apiError('CONFLICT', 'Exists.'));
             } else {
               invitedEmails.add(email);
+              audit('INVITATION_CREATED');
               sendJson(res, 201, {
                 id: crypto.randomUUID(),
                 email,
@@ -664,8 +724,50 @@ export function mockApi(): Plugin {
             } else {
               if (kind === 'role') user.role = body.role as Role;
               else user.isActive = kind === 'reactivate';
+              audit(
+                kind === 'role'
+                  ? 'ROLE_CHANGED'
+                  : kind === 'deactivate'
+                    ? 'USER_DEACTIVATED'
+                    : 'USER_REACTIVATED',
+                user.id,
+              );
               sendJson(res, 200, user);
             }
+            return;
+          }
+
+          // Never the own account (BR-16); an account without a second factor answers 409.
+          case 'POST /v1/users/{id}/mfa/reset': {
+            const user = users.find((u) => u.id === userRoute?.[1]);
+            if (!isAdmin || user?.id === userId) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!user) {
+              sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
+            } else if (!user.mfaEnabled) {
+              sendJson(res, 409, apiError('MFA_NOT_ENABLED', 'No MFA.'));
+            } else {
+              user.mfaEnabled = false;
+              audit('MFA_RESET', user.id);
+              sendEmpty(res, 204);
+            }
+            return;
+          }
+
+          case 'GET /v1/audit-events': {
+            const filter = (key: string) => query.get(key);
+            const from = filter('from');
+            const to = filter('to');
+            const items = auditEvents.filter(
+              (e) =>
+                (!filter('action') || e.action === filter('action')) &&
+                (!filter('outcome') || e.outcome === filter('outcome')) &&
+                (!filter('actorId') || e.actorId === filter('actorId')) &&
+                (!from || e.timestamp >= new Date(from).toISOString()) &&
+                (!to || e.timestamp < new Date(to).toISOString()),
+            );
+            if (!isAdmin) sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            else sendJson(res, 200, page(items, query));
             return;
           }
 

@@ -67,6 +67,12 @@ and nothing is sent; an address that is already known answers `409 CONFLICT`. A 
 `409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend does
 (#18). Switching the session resets the accounts.
 
+The audit log (`/admin/audit`, #226) has 30 events of the last two weeks in the mock, one of them an anonymous failed
+login, and every role change, deactivation, reactivation, invitation and MFA reset made in the mock adds one, done by
+the signed-in admin. The MFA reset answers `409 MFA_NOT_ENABLED` for an account without a second factor (the patients)
+and `403` for the own account; after a reset the account shows no second factor any more. Switching the session resets
+the log.
+
 The account page (`/account`, #65) works against the mock too: as a patient, the current password `falsch` answers
 `403 REAUTHENTICATION_FAILED` for the password change and for the deletion of the account, a new password under 12
 characters `422` and `passwordpassword` `422 PASSWORD_TOO_COMMON`. A deletion ends the session and leads to `/login`.
@@ -149,7 +155,8 @@ Colours, typography, layout and form patterns are described in the
 | `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10)                                   | #178      |
 | `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)                                         | #178      |
 | `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)                                                | #178      |
-| `/admin`                             | `ADMIN`: accounts, role change, deactivate and reactivate, invitations, reset codes (A34)                   | #177, #62 |
+| `/admin`                             | `ADMIN`: accounts, roles, (de)activation, invitations, reset codes (A34), MFA reset (A25, #226)             | #177, #62 |
+| `/admin/audit`                       | `ADMIN`: audit log, filtered by action, outcome, person and days (A21)                                      | #226      |
 | `/staff/reset-codes`                 | `STAFF`: issue a one-time password reset code for a patient (A34)                                           | #62       |
 | `/forgot-password`                   | public: set a new password with the code of the practice (A35)                                              | #62       |
 
