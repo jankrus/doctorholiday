@@ -289,7 +289,7 @@ after a cancellation.
 
 | Rule                                                                                                      | Reason                                                                                                                                                                                                                                                                   |
 | :-------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Styles live in CSS files using theme tokens; no `style` attributes, no CSS-in-JS.                         | Keeps a strict `style-src` CSP possible (#27).                                                                                                                                                                                                                           |
+| Styles live in CSS files using theme tokens; no `style` attributes, no CSS-in-JS.                         | Keeps a strict `style-src` CSP possible (#27). The three `<style>` elements that Radix adds at run time (scroll lock, ScrollArea, Select viewport) are allowed by a per-response nonce and two hashes, not by `'unsafe-inline'`.                                                                |
 | No external fonts, images, icons or scripts.                                                              | CSP `default-src 'self'`, no tracking by third parties, GDPR.                                                                                                                                                                                                            |
 | User-facing error texts come from a fixed local map (`api/errors.ts`), never from the server's `message`. | Server details cannot leak into the UI (ADR-004).                                                                                                                                                                                                                        |
 | Login shows one generic error for every failure.                                                          | Does not reveal whether an account exists (BR-03).                                                                                                                                                                                                                       |
@@ -354,7 +354,32 @@ effort, including older people and people who are unwell. Code, comments and doc
    never goes into a URL. A patient account offers the role change too, because the refusal
    (`ROLE_CHANGE_NOT_ALLOWED`) is the backend's decision and its message teaches the admin that practice accounts come
    from invitations. Not built: MFA reset of another account and the audit log view (both optional in #26).
-7. **Done, `/invitation` (#179)**: a person who got a token from the admin page enters it with a new password
+7. **Done, `/account` (#65)**: every role sees its e-mail address, name and role, and the state of the two-factor
+   sign-in ("aktiv" or "nicht eingerichtet"; practice roles are told it is mandatory and cannot be turned off).
+   **Change password** (A23) takes the current password, the new one and a repeat with the same length hint as the
+   registration; a saved change empties the fields and says that all other sessions ended (BR-15), and the errors are
+   toasts from the fixed map (`REAUTHENTICATION_FAILED` has its own text). **Delete the account** (A24) is shown to
+   patients only: it explains the consequences, asks for the password in an `AlertDialog` that shows its own error
+   (a toast would be inert behind the modal) and ends at `/login` with a notice. Linked from the account menu in the
+   header ("Mein Konto"). Not built: setting up the second factor later (a patient who declined the offer); it needs the
+   MFA endpoints of the backend (#21), and the section says so instead of offering a button that cannot work.
+8. **Done, the password reset screens (#62)**: the public page `/forgot-password` ("Passwort zurücksetzen", linked
+   from the login page as "Passwort vergessen?") takes the e-mail address, the code `xxxxx-xxxxx` and a new password
+   with the hints of the registration; it brings the code into shape (blanks, capitals, a missing dash), shows one text
+   for every `400 INVALID_RESET_CODE` and never what the server wrote, handles `429`, and leads to the login page
+   without logging in. The code and the password live in the form data of one request: not in the URL, not in storage,
+   not in the action's result. A code is issued (A34) in two places, both showing it **once** (`ResetCodeNotice`: the
+   code, its expiry, a copy button, "Code ausblenden"; never in a toast): `/staff/reset-codes` for `STAFF` (an e-mail
+   field and nothing else, no patient search; a `404` says "kein passendes Patientenkonto" for an unknown address and
+   for one that is not a patient) and a dialog "Passwort-Code" on every other active account in the admin list. The
+   page's result is gone with the page; the dialog resets its fetcher once it has closed. While a code is being
+   issued the dialog cannot be closed (Escape and "Abbrechen" do nothing), and on the staff page the button is off
+   and the field read-only while a code is shown (a second submit would make the code already read out invalid).
+   The backend (#61) is not built, so the screens are checked against the contract and the mock, and the three ways
+   in (the link on the login page, the staff tab and the admin button) are switched off by
+   `PASSWORD_RESET_ENABLED` in `src/features.ts` until #61 is merged: otherwise every address would be reported as
+   "kein passendes Patientenkonto".
+9. **Done, `/invitation` (#179)**: a person who got a token from the admin page enters it with a new password
    (the rules and hints of the registration); the page is for guests (a signed-in user is sent away) and is linked from
    the login page ("Einladung annehmen"). The token is cleaned of blanks and line breaks from copying and checked
    locally (43 base64url characters, case kept). One text covers an unknown, an expired and a used token
@@ -365,7 +390,7 @@ effort, including older people and people who are unwell. Code, comments and doc
    storage, not in the result. The endpoint does not log in, so a success leads to the login page with a notice that
    the second factor is set up at the first login. The backend (#55) is not built, so the page is checked against the
    contract and the mock.
-8. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+10. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in

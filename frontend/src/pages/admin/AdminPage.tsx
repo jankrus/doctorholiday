@@ -40,13 +40,16 @@ import { api, type Role } from '../../api/client';
 import { errorCode, errorMessage } from '../../api/errors';
 import { formatDateTime } from '../../appointments/time';
 import { requireRole } from '../../auth/guards';
+import { PASSWORD_RESET_ENABLED } from '../../features';
 import { loadSession } from '../../auth/session';
 import { CopyButton } from '../../components/CopyButton';
 import { FormField, useFocusFirstError } from '../../components/FormField';
 import { ChevronLeftIcon, ChevronRightIcon, InfoIcon, PlusIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { PageHeader } from '../../components/PageHeader';
+import type { IssuedResetCode } from '../../components/ResetCodeNotice';
 import { useErrorToast, useToast } from '../../components/Toasts';
+import { ResetCodeDialog } from './ResetCodeDialog';
 
 export type AdminData = {
   users: UserPage | null;
@@ -76,13 +79,15 @@ export type AdminResult = {
   done?: 'role' | 'deactivated' | 'reactivated';
   /** The one-time token: it lives in this result only and is gone with the next submit or page. */
   invitation?: Invitation;
+  /** The one-time password reset code (A34): in the data of the dialog's fetcher only, gone when it closes. */
+  resetCode?: IssuedResetCode;
   errors?: InvitationErrors;
   error?: string;
   /** The account an error belongs to, so it shows in that account's dialog. */
   id?: string;
 };
 
-/** An invitation (A16), a role change (A17), a deactivation (A18) or a reactivation (A33). */
+/** An invitation (A16), a role change (A17), a deactivation (A18), a reactivation (A33) or a reset code (A34). */
 export async function adminAction({ request }: ActionFunctionArgs): Promise<AdminResult> {
   const form = await request.formData();
   const intent = String(form.get('intent') ?? '');
@@ -116,6 +121,15 @@ export async function adminAction({ request }: ActionFunctionArgs): Promise<Admi
         ? { id, done: intent === 'deactivate' ? 'deactivated' : 'reactivated' }
         : { id, error: adminError(error, intent) };
     }
+    if (intent === 'resetCode') {
+      const email = String(form.get('email') ?? '');
+      const { data, error } = await api.POST('/api/v1/users/password-reset-codes', {
+        body: { email },
+      });
+      return data
+        ? { id, resetCode: { ...data, email } }
+        : { id, error: adminError(error, intent) };
+    }
     return { id, error: errorMessage(null) };
   } catch {
     return { id, error: errorMessage(null) };
@@ -129,6 +143,14 @@ function adminError(error: unknown, intent: string): string {
       return 'Das ist die letzte aktive Administration. Bitte ernennen Sie zuerst jemand anderen zur Administration.';
     case 'ROLE_CHANGE_NOT_ALLOWED':
       return 'Bei einem Patientenkonto lässt sich die Rolle nicht ändern. Konten für das Praxisteam entstehen nur über eine Einladung.';
+    case 'NOT_FOUND':
+      return intent === 'resetCode'
+        ? 'Zu diesem Konto gibt es keinen aktiven Zugang mehr. Bitte laden Sie die Seite neu.'
+        : errorMessage(error);
+    case 'FORBIDDEN':
+      return intent === 'resetCode'
+        ? 'Für das eigene Konto lässt sich kein Code ausstellen.'
+        : errorMessage(error);
     case 'CONFLICT':
       return intent === 'invite'
         ? 'Das ist so nicht möglich. Möglicherweise gibt es für diese E-Mail-Adresse schon ein Konto oder eine offene Einladung.'
@@ -262,25 +284,26 @@ function TokenNotice({ invitation, onDismiss }: { invitation: Invitation; onDism
       <Callout.Icon>
         <InfoIcon />
       </Callout.Icon>
+      {/* Callout.Text is a paragraph, so everything inside is inline-level (span), laid out as blocks by the flex containers. */}
       <Callout.Text>
-        <Flex direction="column" gap="3">
-          <Text as="p" size="3" weight="medium">
+        <Flex as="span" direction="column" gap="3">
+          <Text as="span" size="3" weight="medium">
             Einladung für {invitation.email} ({ROLE_LABEL[invitation.role]})
           </Text>
-          <Text as="p" size="2">
+          <Text as="span" size="2">
             Dieses Token wird nur jetzt angezeigt und danach nicht noch einmal. Geben Sie es der
             eingeladenen Person persönlich oder telefonisch weiter; es wird nichts per E-Mail
             verschickt. Sie gibt es auf der Seite „Einladung annehmen“ (Link auf der Anmeldeseite)
             zusammen mit einem neuen Passwort ein. Die Einladung gilt einmal und bis{' '}
             {formatDateTime(invitation.expiresAt)}.
           </Text>
-          <Flex align="center" gap="3" wrap="wrap">
+          <Flex as="span" align="center" gap="3" wrap="wrap">
             <Code size="3" data-testid="invitation-token" style={{ wordBreak: 'break-all' }}>
               {invitation.token}
             </Code>
             <CopyButton text={invitation.token}>Token kopieren</CopyButton>
           </Flex>
-          <Flex>
+          <Flex as="span">
             <Button type="button" variant="soft" color="gray" onClick={onDismiss}>
               Token ausblenden
             </Button>
@@ -436,6 +459,7 @@ function UserCard({ user, isMe }: { user: User; isMe: boolean }) {
           )}
         </Flex>
         <Flex gap="2" wrap="wrap">
+          {PASSWORD_RESET_ENABLED && user.isActive && !isMe && <ResetCodeDialog user={user} />}
           {user.isActive && <ActionDialog user={user} kind="role" isMe={isMe} />}
           {user.isActive ? (
             <ActionDialog user={user} kind="deactivate" isMe={isMe} />
