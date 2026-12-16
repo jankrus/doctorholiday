@@ -1,0 +1,95 @@
+# Daily erasure of guest contact data (issue #99, BR-24, GDPR Art. 5(1)(e) storage limitation).
+# Runs `python -m doctorholiday.jobs.guest_cleanup` (#17) with the backend image: it erases guest
+# name and phone 30 days after the appointment ended or was cancelled and logs one JSON line with
+# `erasedAppointments`, never guest data.
+#
+# Schedule: 03:00 Europe/Berlin. A local kind cluster is often not running at that time, so
+# `startingDeadlineSeconds` lets a missed run start when the cluster is back the same day (23 h);
+# an older miss is skipped. The job is idempotent and catches up every missed day, so neither a
+# late run nor a skipped one loses an erasure. `concurrencyPolicy: Forbid`: never two runs at once.
+#
+# Same security context as the backend (backend.yaml, #38), also enforced by Pod Security
+# Admission `restricted`. Only `DATABASE_URL` (secretKeyRef, not the MFA key, #30) and `LOG_LEVEL`;
+# the job loads `DatabaseSettings` and needs nothing else (AGENTS.md rule 6). Its pods may reach
+# PostgreSQL only (networkpolicies.yaml, #41).
+#
+# Run it once by hand: kubectl create job --from=cronjob/guest-cleanup guest-cleanup-manual
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: guest-cleanup
+  labels:
+    app.kubernetes.io/name: guest-cleanup
+    app.kubernetes.io/part-of: doctorholiday
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Europe/Berlin
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 82800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: guest-cleanup
+        app.kubernetes.io/part-of: doctorholiday
+    spec:
+      # A failed run (e.g. the database restarts) is retried up to three times; the whole run
+      # ends after five minutes, so a hanging connection cannot block the next day's run.
+      backoffLimit: 3
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: guest-cleanup
+            app.kubernetes.io/part-of: doctorholiday
+        spec:
+          serviceAccountName: guest-cleanup
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: guest-cleanup
+              # The tag is replaced by `images:` in kustomization.yaml (digest from the pipeline, #43).
+              image: ghcr.io/jankrus/doctorholiday-backend # kustomize-image
+              imagePullPolicy: IfNotPresent
+              # Replaces the image's ENTRYPOINT (the API server).
+              command: ["python", "-m", "doctorholiday.jobs.guest_cleanup"]
+              env:
+                # Secrets only via secretKeyRef, only this key (SR-05).
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: backend-secrets
+                      key: DATABASE_URL
+                - name: LOG_LEVEL
+                  valueFrom:
+                    configMapKeyRef:
+                      name: backend-config
+                      key: LOG_LEVEL
+              securityContext:
+                allowPrivilegeEscalation: false
+                privileged: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 128Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi

@@ -117,7 +117,7 @@ The zones are the trust boundaries of the threat model; every arrow that crosses
 | --- | --- | --- |
 | Zone 1: untrusted | Browsers of patients, staff, doctors and admins | None. Every request is validated and authorised server-side. |
 | Zone 2: operator machine | Docker, the kind cluster, Traefik | Controlled by the operator; ingress is reachable only from this machine (ports 80/443 mapped to localhost). |
-| Zone 3: namespace `doctorholiday` | Frontend, backend, PostgreSQL, Secrets, ServiceAccounts | Trusted workloads, separated by a default-deny NetworkPolicy. The database is reachable only from the backend. |
+| Zone 3: namespace `doctorholiday` | Frontend, backend, PostgreSQL, Secrets, ServiceAccounts | Trusted workloads, separated by a default-deny NetworkPolicy. The database is reachable only from the backend, the migration job and the daily guest-cleanup job. |
 | Zone 4: GitHub | Repository, Actions runners, secrets, GHCR | Trusted for building, but a supply-chain target: protected by review, pinned actions, signing and the quality gate. |
 
 ## Data flows
@@ -127,7 +127,7 @@ The zones are the trust boundaries of the threat model; every arrow that crosses
 | F1 | Browser → Traefik | HTTPS 443 | Credentials, session cookie, booking data | 1 → 2 | TLS (self-signed), HSTS, `Secure` cookie |
 | F2 | Traefik → frontend | HTTP 8080 | Static SPA files | 2 → 3 | NetworkPolicy allows only the ingress namespace |
 | F3 | Traefik → backend | HTTP 8080, path `/api` | JSON API requests | 2 → 3 | NetworkPolicy, validation, authentication, RBAC |
-| F4 | backend → PostgreSQL | PostgreSQL 5432 | SQL with bound parameters | inside 3 | NetworkPolicy (only backend), DB user without superuser rights, password from a Secret |
+| F4 | backend → PostgreSQL | PostgreSQL 5432 | SQL with bound parameters | inside 3 | NetworkPolicy (only backend, migration job and guest-cleanup CronJob), DB user without superuser rights, password from a Secret |
 | F5 | Developer → repository | HTTPS (git) | Source code | 1 → 4 | Pull request, review, secret push protection |
 | F6 | Repository → pipeline | GitHub internal | Source, `VERSION.txt` | inside 4 | Trigger on `main` only, least-privilege `permissions` |
 | F7 | Pipeline → GHCR | HTTPS (OCI) | Images, signatures, SBOM attestations | inside 4 | `GITHUB_TOKEN` with `packages: write` on the push job only |
@@ -201,7 +201,7 @@ Each element of the diagram: purpose, technology, ports, credentials it holds an
 | Frontend SPA | `frontend/` (auth, patient, staff and admin pages), `frontend/Dockerfile` | Implemented |
 | PostgreSQL | `backend/migrations/`, `infrastructure/k8s/postgres.yaml` | Implemented |
 | Dockerfiles | `backend/Dockerfile`, `frontend/Dockerfile` ([#28](https://github.com/jankrus/doctorholiday/issues/28)) | Implemented |
-| Kubernetes manifests, NetworkPolicies, ServiceAccounts | `infrastructure/k8s/` (namespace, service accounts, backend, frontend, PostgreSQL, migration job, network policies, ingress) | Implemented (#37 to #41) |
+| Kubernetes manifests, NetworkPolicies, ServiceAccounts | `infrastructure/k8s/` (namespace, service accounts, backend, frontend, PostgreSQL, migration job, guest-cleanup CronJob, network policies, ingress) | Implemented (#37 to #41, #99) |
 | kind config, ingress, `make up` | `infrastructure/kind/kind-config.yaml`, `infrastructure/cluster.mk`, `scripts/k8s-*.sh` | Implemented (#40, #42); image sources `local`, `registry` (#43) and `archive` (#186) |
 | Admission check (not in the diagram) | `infrastructure/admission/`, `scripts/k8s-admission.sh`, `scripts/test-admission.sh` | Implemented (#45, #196) |
 | Pipeline | `.github/workflows/ci-cd.yml`, `.github/workflows/gate-demo.yml`, `scripts/` | Implemented (#31 to #36, #43, #44) |
