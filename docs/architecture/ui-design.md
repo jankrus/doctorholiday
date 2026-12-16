@@ -381,7 +381,11 @@ effort, including older people and people who are unwell. Code, comments and doc
    the login offer (password again, QR code and key, first code, recovery codes once) inside the app. It has no
    "decline" and no logout, only "Abbrechen und zurück zum Konto", and ends at `/account`. Practice roles and patients
    with a second factor are sent to `/account`; the page does not revalidate after the confirmation, so the guard does
-   not leave before the recovery codes were shown. Turning the second factor off is not part of the contract.
+   not leave before the recovery codes were shown. Until the box "Ich habe die Codes sicher aufbewahrt" is ticked, a
+   click on the header, the back button or a logout opens the dialog "Codes noch nicht gesichert" ("Hier bleiben" or
+   "Ohne Sichern verlassen"), and a reload or closing the tab triggers the browser's own warning: the codes are shown
+   once and cannot be made again (BR-07), and MFA is already on. The login flow has the same guard. Turning the second
+   factor off is not part of the contract.
 9. **Done, the password reset screens (#62)**: the public page `/forgot-password` ("Passwort zurücksetzen", linked
    from the login page as "Passwort vergessen?") takes the e-mail address, the code `xxxxx-xxxxx` and a new password
    with the hints of the registration; it brings the code into shape (blanks, capitals, a missing dash), shows one text
