@@ -3,6 +3,10 @@
 #
 #   scripts/k8s-apply-pinned.sh <kube-context> <url> <sha256> [server-side]
 #
+# MANIFEST_FILTER (optional): a command that reads the verified manifest on stdin and writes the
+# manifest to apply on stdout, e.g. scripts/pin-kyverno-images.sh (#214). It runs only after the
+# checksum matched; if it fails, nothing is applied.
+#
 # The file is checked BEFORE anything is applied; a different checksum (a changed or tampered
 # upstream file) stops the run with exit code 1. The download lives in a private temporary
 # directory that is removed afterwards. `server-side` applies with server-side apply, which large
@@ -30,6 +34,11 @@ if [[ "$actual" != "$expected" ]]; then
   echo "  expected $expected" >&2
   echo "  got      $actual" >&2
   exit 1
+fi
+
+if [[ -n "${MANIFEST_FILTER:-}" ]]; then
+  "$MANIFEST_FILTER" < "$file" > "$tmp/filtered.yaml"
+  file="$tmp/filtered.yaml"
 fi
 
 if [[ "${4:-}" == "server-side" ]]; then

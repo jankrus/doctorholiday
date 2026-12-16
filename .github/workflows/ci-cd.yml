@@ -149,7 +149,7 @@ jobs:
 
       # The version range is enforced by `required-version` in backend/pyproject.toml (ADR-002).
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.24"
           enable-cache: false
@@ -179,7 +179,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: frontend/.nvmrc
 
@@ -569,7 +569,8 @@ jobs:
   # the issue; deployment.md explains why not a self-hosted runner). The same Makefile targets as
   # `make up` do the work, with IMAGE_SOURCE=registry: the signature is verified again, the manifests
   # get the digests of the signed images, the cluster pulls them from GHCR. Then the smoke test, the
-  # NetworkPolicy test and the pod security check run, and all outputs become the `deploy` artifact.
+  # NetworkPolicy test (it also runs the guest-cleanup CronJob once, #99) and the pod security check
+  # run, and all outputs become the `deploy` artifact.
   # Only reached when the quality gate passed.
   # ---------------------------------------------------------------------------------------------
   deploy:
@@ -642,6 +643,13 @@ jobs:
 
       - name: NetworkPolicy test
         run: make verify
+
+      # The cluster itself refuses unsigned and foreign images (#45); the refusals are evidence.
+      - name: Admission check of the image signatures
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: make verify-admission
 
       - name: Pod security check
         run: |

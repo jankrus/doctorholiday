@@ -36,7 +36,7 @@ Doctor Holiday ist ein Terminbuchungssystem für **eine** Arztpraxis mit den Rol
 
 | Schicht | Technik | Entscheidung |
 | :--- | :--- | :--- |
-| Frontend | React 18, TypeScript, Vite 8, Radix Themes, React Router 7, ausgeliefert von `nginx-unprivileged` | [ADR-001](../architecture/adr/ADR-001-tech-stack.md), [ADR-004](../architecture/adr/ADR-004-frontend-libraries.md) |
+| Frontend | React 19, TypeScript, Vite 8, Radix Themes, React Router 8, ausgeliefert von `nginx-unprivileged` | [ADR-001](../architecture/adr/ADR-001-tech-stack.md), [ADR-004](../architecture/adr/ADR-004-frontend-libraries.md) |
 | Backend | Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2 (synchron, psycopg 3), Argon2id | ADR-001, [ADR-003](../architecture/adr/ADR-003-synchronous-data-access.md) |
 | Python-Werkzeuge | `uv` mit `uv.lock` | [ADR-002](../architecture/adr/ADR-002-python-package-manager.md) |
 | Datenbank | PostgreSQL 16 | ADR-001, [database.md](../architecture/database.md) |
@@ -57,9 +57,9 @@ Jede Komponente mit Zweck, Technik, den Geheimnissen, die sie hält, und den Sic
 
 | Komponente | Rolle im System | Sicherheitsmaßnahmen |
 | :--- | :--- | :--- |
-| **Patient** | registriert sich selbst, bucht eigene Termine; nutzt einen Browser | Argon2id-Passwort, Rate-Limit, nur eigene Termine sichtbar (C-01.x, C-02.3) |
-| **Staff / Doctor** | wird vom Admin eingeladen; pflegt Arbeitszeiten, Ärzte nur ihren eigenen Plan | Rollenmatrix (C-02.2); MFA und Einladungen sind geplant (SR-09, #21, #55) |
-| **Admin** | erster Nutzer, der sich einloggt (Vorgabe §4); verwaltet Konten | Bootstrap in einer gesperrten Transaktion (C-01.5); Zugriff auf Termindaten nur über eine zeitlich begrenzte Freigabe (geplant, #55) |
+| **Patient** | registriert sich selbst, bucht eigene Termine; nutzt einen Browser | Argon2id-Passwort, Rate-Limit, nur eigene Termine sichtbar (C-01.x, C-02.3); MFA mit TOTP wird nach dem Login einmal angeboten und ist freiwillig (C-09.1) |
+| **Staff / Doctor** | wird vom Admin eingeladen (#55); pflegt Arbeitszeiten und Abwesenheiten, bucht für Patienten und Gäste (Staff), Ärzte nur ihren eigenen Plan | Rollenmatrix (C-02.2); Einladung mit einmaligem Token, Rolle nur aus der Einladung (C-02.6); MFA mit TOTP ist Pflicht (C-09.1) |
+| **Admin** | erster Nutzer, der sich einloggt (Vorgabe §4); verwaltet Konten (Rollen, Deaktivieren, MFA-Reset) auf der Verwaltungsseite | Bootstrap in einer gesperrten Transaktion (C-01.5); Schutz des letzten Admins (C-02.4); Zugriff auf Termindaten nur mit zeitlich begrenzter Freigabe, die Prüfung ist gebaut, das Erteilen einer Freigabe fehlt (C-02.5, #55) |
 | **Betreiber** | führt `make up` aus, erzeugt Cluster und Secrets | gilt als vertrauenswürdig (Annahme, Kapitel e) |
 | **Entwickler** | arbeitet über Branches und Pull Requests, nie direkt auf `main` | Ruleset `protect-main`, Review durch eine zweite Person, SHA-gepinnte Actions (C-06.5) |
 
@@ -70,9 +70,9 @@ Jede Komponente mit Zweck, Technik, den Geheimnissen, die sie hält, und den Sic
 | **Traefik** | Ingress-Controller in eigenem Namespace `traefik`, Ports 80/443 nur auf `127.0.0.1`; leitet `/api` an das Backend, `/` an das Frontend | TLS, HTTP wird umgeleitet, HSTS, Rate-Limit- und Größen-Middleware, kein Dashboard, nur lesende Rechte außerhalb des eigenen Namespaces (C-08.5, C-11.3, [ADR-005](../architecture/adr/ADR-005-ingress-controller.md)) |
 | **Frontend-Pod** | statische Dateien über `nginx-unprivileged`, kennt keine Geheimnisse | Security-Header, Nicht-Root, schreibgeschütztes Dateisystem (C-08.3, C-11.2) |
 | **Backend-Pod** | FastAPI mit Sitzungen, Rollenprüfung, Terminlogik | Validierung, Default-Deny, Fehlerhülle, Audit, Header, Origin-Prüfung (C-01 bis C-04, C-10, C-11.1) |
-| **PostgreSQL** | StatefulSet mit einem Replikat, drei Datenbankrollen (Superuser, Owner, Anwendung) | Anwendungsrolle mit minimalen Rechten, Audit-Tabelle nur `INSERT` (C-10.1), erreichbar nur vom Backend (C-08.4) |
+| **PostgreSQL** | StatefulSet mit einem Replikat, drei Datenbankrollen (Superuser, Owner, Anwendung) | Anwendungsrolle mit minimalen Rechten, Audit-Tabelle nur `INSERT` (C-10.1), erreichbar nur vom Backend, der Migration und dem Lösch-Job für Gastdaten (C-08.4) |
 | **Kubernetes-Secrets** | Datenbankpasswörter, `MFA_ENCRYPTION_KEY`, TLS-Schlüssel; zur Deploy-Zeit erzeugt | nie im Repository, nur per `secretKeyRef` in den Containern, die sie brauchen (C-05.2) |
-| **ServiceAccounts** | einer je Workload (`frontend`, `backend`, `postgres`, `db-migrate`) | keine Rollenbindungen, Token nicht eingehängt (C-08.2) |
+| **ServiceAccounts** | einer je Workload (`frontend`, `backend`, `postgres`, `db-migrate`, `guest-cleanup`) | keine Rollenbindungen, Token nicht eingehängt (C-08.2) |
 | **NetworkPolicies** | `default-deny-all` für Ingress und Egress, dann ausdrückliche Freigaben je Workload | getestet mit blockierten und erlaubten Verbindungen (C-08.4) |
 | **kind-Cluster und Makefile** | `make up` erzeugt Cluster, Calico, Namespace, Ingress, Secrets, Images, Manifeste und wartet auf „Ready“ | alle Werkzeuge und Fremd-Manifeste per Version und SHA-256 festgelegt ([infrastructure/kind/versions.env](../../infrastructure/kind/versions.env)) |
 
@@ -102,9 +102,9 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 ### STRIDE
 
-[stride.md](../threat-model/stride.md) analysiert jedes DFD-Element nach seinem Typ (Entität: S, R; Prozess: alle sechs; Datenspeicher: T, R, I, D; Datenfluss: T, I, D) und ergibt **88 Bedrohungen** (TH-01 bis TH-88) mit Beispielangriff, Voraussetzung, Gegenmaßnahme, Sicherheitsanforderung, Risiko und Status. Die Abdeckungsmatrix im Dokument zeigt, dass jedes sinnvolle Paar aus Element und Kategorie mindestens eine Bedrohung hat.
+[stride.md](../threat-model/stride.md) analysiert jedes DFD-Element nach seinem Typ (Entität: S, R; Prozess: alle sechs; Datenspeicher: T, R, I, D; Datenfluss: T, I, D) und ergibt **89 Bedrohungen** (TH-01 bis TH-89) mit Beispielangriff, Voraussetzung, Gegenmaßnahme, Sicherheitsanforderung, Risiko und Status. Die Abdeckungsmatrix im Dokument zeigt, dass jedes sinnvolle Paar aus Element und Kategorie mindestens eine Bedrohung hat.
 
-**Auswahl der drei Kategorien** ([stride-selection.md](../threat-model/stride-selection.md), Aufgabenstellung §2): Wir setzen gezielt **Spoofing**, **Elevation of Privilege** und **Information Disclosure** um, 45 der 88 Bedrohungen.
+**Auswahl der drei Kategorien** ([stride-selection.md](../threat-model/stride-selection.md), Aufgabenstellung §2): Wir setzen gezielt **Spoofing**, **Elevation of Privilege** und **Information Disclosure** um, 46 der 89 Bedrohungen.
 
 | Kategorie | Entscheidung | Begründung |
 | :--- | :--- | :--- |
@@ -119,12 +119,12 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 **Stand der Umsetzung** (Spalte *Status* in stride.md, übereinstimmend mit der Matrix):
 
-| Status | Alle 88 | davon gewählt (45) | davon nicht gewählt (43) |
+| Status | Alle 89 | davon gewählt (46) | davon nicht gewählt (43) |
 | :--- | :---: | :---: | :---: |
-| Umgesetzt | 34 | 24 | 10 |
-| Teilweise | 35 | 12 | 23 |
-| Nicht umgesetzt | 7 | 3 | 4 |
-| Akzeptiert | 12 | 6 | 6 |
+| Umgesetzt | 35 | 25 | 10 |
+| Teilweise | 36 | 13 | 23 |
+| Nicht umgesetzt | 5 | 1 | 4 |
+| Akzeptiert | 13 | 7 | 6 |
 
 ### Attack-Tree
 
@@ -146,9 +146,9 @@ Die elf Sicherheitsanforderungen ([security-requirements.md](../architecture/sec
 
 **Wie es funktioniert.** Passwörter haben 12 bis 128 Zeichen, häufige Passwörter und die eigene E-Mail werden abgelehnt, gespeichert wird nur ein Argon2id-Hash. Eine Sitzung ist ein zufälliges Token; in der Datenbank steht nur dessen SHA-256, das Cookie `__Host-dh_session` trägt `HttpOnly; Secure; SameSite=Strict` und das Präfix `__Host-`. Beim Login entsteht eine **neue** Sitzungs-ID, eine mitgebrachte wird nicht übernommen; es gibt Leerlauf- und Gesamt-Timeout. Falsche E-Mail, falsches Passwort und deaktiviertes Konto antworten gleich und in ähnlicher Zeit (ein Dummy-Hash wird gerechnet). Die Anmeldung wird pro IP und pro Konto begrenzt (der sechste schnelle Fehlversuch liefert `429`), die Registrierung pro IP. Der **erste erfolgreiche Login auf einem frischen System wird Admin** (Vorgabe §4); gleichzeitige erste Logins befördern genau einen. Das Passwort lässt sich nur mit dem alten Passwort ändern, danach enden alle anderen Sitzungen.
 
-**Nachweis.** Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
+**Nachweis.** Angriffe auf das Sitzungstoken in `backend/tests/db/test_session_security.py` (untergeschobenes Token, gespeicherter Hash als Token, Token in Header oder URL, kopiertes Token nach dem Abmelden); Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
 
-**Lücken.** Passwort-Reset (#61) und MFA fehlen; hinter dem Ingress sehen alle Clients die IP des Ingress-Pods, deshalb greifen die IP-Limits nur eingeschränkt (#75).
+**Lücken.** Die Grenze für Einladungen folgt mit deren Endpunkt (#77). Der Passwort-Reset mit einem von der Praxis ausgegebenen Einmalcode (BR-25, #61) und seine Grenze pro IP (#78) sind umgesetzt; dass die Praxis die Identität des Anrufers vor der Ausgabe prüft, ist eine organisatorische Maßnahme und bleibt als Restrisiko (TH-89, akzeptiert, Social Engineering). Ein Nutzer mit MFA muss nach einem Reset weiterhin den zweiten Faktor angeben (`MFA_PENDING`, getestet). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
 
 ### SR-02 Autorisierung mit Default-Deny und Objektprüfung
 
@@ -163,15 +163,15 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 *(`backend/src/doctorholiday/auth/policy.py`)*
 
-**Nachweis.** `test_the_real_app_has_a_rule_on_every_route`, `test_every_route_of_the_app_matches_the_permission_matrix`, `test_patient_a_cannot_read_cancel_or_modify_the_appointment_of_patient_b`.
+**Nachweis.** `test_the_real_app_has_a_rule_on_every_route`, `test_every_route_of_the_app_matches_the_permission_matrix`, `test_patient_a_cannot_read_cancel_or_modify_the_appointment_of_patient_b`, `test_two_concurrent_requests_cannot_remove_the_last_admin`, `test_a_patient_is_never_promoted`.
 
-**Lücken.** Admin-Verwaltung mit Schutz des letzten Admins (#18) und zeitlich begrenzter Zugriff auf Termindaten (TBAC, #55) fehlen.
+**Lücken.** Die zeitlich begrenzte Freigabe für Admins (TBAC) ist gebaut und getestet (C-02.5, #55): der Admin schaltet Termindaten mit einem Zweck für 30 Minuten frei, jeder Zugriff und das Ablaufen werden protokolliert. Das Ablaufen schreibt die nächste Anfrage ins Audit-Log, nicht ein Job, es kann also später erscheinen. Die Admin-Verwaltung mit Schutz des letzten Admins (#18) ist umgesetzt (C-02.4).
 
 ### SR-03 Eingabevalidierung und sichere Datenzugriffe
 
 **Wie es funktioniert.** Jede Anfrage wird gegen ein striktes Schema geprüft: unbekannte Felder werden abgelehnt, jeder String hat eine Obergrenze, IDs sind UUIDs, Wertemengen sind Enums, undeklarierte Query-Parameter werden abgelehnt. Es gibt ein Größenlimit (`413`) und nur JSON-Bodys (`415`), zusätzlich am Ingress (Middleware `request-limit`). SQL wird nie aus Strings gebaut: Zugriff nur über ORM und gebundene Parameter, eine eigene Semgrep-Regel (`.semgrep/raw-sql.yml`) meldet Verkettung. Integrität sichert die Datenbank selbst: eine Ausschluss-Constraint verhindert überlappende Buchungen, auch bei gleichzeitigen Anfragen.
 
-**Nachweis.** `test_every_route_uses_the_validation_layer`, `test_schema_violations`, `test_only_one_of_several_concurrent_overlapping_bookings_succeeds`; Semgrep-Bericht `evidence/backend/sast/00095-d01d074-semgrep-backend.json`.
+**Nachweis.** `test_every_route_uses_the_validation_layer`, `test_schema_violations`, `test_only_one_of_several_concurrent_overlapping_bookings_succeeds`; bösartige Eingaben in jedem Freitextfeld und jedem Bezeichner (20 Muster, darunter SQL-Injection, Skript, Steuerzeichen und überlange Werte) in `backend/tests/db/test_injection.py`: nie ein 5xx, keine Interna in der Antwort, ein Fehlertext wiederholt die Eingabe nie, angenommene Werte stehen unverändert in der Datenbank und die Tabellen bleiben erhalten; Semgrep-Bericht `evidence/backend/sast/00095-d01d074-semgrep-backend.json`.
 
 ### SR-04 Fehlerbehandlung und Logging ohne Lecks
 
@@ -189,7 +189,9 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 ### SR-06 SBOM, Scans und blockierendes Quality Gate
 
-**Wie es funktioniert.** Jeder Push auf `main` erzeugt je Komponente ein CycloneDX-SBOM (Syft), führt SAST (Semgrep), SCA (Trivy auf Lockfiles), einen Image-Scan (Trivy) und den Geheimnis-Scan (Gitleaks) aus. Das **Quality Gate** (`scripts/quality_gate.py`) bricht ab bei: einem Geheimnis, einem Fund mit HIGH oder CRITICAL oder CVSS ≥ 7,0, einem Semgrep-Fund der Stufe ERROR (Semgrep kennt kein CVSS, ERROR steht für HIGH), einer fehlenden oder ungültigen Signatur, einem fehlenden oder kaputten Bericht und einem Job, der nicht erfolgreich war. Das Gate **schlägt fehl, statt durchzulassen**, wenn etwas fehlt. Alle Abhängigkeiten sind über Lockfiles, alle Actions per Commit-SHA und alle Images per Digest festgelegt; `scripts/check-pinning.sh` prüft das in jedem Lauf.
+**Karenzzeit für neue Versionen (#96).** Eine frisch veröffentlichte, bösartige Version soll nicht sofort ins Projekt kommen. Im Backend löst uv nur Versionen auf, die mindestens sieben Tage alt sind (`exclude-newer = "7 days"` in `backend/pyproject.toml`, die Spanne steht in `uv.lock`), und Dependabot öffnet für alle fünf Ökosysteme erst sieben Tage nach einem Release einen Update-PR (Sicherheitsupdates sind ausgenommen). Im Frontend lässt sich das Mindestalter von npm nicht erzwingen: `min-release-age` braucht npm 11.10, Node 22 liefert npm 10, das die Einstellung annimmt und **ohne Meldung ignoriert** (gemessen mit einer am selben Tag veröffentlichten Version). Deshalb steht die Einstellung nicht in der `.npmrc`; die Semgrep-Meldung bleibt als akzeptierter Befund im Bericht (deviations.md, „Scanner-Ausnahmen“).
+
+**Wie es funktioniert.** Jeder Push auf `main` erzeugt je Komponente ein CycloneDX-SBOM (Syft), führt SAST (Semgrep), SCA (Trivy auf Lockfiles, Entwicklungsabhängigkeiten eingeschlossen), einen Image-Scan (Trivy) und den Geheimnis-Scan (Gitleaks) aus. Das **Quality Gate** (`scripts/quality_gate.py`) bricht ab bei: einem Geheimnis, einem Fund mit HIGH oder CRITICAL oder CVSS ≥ 7,0, einem Semgrep-Fund der Stufe ERROR (Semgrep kennt kein CVSS, ERROR steht für HIGH), einer fehlenden oder ungültigen Signatur, einem fehlenden oder kaputten Bericht und einem Job, der nicht erfolgreich war. Das Gate **schlägt fehl, statt durchzulassen**, wenn etwas fehlt. Alle Abhängigkeiten sind über Lockfiles, alle Actions per Commit-SHA und alle Images per Digest festgelegt; `scripts/check-pinning.sh` prüft das in jedem Lauf.
 
 ```
 ### Quality gate: BLOCKED
@@ -214,11 +216,11 @@ cosign verify --key infrastructure/signing/cosign.pub --insecure-ignore-tlog=tru
 
 **Nachweis.** `evidence/backend/signing/00095-d01d074-verify-backend.json`, `…-signature-backend.bundle`, `…-attestation-backend.bundle`, `…-tree-backend.txt`; [Demo-Lauf „unsigned“](https://github.com/jankrus/doctorholiday/actions/runs/45626616466). Einzelheiten: [signing.md](../architecture/signing.md).
 
-**Lücke.** Eine Prüfung der Signatur beim Zulassen im Cluster (Kyverno, #45) ist ein Zusatzziel und nicht gebaut.
+**Prüfung im Cluster (#45).** Beim Deployment der signierten Images (`IMAGE_SOURCE=registry`, Deploy-Job) installiert `make up` zusätzlich Kyverno: Ein Pod im Namespace `doctorholiday` mit einem unserer Images startet nur, wenn dessen Signatur zu `cosign.pub` passt; ein Tag wird dabei durch den geprüften Digest ersetzt. Eine `ValidatingAdmissionPolicy` lässt sonst nur das per Digest gepinnte PostgreSQL-Image zu. `make verify-admission` belegt es: dasselbe Image unter dem unsignierten Digest seines Plattform-Manifests und ein fremdes `nginx` werden abgelehnt, das signierte zugelassen. **Lücke:** Der lokale Build von `make up` (Tag `dev`, unsigniert) wird nicht geprüft.
 
 ### SR-08 Kubernetes Least Privilege
 
-**Wie es funktioniert.** Die Anwendung läuft im eigenen Namespace `doctorholiday` mit Pod Security Admission `restricted`. Jeder Workload hat einen eigenen ServiceAccount ohne Rechte und ohne eingehängtes Token. Jeder Container läuft als Nicht-Root mit schreibgeschütztem Root-Dateisystem, ohne Privilegien-Erhöhung, mit allen Capabilities entfernt und seccomp `RuntimeDefault`. `default-deny-all` sperrt Ingress und Egress, danach öffnen ausdrückliche Regeln nur, was gebraucht wird (zum Beispiel erreicht nur das Backend die Datenbank).
+**Wie es funktioniert.** Die Anwendung läuft im eigenen Namespace `doctorholiday` mit Pod Security Admission `restricted`. Jeder Workload hat einen eigenen ServiceAccount ohne Rechte und ohne eingehängtes Token. Jeder Container läuft als Nicht-Root mit schreibgeschütztem Root-Dateisystem, ohne Privilegien-Erhöhung, mit allen Capabilities entfernt und seccomp `RuntimeDefault`. `default-deny-all` sperrt Ingress und Egress, danach öffnen ausdrückliche Regeln nur, was gebraucht wird (zum Beispiel erreichen nur das Backend, die Migration und der tägliche Lösch-Job für Gastdaten die Datenbank).
 
 ```yaml
 # infrastructure/k8s/networkpolicies.yaml
@@ -246,7 +248,11 @@ securityContext:
 
 ### SR-09 MFA mit TOTP (Bonus)
 
-**Stand.** Nur die Grundlagen sind gebaut: der Sitzungszustand `MFA_ENROLLMENT_REQUIRED` (eine Sitzung davor darf nur ihren Zustand lesen) und der Schlüssel `MFA_ENCRYPTION_KEY` in der Konfiguration. Anmeldung, Prüfung und Wiederherstellungscodes fehlen (#21). Das ist im Attack-Tree der wichtigste offene Punkt (Ast 1).
+**Wie es funktioniert.** Staff, Doctor und Admin müssen eine Authenticator-App mit TOTP (RFC 6238) einrichten; bis dahin ist ihre Sitzung `MFA_ENROLLMENT_REQUIRED` und darf nur einrichten, prüfen, abmelden und ihren Zustand lesen. Das gilt auch für den ersten Admin direkt nach dem Bootstrap und für jeden, dessen MFA ein Admin zurückgesetzt hat. Patienten wird MFA nach dem Login einmal angeboten; sie dürfen ablehnen (BR-26). Mit eingerichteter MFA erreicht ein Passwort allein nur eine 5-Minuten-Sitzung `MFA_PENDING`; erst ein TOTP-Code (±1 Schritt, kein zweites Mal derselbe Schritt) oder einer von zehn einmaligen Wiederherstellungscodes macht sie `ACTIVE`. Das TOTP-Geheimnis liegt mit AES-256-GCM verschlüsselt in der Datenbank (`MFA_ENCRYPTION_KEY`, Nutzer-ID als zusätzliche Daten), die Wiederherstellungscodes nur als Argon2id-Hash. Falsche Codes sind pro Nutzer begrenzt: 5 in 15 Minuten sperren die Prüfung für 15 Minuten. Jede andere Operation antwortet außerhalb ihrer Sitzungszustände mit `403 MFA_REQUIRED` (C-09.1 bis C-09.3, [mfa.md](../architecture/mfa.md); #21). Ein Passwort-Reset lässt die MFA unverändert (C-01.7).
+
+**Nachweis.** `backend/tests/db/test_mfa.py` und `backend/tests/test_mfa_units.py`; der Smoke-Test richtet für den ersten Admin MFA ein, bevor er die Rolle liest.
+
+**Lücken.** Die erste Einrichtung vertraut dem Passwort: Wer das Passwort eines Praxiskontos vor dessen Besitzer kennt, kann seine eigene App einrichten; Einladungen (#55) verkleinern dieses Fenster. TOTP ist in Echtzeit phishbar (Attack-Tree 1.1.2.2.1; Produktion: WebAuthn). Verliert der letzte Admin Gerät und Wiederherstellungscodes, hilft nur ein Eingriff in die Datenbank; ohne `MFA_ENCRYPTION_KEY` braucht jedes MFA-Konto einen Admin-Reset.
 
 ### SR-10 Sicherheits-Audit-Log
 
@@ -254,7 +260,7 @@ securityContext:
 
 **Nachweis.** `test_audit_events`, `test_failed_login_for_unknown_email_is_audited_without_the_email`, `test_password_change_is_audited`.
 
-**Lücken.** Ereignisse der Admin-Funktionen, Zugriffsverweigerungen und die Lese-Schnittstelle fehlen (#20, #100); es gibt keinen Test, dass die Anwendungsrolle die Tabelle nicht ändern kann.
+**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, jede Berechtigungsverweigerung (`ACCESS_DENIED`: Rolle, `MFA_REQUIRED`, TBAC und das `404` objektbezogener Prüfungen, wobei fremde und unbekannte IDs unterschieden werden, #100) und die Lese-Schnittstelle für Admins sind umgesetzt. Die Ereignisse von MFA und Passwort-Reset sind umgesetzt; es fehlen die der noch nicht gebauten Einladungen.
 
 ### SR-11 HTTP-Härtung gegen Browser-Angriffe
 
@@ -262,7 +268,7 @@ securityContext:
 
 **Nachweis.** `test_cross_site_post_with_foreign_origin_is_rejected`, `test_security_headers_on_every_response`; im Smoke-Test des Deployments `PASS  cross-site write is refused (403)` und `PASS  HSTS header on the API response`.
 
-**Lücke.** Dem Frontend fehlt die Content-Security-Policy (#27); `nosniff`, Frame-Verbot, Referrer- und Permissions-Policy sind gesetzt.
+**Stand.** Das Frontend setzt die Content-Security-Policy (`default-src 'self'`, kein Inline-Skript, #27) zusammen mit `nosniff`, Frame-Verbot, Referrer- und Permissions-Policy. Inline-Stile sind nie über `'unsafe-inline'` erlaubt, sondern nur für die drei `<style>`-Elemente, die Radix beim Öffnen von Menüs, Auswahllisten und Dialogen selbst erzeugt: Die Scroll-Sperre enthält die Breite der Scrollleiste und bekommt deshalb eine Nonce (128 Bit, pro Antwort neu, nginx schreibt sie in `index.html`), die zwei festen Regeln der ScrollArea in Menüs und des Viewports einer Auswahlliste sind per Hash erlaubt. Zwei Tests prüfen das: `frontend/src/securityHeaders.test.ts` die Header-Datei und `frontend/src/radixCsp.test.tsx` die geöffneten Radix-Komponenten der App gegen die Policy, in beide Richtungen: Ein Radix-Update, das eine Regel ändert oder hinzufügt, fällt im Build auf und nicht erst im Browser. Gegen den laufenden Cluster prüft der Smoke-Test nur die Nonce (`PASS  the nonce of the style-src is the one in the entry document`, `PASS  every request gets a new nonce`), die übrigen Header nicht.
 
 ---
 
@@ -280,14 +286,15 @@ Dieses Kapitel nennt alles, was bewusst nicht dem Stand einer Produktivumgebung 
 | **Keine etcd-Verschlüsselung, kein Kubernetes-Audit-Log** (TH-10, TH-43, TH-52, TH-53) | Kein Zugriff auf die Steuerungsebene von kind in diesem Umfang; Betreiber gilt als vertrauenswürdig. | Secrets im etcd nur base64. | Verschlüsselung im etcd, API-Audit-Log |
 | **Datenbank-Volume unverschlüsselt** (TH-49) | lokale Demo | Datenträger-Dump liest Gesundheitsdaten (die Passwörter sind nur als Hash gespeichert). | Verschlüsselte Volumes |
 | **Erster Login wird Admin** (D-07) | Vorgabe §4. | Wer nach dem Deployment zuerst einloggt, wird Admin. Gegenmaßnahme: der eigene Login direkt nach `make up`. | Einmal-Token oder Einladung für den ersten Admin |
+| **Passwort-Reset über die Praxis, Identitätsprüfung ohne Technik** (BR-25, TH-89) | Ohne E-Mail-Versand muss die Praxis die Person vor der Ausgabe eines Einmalcodes selbst prüfen (persönlich oder per Rückruf unter einer bekannten Nummer); das lässt sich im Code nicht erzwingen. | Ein überzeugender Anrufer kann sich als Patient ausgeben und einen Code erhalten. Begrenzt durch: Code nur einmal beim Ausgebenden sichtbar, 15 Minuten, einmal verwendbar, 5 Versuche, Grenze pro IP, Widerruf bei Deaktivierung, Passwortänderung und Kontolöschung, Sitzungen werden beendet, MFA-Daten bleiben unverändert (ein Code allein genügt nicht für MFA, sobald MFA umgesetzt ist, #21), Ausgabe wird mit dem Ausgebenden protokolliert. Wer die E-Mail-Adresse kennt, kann die 5 Versuche verbrauchen und einen frischen Code entwerten; die Praxis gibt dann einen neuen aus. | Zweiter Kanal zur Person (Postversand, verifizierte E-Mail oder Telefonnummer), Vier-Augen-Prinzip für Konten mit Sonderrechten |
 | **Backend-Image mit Shell** (D-03) | Es gibt kein kostenloses Distroless- oder Chainguard-Image für Python 3.12. | Bei Codeausführung im Pod gibt es eine Shell und `apk`. | Distroless mit passender Python-Version |
-| **`apk upgrade` im Build** (D-04) | Sonst blockiert das Gate jeden Build wegen bereits behobener Alpine-Lücken. | Die Digests zweier Builds an verschiedenen Tagen unterscheiden sich; Reproduzierbarkeit über den Digest des gebauten Images und das SBOM. | Zeitgesteuerter Neubau mit Basis-Image-Updates über Dependabot |
+| **`apk upgrade` im Frontend-Build** (D-04) | Das Basis-Image `nginx-unprivileged` wurde zuletzt am 19.10.2026 gebaut und hat 10 bis 33 bereits behobene HIGH-/CRITICAL-Lücken; ohne Upgrade blockiert das Gate. Im Backend entfällt das Upgrade seit #98, dessen Basis-Image ist aktuell. | Die Digests zweier Frontend-Builds an verschiedenen Tagen unterscheiden sich; Reproduzierbarkeit über den Digest des gebauten Images und das SBOM. | Basis-Image-Updates über Dependabot (wöchentlich), Upgrade entfällt, sobald die Basis häufiger neu gebaut wird |
 | **Kein Eintrag im öffentlichen Transparenzlog** (D-10) | Schlüsselbasierte Signatur, kein öffentlicher Bezug; offline prüfbar. | Niemand kann nachträglich beweisen, *wann* signiert wurde. | Rekor oder ein eigenes Transparenzlog |
-| **Keine Signaturprüfung bei der Zulassung im Cluster** (D-05) | Zusatzziel; die Aufgabe verlangt die Prüfung in der Pipeline. | Wer direkt `kubectl apply` ausführt, umgeht die Prüfung. | Kyverno oder policy-controller |
+| **Signaturprüfung im Cluster nur für signierte Deployments** (D-05) | Der lokale Build (`make up`, Tag `dev`) ist unsigniert; die Prüfung wird nur mit `IMAGE_SOURCE=registry` installiert. Kyverno selbst läuft per Digest (#214). | Auf einem lokalen Entwicklungs-Cluster kann jedes Image laufen. | Lokale Builds signieren |
 | **Evidence auf eigenem Branch, nicht auf `main`** (D-09) | Ein Bot mit Schreibrecht auf `main` wäre ein Loch im Ruleset. | Bis zum Zusammenführen vor der Abgabe zeigt `main` nur Platzhalter. | Ein dediziertes Artefakt-Archiv |
-| **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen erst mit Einladungen (#55, #18); Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
+| **Smoke-Test ohne Buchung, keine Digest-Rückschreibung** (D-11) | Arzt-Konten entstehen nur über Einladungen (#55), die der Smoke-Test noch nicht nutzt; Rückschreiben bräuchte einen Bypass. | Die Buchung ist nur durch Datenbanktests belegt. | Smoke-Test mit Arzt-Konto |
 | **Vite 8 und Vitest 5, `argon2-cffi` statt `passlib`** (D-01, D-02) | Neuere Versionen wegen bekannter Lücken bzw. weil `passlib` nicht gepflegt wird. | keines für die Sicherheit | – |
-| **Frontend-Major-Versionen ignoriert** | React 19, ESLint 9, jsdom 30, TypeScript 6 und andere brauchen eine abgestimmte Migration (Tabelle in [.github/workflows/README.md](../../.github/workflows/README.md)). | Technische Schuld bei den Werkzeugen, nicht bei der Laufzeit. | Geplante Migration |
+| **Frontend-Major-Version ignoriert** | TypeScript 6 braucht eine abgestimmte Migration (`openapi-typescript` erlaubt es noch nicht) (Tabelle in [.github/workflows/README.md](../../.github/workflows/README.md)). | Technische Schuld bei den Werkzeugen, nicht bei der Laufzeit. | Geplante Migration |
 
 ### Scanner-Ausnahmen
 
@@ -301,13 +308,7 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 
 | Teil | Stand | Folge |
 | :--- | :--- | :--- |
-| **MFA mit TOTP** (SR-09, #21) | Grundlagen vorhanden, Ablauf fehlt | Staff, Doctor und Admin haben nur ein Passwort; TOTP wäre ohnehin phishbar (Produktion: WebAuthn). |
-| **Admin-Verwaltung und TBAC** (#18, #55) | nicht gebaut | Es gibt keine Einladungen, Rollenwechsel und keine zeitlich begrenzte Freigabe von Termindaten für den Admin. |
-| **Passwort-Reset** (#61) | nicht gebaut | |
-| **Audit-Log** (#20, #100) | teilweise | Admin-Ereignisse und Verweigerungen werden nicht erfasst. |
-| **Client-IP hinter dem Ingress** (#75) | nicht gebaut | IP-Limits und Audit-IP zeigen die IP des Ingress-Pods. |
-| **Content-Security-Policy im Frontend** (#27) | nicht gebaut | Weitere Header sind gesetzt. |
-| **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)). |
+| **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |
 
 Die vollständige Liste der Lücken mit den betroffenen Bedrohungen ist am Ende von [traceability.md](traceability.md#known-gaps).
@@ -380,7 +381,7 @@ Diese Auswertung stützt sich auf das, was im Repository und im Verlauf der Pull
 
 ### Threat Modeling
 
-- **Der Attack-Tree hat die Prioritäten bestimmt.** Dass ein bösartiges Image der schlimmste Weg ist, hat Dockerfiles, Pipeline und Signatur nach vorn gezogen, vor die MFA. Rückblickend bleibt MFA die größte Lücke im Baum.
+- **Der Attack-Tree hat die Prioritäten bestimmt.** Dass ein bösartiges Image der schlimmste Weg ist, hat Dockerfiles, Pipeline und Signatur nach vorn gezogen, vor die MFA. Die MFA (#21) kam deshalb erst spät; im Baum bleibt sie die schwächste Stelle des Anmeldeasts, weil TOTP in Echtzeit phishbar ist.
 - **Status in einer Tabelle veraltet schnell.** Die Statusspalte der STRIDE-Tabelle stand am Ende bei 2 von 88 umgesetzt, obwohl vieles gebaut war. Erst die Traceability-Matrix mit automatischer Prüfung und dem Abgleich der Status hat das gelöst. Lehre: Jede Aussage über den Stand sollte an etwas Prüfbares gebunden sein.
 - **STRIDE per Element erzeugt viel.** 88 Bedrohungen waren mehr, als sich einzeln umsetzen lässt; die Auswahl dreier Kategorien und die Gruppierung nach Anforderungen machten es handhabbar.
 

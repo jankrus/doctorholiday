@@ -38,7 +38,7 @@ meta ─┬─ test-backend ──┐
 | `test-frontend` | – | **real:** `npm ci --ignore-scripts`, lint, tests, build | #31 |
 | `sbom` | (a) | **real:** CycloneDX SBOM of `frontend/` and `backend/` (Syft), validated with the CycloneDX CLI, artifact `sbom`. SBOM per built image follows with #34/#35 | #32 |
 | `sast` | (b) | **real:** Semgrep (registry packs + `.semgrep/`), JSON and SARIF per component, artifact `sast` | #33 |
-| `sca` | (b) | **real:** Trivy on the lockfiles (`package-lock.json`, `uv.lock`), full report, the gate counts HIGH and CRITICAL, artifact `sca`. `trivy image` runs in the quality gate (#36) | #33 |
+| `sca` | (b) | **real:** Trivy on the lockfiles (`package-lock.json`, `uv.lock`) including the dev dependencies (#161), full report, the gate counts HIGH and CRITICAL, artifact `sca`. `trivy image` runs in the quality gate (#36) | #33 |
 | `secrets` | (b) | **real:** Gitleaks over the history of every ref except the `evidence` branch (D-12) with `.gitleaks.toml`, values redacted, artifact `secrets`; about 3 seconds per pass | #33 |
 | `build` | (c) | **real:** builds, pushes to GHCR, records the digest; matrix `frontend` / `backend`; artifacts `image-frontend`, `image-backend` (`digest.txt`, `image-ref.txt`); outputs `frontend` and `backend` (digest) | #34 |
 | `sign` | (d) | **real:** matrix `frontend` / `backend`; cosign (key-based) signs the image digest and attaches the CycloneDX SBOM as an attestation (`scripts/sign-image.sh`), then verifies both with the committed public key (`scripts/verify-image.sh`); artifact `signing-<image>` | #35 |
@@ -84,7 +84,7 @@ A failed job stops everything behind it through `needs:`. Only `evidence` uses `
 - **Build:** BuildKit pinned by digest in a `docker-container` builder (so provenance works on every Docker), `--build-arg VERSION` (content of `VERSION.txt`) and `--build-arg REVISION` (full commit SHA), `--provenance=mode=max`, `SOURCE_DATE_EPOCH` (commit time) and `rewrite-timestamp=true`.
 - **Checks in the script:** the registry must know the digest (`docker buildx imagetools inspect`), and the pushed image must carry the labels `org.opencontainers.image.version` = `VERSION.txt` and `org.opencontainers.image.revision` = this commit. The local defaults `0.0.0-dev` and `unknown` fail the job. The release version must be a SemVer, not `0.0.0-dev`.
 - **Login:** `GITHUB_TOKEN` with `packages: write` on this job only, passed through the environment to `docker login --password-stdin`, never on a command line.
-- **Reproducibility:** two builds of the frontend from clean builders give 12 of 13 layers bit-identical (the application layers, nginx configuration and the npm build are identical); the only layer that differs is `RUN apk upgrade` (D-04 in [deviations.md](../../docs/report/deviations.md), follow-up #98). So the image digest differs between builds until `apk upgrade` is replaced by a newer base image. The digest of the pushed, signed image stays the anchor.
+- **Reproducibility:** two builds of the frontend from clean builders give 12 of 13 layers bit-identical (the application layers, nginx configuration and the npm build are identical); the only layer that differs is `RUN apk upgrade` (D-04 in [deviations.md](../../docs/report/deviations.md)). The backend no longer runs it (#98), so its image depends only on the base digest and the sources; the frontend still does, because the `nginx-unprivileged` image lags behind Alpine, so its digest differs between builds. The digest of the pushed, signed image stays the anchor.
 - **Package visibility (decision):** the packages stay **private**, like the repository the brief asks for. A cluster that pulls them needs an `imagePullSecret` with `read:packages`; that belongs to the GHCR mode of `make images` (#42, with #35). The submission carries the final images as `.tar` files anyway (brief §7b). GitHub chooses the visibility of a new package on its first push and links it to this repository through the `org.opencontainers.image.source` label: **check once after the first run** that both packages exist, are linked to the repository and are private (GitHub: profile → Packages → package → settings). Changing the repository to public later does not change the visibility of an existing package by itself.
 
 ## Check locally
@@ -106,7 +106,7 @@ make lint-actions    # check-pinning + actionlint + zizmor (needs Docker; tool i
 | `astral-sh/setup-uv` | v10.3.3 | `68559e99cc807c1eb7e9238fd43a15bba460eec2` |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 
-Updates come as Dependabot pull requests (#46, `.github/dependabot.yml`), which keep the SHA and the comment together. Dependabot checks weekly: `uv` (`backend/`), `npm` (`frontend/`), both Dockerfiles (base image tag and digest) and `github-actions`. Minor and patch updates are grouped; major versions get their own PR. Update PRs run the scan jobs through the `pull_request` trigger and never deploy or sign, because only runs on `main` are release runs. The job `pr-findings` fails a pull request (or a manual run on another branch) when the SCA scan finds a HIGH/CRITICAL vulnerability or the secret scan finds a secret, so a Dependabot PR cannot be merged green with a finding that the quality gate would block on `main`; the signature check stays in the gate (#36).
+Updates come as Dependabot pull requests (#46, `.github/dependabot.yml`), which keep the SHA and the comment together. Dependabot checks weekly: `uv` (`backend/`), `npm` (`frontend/`), both Dockerfiles (base image tag and digest) and `github-actions`. Minor and patch updates are grouped; major versions get their own PR. **Cooldown (#96):** every entry has `cooldown: default-days: 7`, so a version gets an update pull request only seven days after its release; Dependabot does not delay security updates. Update PRs run the scan jobs through the `pull_request` trigger and never deploy or sign, because only runs on `main` are release runs. The job `pr-findings` fails a pull request (or a manual run on another branch) when the SCA scan finds a HIGH/CRITICAL vulnerability or the secret scan finds a secret, so a Dependabot PR cannot be merged green with a finding that the quality gate would block on `main`; the signature check stays in the gate (#36).
 
 The Docker entries ignore versions that conflict with the pins fixed elsewhere: Python 3.13 and later (`requires-python`, `backend/.python-version`, D-03), uv 0.13 and later (`required-version` in `backend/pyproject.toml`) and Node 23 and later (`frontend/.nvmrc`, AGENTS.md). **A uv bump in `backend/Dockerfile` has to be mirrored by hand in the `setup-uv` `version` in `ci-cd.yml`** (and the reverse), because Dependabot does not update that input.
 
@@ -116,12 +116,7 @@ The Docker entries ignore versions that conflict with the pins fixed elsewhere: 
 
 | Dependency | Ignored | Why | Task |
 | :--- | :--- | :--- | :--- |
-| `react`, `react-dom`, `@types/react`, `@types/react-dom` | 19 and later | React 19 with the type packages and the router together | upgrade React |
-| `react-router` | 8 and later | peer dependencies do not resolve with React 18 | with the React upgrade |
-| `eslint`, `@eslint/js`, `eslint-plugin-react-hooks` | 9 and later (plugin 6 and later) | flat config; the three move together | migrate the lint configuration |
-| `jsdom` | 30 and later | needs Node 22.14, the pin is 22.13.1 | raise the Node pin (`.nvmrc`, workflow, Dockerfile, AGENTS.md) |
-| `typescript` | 6 and later | `openapi-typescript` 7.13 does not allow TypeScript 6 or 7 in its peer range, `npm ci` fails (#145) | when `openapi-typescript` supports it |
-| `@testing-library/jest-dom` | 7 and later | breaking changes: `@testing-library/dom` becomes a required peer, vitest an optional peer (#146) | adapt the test setup, then lift the ignore |
+| `typescript` | 6 and later | `openapi-typescript` 7.13 does not allow TypeScript 6 or 7 in its peer range, `npm ci` fails (#145) | [#152](https://github.com/jankrus/doctorholiday/issues/152), when `openapi-typescript` supports it |
 
 ## Open points
 

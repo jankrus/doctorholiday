@@ -30,7 +30,7 @@ Der Schwerpunkt dieses Projekts liegt nicht primär auf der reinen Funktionalit�
 
 | Komponente | Technik |
 | :--- | :--- |
-| Frontend | React 18, TypeScript, Vite, ausgeliefert von `nginx-unprivileged` (Port 8080) |
+| Frontend | React 19, TypeScript, Vite, ausgeliefert von `nginx-unprivileged` (Port 8080) |
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 (synchron), Argon2id, TOTP; Paketverwaltung mit `uv` |
 | Datenbank | PostgreSQL 16, getrennte Rollen für Schema-Besitzer und Anwendung |
 | Authentifizierung | serverseitige Sessions im Cookie `__Host-dh_session` (`HttpOnly; Secure; SameSite=Strict`), kein JWT im Browser |
@@ -49,7 +49,8 @@ Getestet auf Linux und macOS. **Unter Windows WSL2 (Ubuntu) mit der WSL-Integrat
 | kind | `v0.33.0` (festgelegt in `infrastructure/kind/versions.env`) | <https://kind.sigs.k8s.io/docs/user/quick-start/#installation> |
 | kubectl | höchstens eine Minor-Version Abstand zu Kubernetes 1.35 | <https://kubernetes.io/docs/tasks/tools/> |
 | make, bash, openssl, curl, git | übliche Versionen | Paketverwaltung des Systems |
-| cosign | 2.x, nur zum manuellen Prüfen der Signaturen (folgt mit [#35](https://github.com/jankrus/doctorholiday/issues/35)) | <https://docs.sigstore.dev/cosign/system_config/installation/> |
+| python3 | 3.x, nur für `make smoke` und die Auswertung der Scanner (`make up` braucht es nicht) | Paketverwaltung des Systems |
+| cosign | 3.x (die Pipeline nutzt v3.1.4), für `make up IMAGE_SOURCE=registry`, `make package` und zum manuellen Prüfen der Signaturen; `make up` mit dem Standard (lokaler Build) braucht es nicht | <https://docs.sigstore.dev/cosign/system_config/installation/> |
 | gh | optional, nur für `make evidence` | <https://cli.github.com/> |
 
 Frei sein müssen die Ports **80 und 443** auf `127.0.0.1` (der kind-Knoten bindet sie nur an localhost). `make check-tools` prüft, ob alles vorhanden ist.
@@ -71,7 +72,7 @@ Ready
   https://doctorholiday.localhost  (self-signed certificate: accept the browser warning or use curl -k)
 ```
 
-Der erste Lauf dauert einige Minuten (Image-Downloads, Docker-Builds); ein zweiter Lauf verändert nichts.
+Der erste Lauf dauert rund **15 Minuten** (Image-Downloads und die Docker-Builds von Frontend und Backend; gemessen mit warmem Docker-Cache, [Trockenlauf](docs/report/dry-run.md)); ein zweiter Lauf verändert nichts und braucht etwa 35 Sekunden.
 
 1. **<https://doctorholiday.localhost> öffnen** (`*.localhost` löst überall auf `127.0.0.1` auf, ein Eintrag in der hosts-Datei ist nicht nötig). Das Zertifikat ist selbstsigniert, die Browserwarnung muss einmal bestätigt werden (Abweichung D-06).
 2. **Direkt danach ein Konto registrieren und anmelden.** Der erste erfolgreiche Login auf einem frischen System macht dieses Konto zum `ADMIN` (Prüfungsvorgabe §4, [#15](https://github.com/jankrus/doctorholiday/issues/15)); jede Registrierung legt ein `PATIENT`-Konto an, alle späteren Logins behalten ihre Rolle.
@@ -101,7 +102,7 @@ Lokale Entwicklung ohne Cluster (Datenbank, Backend und Frontend aus dem Quellco
 | `make db-up`, `db-down`, `db-reset`, `test-db` | lokale Datenbank für die Entwicklung |
 | `make evidence RUN_ID=<id>` | lädt die Berichte eines Pipeline-Laufs nach `evidence/` (braucht `gh`) |
 | `make evidence-sync` | kopiert den Branch `evidence` nach `evidence/` für die Abgabe |
-| `make package` | baut `team-<nr>.zip` (folgt mit [#51](https://github.com/jankrus/doctorholiday/issues/51)) |
+| `make package TEAM=<nr>` | baut `dist/team-<nr>.zip` aus dem letzten signierten Pipeline-Lauf; `make package-check TEAM=<nr>` prüft Aufbau, Prüfsummen, lädt die Images und sucht Geheimnisse ([submission.md](docs/report/submission.md)) |
 
 ## Tests und Scanner lokal ausführen
 
@@ -127,12 +128,12 @@ Jede Änderung an `main` startet [`.github/workflows/ci-cd.yml`](.github/workflo
 
 * **Images:** `ghcr.io/jankrus/doctorholiday-frontend` und `ghcr.io/jankrus/doctorholiday-backend`, Tags `<VERSION>` und `<VERSION>-<Kurz-SHA>` (Version aus `VERSION.txt`), nie `latest`. Die Pipeline arbeitet mit dem Digest; `digest.txt` und `image-ref.txt` liegen in der Evidence. `make up` baut die Images dagegen lokal aus dem Checkout (`IMAGE_SOURCE=local`), damit es ohne Registry-Zugang läuft.
 * **Signaturen prüfen:** `cosign verify --key infrastructure/signing/cosign.pub --insecure-ignore-tlog=true ghcr.io/jankrus/doctorholiday-backend@sha256:<digest>` (der Digest steht in `evidence/<image>/run/…-image-ref.txt`); `cosign verify-attestation … --type cyclonedx` prüft das SBOM. Einzelheiten und Begründung ohne Transparenzlog: [signing.md](docs/architecture/signing.md). Ohne Rekor-Eintrag lässt sich das auch offline prüfen.
-* **Die signierten Images lokal ausrollen:** `make up IMAGE_SOURCE=registry` nimmt die Digests aus `reports/images/<image>/image-ref.txt` (Artefakt `image-<image>` eines Pipeline-Laufs), prüft die Signaturen mit cosign und lässt den Cluster die Images aus GHCR ziehen. Die Pipeline macht dasselbe im `deploy`-Job, danach laufen Smoke-Test, NetworkPolicy-Test und Pod-Security-Check ([deployment.md](docs/report/deployment.md)).
+* **Die signierten Images lokal ausrollen:** `make up IMAGE_SOURCE=registry` (aus GHCR) oder `IMAGE_SOURCE=archive` (aus dem Abgabepaket, siehe [Offline-Weg](#offline-weg-und-fehlerbehebung)). `registry` nimmt die Digests aus `reports/images/<image>/image-ref.txt` (Artefakt `image-<image>` eines Pipeline-Laufs), prüft die Signaturen mit cosign und lässt den Cluster die Images aus GHCR ziehen. Die Pipeline macht dasselbe im `deploy`-Job, danach laufen Smoke-Test, NetworkPolicy-Test und Pod-Security-Check ([deployment.md](docs/report/deployment.md)).
 * **Evidence:** `evidence/<image>/{run,sast,sbom,sca,secrets,signing}/<Laufnummer>-<Kurz-SHA>-<Datei>`, je Image ein Verzeichnis, alle Läufe nebeneinander. Die Pipeline schreibt sie in den Branch **`evidence`**, weil `main` per Ruleset nur über geprüfte Pull Requests änderbar ist (Abweichung D-09); vor der Abgabe kopiert `make evidence-sync` sie nach `main`. Siehe [evidence/README.md](evidence/README.md).
 
 ## Offline-Weg und Fehlerbehebung
 
-**Ohne GHCR:** `make up` zieht keine Anwendungs-Images aus einer Registry, es baut sie aus dem Checkout und lädt sie mit `kind load` in den Cluster. Nötig bleiben die Downloads der Basis-Images, des kind-Knoten-Images und der Calico-/Traefik-Manifeste. Ein vollständiger Offline-Weg aus dem `.tar` der Abgabe (alle Images vorab geladen) kommt mit dem Paket aus [#51](https://github.com/jankrus/doctorholiday/issues/51).
+**Ohne GHCR:** `make up` zieht keine Anwendungs-Images aus einer Registry, es baut sie aus dem Checkout und lädt sie mit `kind load` in den Cluster. Nötig bleiben die Downloads der Basis-Images, des kind-Knoten-Images und der Calico-/Traefik-Manifeste. **Aus dem Abgabepaket:** `repository.zip` entpacken (Ordner `doctorholiday/`, ohne `.git`) und dort `make up` ausführen, es gilt derselbe Weg wie oben. Die `.tar`-Dateien unter `Image/` sind die signierten Images der Pipeline: `docker load -i …`, die Image-ID ist der Wert in `digest.txt`, und `cosign verify` prüft die Signatur mit `cosign.pub` (siehe [submission.md](docs/report/submission.md)). Wer genau diese signierten Images statt eines lokalen Builds ausrollen will, ohne GHCR und ohne Docker-Build: `make up IMAGE_SOURCE=archive ARCHIVE_DIR=<Paket>/Image`. Das Ziel prüft die Archive gegen `SHA256SUMS`, `image-ref.txt` und `digest.txt`, lädt sie, bringt sie mit `kind load` in den Cluster und vergleicht dort die Schichten mit denen in Docker. **Die Signatur prüft es nicht** (sie liegt auf dem Registry-Digest, ein geladenes Image hat keinen): `IMAGE_SOURCE=registry` prüft sie, solange GHCR erreichbar ist.
 
 | Problem | Lösung |
 | :--- | :--- |

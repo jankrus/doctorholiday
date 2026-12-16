@@ -66,7 +66,7 @@ Values: **allow**, **own only** (only resources of the logged-in user), **deny**
 | A35 | Reset password with code | allow ¹² | deny | deny | deny | deny | `POST /api/v1/auth/password-reset` |
 | A36 | Decline optional MFA offer ([BR-26](requirements.md#business-rules)) | deny | own only | deny | deny | deny | `POST /api/v1/auth/mfa/decline` |
 
-1. Only with a valid invitation token from A16. The token is single-use, expires after 72 hours, is stored only as a hash and is sent in the request body, never in the URL. The role comes from the invitation, never from the request.
+1. Only with a valid invitation token from A16. The token is single-use, expires after 72 hours, is stored only as a hash and is sent in the request body, never in the URL. The role comes from the invitation, never from the request. A new invitation for the same e-mail replaces the open one, and an invitation is void once its admin is no longer an active admin ([BR-14](requirements.md#business-rules)).
 2. Also allowed before MFA is verified. After a correct password (A03) the session already belongs to an account and therefore to its role, so the role columns apply; `ANONYMOUS` means no session at all. What the session may do is restricted by its state instead ([BR-05](requirements.md#business-rules)): in `MFA_PENDING` only A04, A06 and A22, in `MFA_ENROLLMENT_REQUIRED` additionally A05. Until the session is `ACTIVE`, A22 returns only the session state, not the account.
 3. A patient may have at most 5 open (future, not cancelled) appointments, regardless of who booked them. The limit is checked server-side in the same transaction as the booking.
 4. `STAFF` books on behalf of a patient, identified by the patient's e-mail in the request body (no patient search for `STAFF`, data minimisation). The e-mail must belong to an active `PATIENT`; the booking is recorded in the audit log with `STAFF` as the actor. Alternatively `STAFF` books for a guest without an account (name and phone, [BR-24](requirements.md#business-rules)); guests have no login and manage their appointments through the practice.
@@ -91,8 +91,9 @@ Values: **allow**, **own only** (only resources of the logged-in user), **deny**
 
 ## MFA requirement
 
-- `ADMIN`, `STAFF` and `DOCTOR` must use MFA. Until MFA is enrolled and verified in the session, these roles may only verify MFA, enrol MFA, log out and read their session state (A04–A06, A22).
-- `PATIENT` may enable MFA voluntarily (A05).
+- `ADMIN`, `STAFF` and `DOCTOR` must use MFA. Until MFA is enrolled and verified in the session, these roles may only verify MFA, enrol MFA, log out and read their session state (A04–A06, A22). Enforced since #21: their login creates an `MFA_ENROLLMENT_REQUIRED` session until MFA is enabled, and the list of these roles is one constant (`MFA_REQUIRED_ROLES`).
+- `PATIENT` may enable MFA voluntarily (A05); after login they are offered it once and may decline (A36, BR-26).
+- How enrolment, verification, encryption of the secret, replay protection and the rate limit work: [mfa.md](mfa.md).
 - Confirming the enrolment returns ten single-use recovery codes once. If both device and codes are lost, an admin resets the MFA (A25). If the last admin loses both, only a database reset helps; this residual risk is documented with the non-secure parts (brief §5e).
 
 ## Bootstrapping the first admin

@@ -1,4 +1,4 @@
-.PHONY: slides dev dev-down test-secret-rules report check-traceability registry-images smoke test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
+.PHONY: slides admission verify-admission package-check test-package dev dev-down test-secret-rules report check-traceability registry-images smoke test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
 .DEFAULT_GOAL := help
 
 # bash with strict flags, so a failing step stops the target with a clear error (#42).
@@ -51,6 +51,9 @@ slides: ## Build docs/presentation/slides.pptx and slides.pdf from slides.md (pi
 test-secret-rules: ## Test the Gitleaks rules for our own variables (#30)
 	scripts/test-secret-rules.sh
 
+test-admission-retry: ## Test the retry of the policy apply while Kyverno's webhook is not reachable yet
+	python3 scripts/test_k8s_admission.py
+
 test-gate: ## Test the quality gate (each failure mode on fixture reports) (#36)
 	python3 scripts/test_quality_gate.py
 
@@ -71,8 +74,16 @@ evidence-sync: ## Copy the evidence branch into evidence/ of this checkout, for 
 	git checkout origin/evidence -- evidence
 	@echo "Copied evidence/ from origin/evidence; review it, commit it on a branch and open a pull request."
 
-package: ## Build the team-<nr>.zip submission (#51)
-	@echo "TODO: package"
+package: ## Build dist/team-<nr>.zip from the latest signed release run: make package TEAM=<nr> [PACKAGE_ARGS=...] (#51)
+	@test -n "$(TEAM)" || { echo "usage: make package TEAM=<team number> [PACKAGE_ARGS=--allow-unsynced-evidence]"; exit 1; }
+	python3 scripts/package.py build --team "$(TEAM)" $(PACKAGE_ARGS)
+
+package-check: ## Check dist/team-<nr>.zip: structure, checksums, images load and verify, no secrets (#51)
+	@test -n "$(TEAM)" || { echo "usage: make package-check TEAM=<team number>"; exit 1; }
+	python3 scripts/package.py check "dist/team-$(TEAM).zip" --images --secrets
+
+test-package: ## Test the structure check of the package script (#51)
+	python3 scripts/test_package.py
 
 DB_SECRETS := .secrets/db_superuser_password .secrets/db_owner_password .secrets/db_app_password
 
@@ -107,12 +118,15 @@ db-reset: ## Delete the local database and recreate it from the migrations
 TEST_DB := docker compose --project-name doctorholiday-test
 test-db: export DB_PORT := $(or $(TEST_DB_PORT),55432)
 
+test-security: ## Run the tests that name a security requirement (marker sr) against a fresh, migrated PostgreSQL (#22)
+	$(MAKE) test-db TEST_TARGET=test-security
+
 test-db: $(DB_SECRETS) ## Run the backend tests against a fresh, migrated PostgreSQL (deleted afterwards)
 	@$(TEST_DB) down --volumes --remove-orphans 2>/dev/null
 	$(TEST_DB) up --detach --wait db
 	$(TEST_DB) run --rm migrate
 	@status=0; \
 	TEST_DATABASE_URL="postgresql+psycopg://doctorholiday_app:$$(cat .secrets/db_app_password)@127.0.0.1:$$DB_PORT/doctorholiday" \
-		$(MAKE) -C backend test || status=$$?; \
+		$(MAKE) -C backend $(or $(TEST_TARGET),test) || status=$$?; \
 	$(TEST_DB) down --volumes; \
 	exit $$status

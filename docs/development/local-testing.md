@@ -20,7 +20,7 @@ Contents: [1. Requirements](#1-requirements) · [2. One-time setup](#2-one-time-
 | Docker with Compose v2 (Docker Desktop, OrbStack, or Docker Engine) | running | `docker compose version` |
 | GNU make | 3.81+ | `make --version` |
 | [uv](https://docs.astral.sh/uv/) | 0.12.23 to < 0.13 (`backend/pyproject.toml`) | `uv --version` |
-| Node.js | 22.13+ (`engines` in `frontend/package.json`; `frontend/.nvmrc`) | `node --version` |
+| Node.js | 22.22.2+ (`engines` in `frontend/package.json`; `frontend/.nvmrc`) | `node --version` |
 | openssl, curl | any | `openssl version`, `curl --version` |
 
 uv installs Python 3.12 by itself. Supported systems: **macOS** and **Linux**. On **Windows**, use WSL 2: clone the
@@ -92,9 +92,15 @@ running; its pool reconnects.
 - **Registration always creates a `PATIENT`** (BR-02).
 - **The first successful login on a fresh database becomes `ADMIN`** (#15). On a seeded database the seeded
   `dev-admin@example.com` is the admin and nobody else is promoted.
-- **`STAFF` and `DOCTOR`** accounts exist only through the seed data until invitations (FR-02) are built.
+- **`STAFF` and `DOCTOR`** accounts come from the seed data or from an invitation: the admin invites on the admin page (or `POST /api/v1/users/invitations`), the invited person accepts with the token (`POST /api/v1/auth/invitations/accept`, the frontend page of #179) and enrols MFA at the first login.
 - After login the frontend sends each role to its start page: `PATIENT` → `/appointments`, `STAFF`/`DOCTOR` →
   `/staff`, `ADMIN` → `/admin`. The account menu at the top right (initials and name) holds "Abmelden".
+- **`STAFF`, `DOCTOR` and `ADMIN` must use MFA** (#21): their first login, also of a seeded account or the
+  bootstrapped admin, leads to `/mfa` for the enrolment (enter the password again, then the first code); later logins ask for a code. You need a TOTP app
+  (Google Authenticator, Authy, 1Password, …), or print the current code in a terminal for the key the page shows
+  under "Schlüssel manuell eingeben" (spaces may stay in):
+  `cd backend && uv run --locked python -c 'import pyotp,sys; print(pyotp.TOTP(sys.argv[1].replace(" ","")).now())' '<KEY>'`.
+  A `PATIENT` is offered MFA once after login and may decline it. Lost the device? `make db-reset` (local only).
 - Use a private window (or a second browser) to be logged in as two accounts at once.
 
 ### Patient booking (#25)
@@ -192,6 +198,23 @@ Start: any database state, real backend.
 | A8 | Register with a common password, e.g. `passwordpassword` | API: `422 PASSWORD_TOO_COMMON`. The page shows the toast "Dieses Passwort ist zu häufig oder zu leicht zu erraten. Bitte wählen Sie ein anderes." ([#90](https://github.com/jankrus/doctorholiday/issues/90)), not the generic error |
 | A9 | `docker compose exec … psql` (section 4): `SELECT action, outcome, details FROM audit_events ORDER BY timestamp DESC LIMIT 10;` | `USER_REGISTERED`, `LOGIN` (`SUCCESS`, or `FAILURE` with `reason`), `LOGOUT`; never an e-mail address or password. |
 
+### Multi-factor authentication (#21)
+
+Start: **seeded database** (`make db-reset && make -C backend seed`), real backend. Codes from the app or the
+one-liner in [Accounts](#accounts). Design and rules: [mfa.md](../architecture/mfa.md).
+
+| # | Steps | Expected |
+| :- | :--- | :--- |
+| M1 | Log in as `dev-staff@example.com` | `/mfa` "Zweiten Faktor einrichten"; nothing else works yet: `curl` with the cookie on `/api/v1/users` answers `403 MFA_REQUIRED`, `/me` shows only `{"state":"MFA_ENROLLMENT_REQUIRED"}`. |
+| M2 | "Einrichtung starten", scan the QR code (or enter the key), enter the code | "Wiederherstellungscodes sichern" with ten codes `xxxxx-xxxxx`, shown once; after the checkbox and "Weiter" the staff page. The session cookie has a new value. |
+| M3 | Log out, log in again, enter `000000` | Toast "Der Code ist ungültig oder abgelaufen."; the API answers `400 INVALID_MFA_CODE`. |
+| M4 | Then "Wiederherstellungscode verwenden" with one of the codes from M2 | Staff page. Using the same code at the next login fails (`400`), another code works. |
+| M5 | Log in once more with the current app code, log out, log in again within the same 30 s and enter the same code | The first login works; the second is rejected (replay protection). Wait for the next code. |
+| M6 | Log in, enter 5 wrong codes, then the right one | The 6th attempt shows "Zu viele Versuche. …" (`429`, `Retry-After`), also with the right code, for 15 minutes; logging in again does not help. |
+| M7 | Log in as `dev-patient-1@example.com` | "Konto zusätzlich schützen?"; "Ohne zweiten Faktor fortfahren" leads to `/appointments`, and the next login does not ask again (`/me` has no `mfaOfferPending`). "Zweiten Faktor einrichten" instead works like M2. |
+| M8 | psql (section 4): `SELECT mfa_secret_enc FROM credentials WHERE mfa_enabled;` and `SELECT code_hash, used_at FROM recovery_codes LIMIT 3;` | Binary ciphertext, not the key from M2; recovery codes only as `$argon2id$…` hashes, the code of M4 with `used_at`. |
+| M9 | `SELECT action, outcome, details FROM audit_events WHERE action::text LIKE 'MFA%';` | `MFA_ENROLLED` (`STARTED`, `CONFIRMED`), `MFA_VERIFIED` (`SUCCESS`, `FAILURE` with `reason` and `method`), `MFA_RECOVERY_CODE_USED` with `remaining`; never a key or code. |
+
 ### First-admin bootstrap (#15)
 
 Start: **fresh database** (`make db-reset`, no seed) for B1 to B4, a reset before each of B2 to B4.
@@ -210,8 +233,27 @@ Two parallel first logins becoming admin at once cannot be reproduced reliably b
 IP and its rate limit counter, which already serialises them); `make test-db` covers it with
 `test_concurrent_first_logins_promote_exactly_one`.
 
-Not built yet, so not testable: MFA enrolment of the new admin (#21) and the `/setup` page after the bootstrap
-(`setupRequired`, needs `PUT /api/v1/settings`).
+The first login of the new admin leads to the MFA enrolment (#21, like M1 and M2 above) and then to the `/setup` page (`setupRequired`, #175); the admin page (`/admin`, #177) lists and manages the accounts. Invitations (#55): invite a doctor, accept the token in a private window (no session), log in as the doctor: the MFA enrolment follows. To see appointments as admin, unlock access first (`POST /api/v1/admin/appointment-access` with a `purpose`, 30 minutes); without it the list answers `403 ACCESS_GRANT_REQUIRED`.
+
+### Password reset with a code (#61, #78)
+
+Start: seeded database (`make -C backend seed`), real backend. The scenario uses curl; in the frontend the same steps are
+the "Passwort-Codes" tab of `dev-staff@example.com` (R1), the admin list's "Passwort-Code" button and the login page's
+link "Mit dem Code der Praxis zurücksetzen" (`/forgot-password`, R2 to R5). The seeded accounts use `SEED_PASSWORD`, and
+the new password is any other passphrase of 12+ characters.
+
+| # | Steps | Expected |
+| :- | :--- | :--- |
+| R1 | Log in as `dev-staff@example.com` (copy the cookie as shown above), then `curl -s -X POST -H 'Content-Type: application/json' -H 'Cookie: __Host-dh_session=<token>' -d '{"email":"dev-patient-1@example.com"}' http://localhost:8080/api/v1/users/password-reset-codes` | `201` with `{"code":"xxxxx-xxxxx","expiresAt":…}`, 15 minutes ahead. The code appears only here. Asking for `dev-admin@example.com` or an unknown e-mail gives `404`. |
+| R2 | Without a cookie: `curl -s -i -X POST -H 'Content-Type: application/json' -d '{"email":"dev-patient-1@example.com","code":"<code>","newPassword":"correct horse battery staple"}' http://localhost:8080/api/v1/auth/password-reset` | `204 No Content` with `Set-Cookie` that clears `__Host-dh_session`; nobody is logged in. |
+| R3 | Log in as `dev-patient-1@example.com` with the old password, then with the new one | Old password: `401 INVALID_CREDENTIALS`. New password: `200`. Any session of that patient from before R2 is gone. |
+| R4 | Repeat R2 with the same code | `400 INVALID_RESET_CODE`, the same body as for a wrong code or an unknown e-mail. |
+| R5 | Issue a new code, then send a wrong one (`aaaaa-aaaaa`) 5 times, then the right one | Every wrong try is `400`; after the fifth, the right code fails too. Issue a new one to continue. |
+| R6 | Send wrong codes for any e-mail from one machine until the answer is `429` (failures from R4 and R5 within the last 15 minutes count too; the limit is 10) | `429 RATE_LIMITED` with `Retry-After`, also for a correct code, for 15 minutes. |
+| R7 | `SELECT action, outcome, details FROM audit_events WHERE action IN ('PASSWORD_RESET_CODE_ISSUED','PASSWORD_RESET') ORDER BY timestamp DESC LIMIT 10;` | `PASSWORD_RESET_CODE_ISSUED` with the staff account as actor; `PASSWORD_RESET` `SUCCESS` and `FAILURE` with `details.reason`; never a code, e-mail or password. |
+
+A user with MFA keeps it: after a reset, the login with the new password answers `{"state": "MFA_PENDING"}` and asks for
+the TOTP or a recovery code (also tested).
 
 ### Toasts (#72)
 
@@ -244,6 +286,6 @@ Start with `curl -s http://localhost:8080/readyz`: `{"status":"ready"}` means ba
 | `make -C backend seed` says `refused` | `SEED_DEV_DATA` is not `true`, `DATABASE_URL` is not local, or `SEED_PASSWORD` is too common | See [Seed data](../../backend/README.md#seed-data). |
 | `uv` complains about its version | `backend/pyproject.toml` requires uv 0.12.23 to < 0.13 | `uv self update` or install a matching version. |
 | „Termin buchen“ never shows a free time | No doctor has working hours: fresh database without seed data | `make db-reset && make -C backend seed`. |
-| An app page has no data | Staff and admin screens are placeholders until #26 | Expected for now. |
+| An app page has no data | Fresh database without seed data: no doctor, no appointments, no staff account | `make db-reset && make -C backend seed` (local only). In a cluster a doctor comes from an invitation (#55): the admin invites, the doctor accepts the token. |
 
 **Network exposure:** the backend binds to `127.0.0.1` by default (`HOST`, [#91](https://github.com/jankrus/doctorholiday/issues/91)), so only your machine can reach port 8080; the container image sets `HOST=0.0.0.0`. Do not set `HOST=0.0.0.0` in `backend/.env` on a shared network, and never put real data into the local database. If the Vite proxy cannot reach the backend (`localhost` resolving to `::1` first), set `API_PROXY_TARGET=http://127.0.0.1:8080`.

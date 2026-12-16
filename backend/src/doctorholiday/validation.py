@@ -48,6 +48,11 @@ Email = Annotated[EmailStr, BeforeValidator(_normalise_email), Field(min_length=
 # (BR-01).
 NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=128)]
 Password = Annotated[SecretStr, Field(min_length=1, max_length=128)]
+# One-time password reset code (BR-25): 10 lowercase base32 characters, `xxxxx-xxxxx`. Any other
+# form (upper case, with a space) is a `422` before anything is looked up.
+ResetCode = Annotated[
+    str, StringConstraints(pattern=r"^[a-z2-7]{5}-[a-z2-7]{5}$", min_length=11, max_length=11)
+]
 # Trimmed; no control characters or angle brackets.
 DisplayName = Annotated[
     str,
@@ -55,6 +60,16 @@ DisplayName = Annotated[
         strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00-\x1F\x7F<>]+$"
     ),
 ]
+
+# `InvitationToken` in openapi.yaml: 32 random bytes, base64url without padding (BR-14). Request
+# fields of this type are declared with `Field(repr=False)`, so the token never shows up in a repr.
+InvitationToken = Annotated[
+    str, StringConstraints(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]{43}$")
+]
+
+# `practiceName` of the settings: the same rules as a display name (no control characters, no angle
+# brackets), 1 to 100 characters.
+PracticeName = DisplayName
 
 
 def iter_dependants(dependant: Dependant) -> Iterator[Dependant]:

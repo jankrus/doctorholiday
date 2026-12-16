@@ -136,6 +136,26 @@ def list_booked_overlapping(
     ).all()
 
 
+def cancel_future_for_patient(session: Session, patient_id: uuid.UUID) -> Sequence[uuid.UUID]:
+    """Cancel every booked appointment of the patient that has not started, as cancelled by the
+    patient, whatever the cancellation deadline (account deletion, BR-13). Returns their IDs."""
+    return session.scalars(
+        update(Appointment)
+        .where(
+            Appointment.patient_id == patient_id,
+            Appointment.status == AppointmentStatus.BOOKED,
+            Appointment.starts_at > func.now(),
+        )
+        .values(
+            status=AppointmentStatus.CANCELLED,
+            cancelled_at=func.now(),
+            cancelled_by_id=patient_id,
+        )
+        .returning(Appointment.id)
+        .execution_options(synchronize_session=False)
+    ).all()
+
+
 def count_open_for_patient(session: Session, patient_id: uuid.UUID) -> int:
     """Booked appointments of the patient that have not started (BR-09: at most 5), whoever
     booked them."""

@@ -1,9 +1,10 @@
-import { Box, Button, Card, Checkbox, Flex, Text, TextField } from '@radix-ui/themes';
-import { useEffect, useState } from 'react';
+import { AlertDialog, Box, Button, Card, Checkbox, Flex, Text, TextField } from '@radix-ui/themes';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Form,
   redirect,
   useActionData,
+  useBlocker,
   useFetcher,
   useLoaderData,
   useNavigate,
@@ -27,6 +28,7 @@ import { LogoutButton } from '../../components/LogoutButton';
 import { Notice } from '../../components/Notice';
 import { OtpInput } from '../../components/OtpInput';
 import { PageHeader } from '../../components/PageHeader';
+import { PasswordField } from '../../components/PasswordField';
 import { QrCode } from '../../components/QrCode';
 import { useErrorToast, useToast } from '../../components/Toasts';
 import './MfaPage.css';
@@ -34,7 +36,7 @@ import './MfaPage.css';
 type Mode = 'totp' | 'recovery';
 type FormResult = { fieldError?: string; error?: string };
 type ChallengeResult = FormResult & { mode: Mode };
-type EnrollResult = { enrollment?: MfaEnrollment; error?: string };
+type EnrollResult = FormResult & { enrollment?: MfaEnrollment };
 type ConfirmResult = FormResult & { recoveryCodes?: string[]; session?: SessionInfo };
 
 async function verify(body: { code: string } | { recoveryCode: string }) {
@@ -46,13 +48,25 @@ async function verify(body: { code: string } | { recoveryCode: string }) {
   }
 }
 
-async function enroll(): Promise<EnrollResult> {
+/** The password is asked again, so a stolen session cannot enrol someone else's app. */
+async function enroll(password: string): Promise<EnrollResult> {
+  if (!password) return { fieldError: 'Bitte geben Sie Ihr Passwort ein.' };
   try {
-    const { data, error } = await api.POST('/api/v1/auth/mfa/enroll');
+    const { data, error } = await api.POST('/api/v1/auth/mfa/enroll', { body: { password } });
     return data ? { enrollment: data } : { error: errorMessage(error) };
   } catch {
     return { error: errorMessage(null) };
   }
+}
+
+/** The first code enables MFA and returns the recovery codes, once (BR-07). */
+async function confirmEnrollment(raw: string): Promise<ConfirmResult> {
+  const code = normalizeTotpCode(raw);
+  const fieldError = totpCodeError(code);
+  if (fieldError) return { fieldError };
+  const result = await verify({ code });
+  if (!result.data) return { error: result.error };
+  return { recoveryCodes: result.data.recoveryCodes ?? [], session: result.data.session };
 }
 
 async function decline(): Promise<FormResult | Response> {
@@ -66,9 +80,9 @@ async function decline(): Promise<FormResult | Response> {
 }
 
 /**
- * Four intents: `enroll` creates a TOTP secret, `confirm` enables MFA with the first code and
- * returns the recovery codes, `decline` turns down the optional offer for patients (BR-26),
- * anything else is the login challenge (TOTP or recovery code).
+ * Four intents: `enroll` checks the password again and creates a TOTP secret, `confirm` enables
+ * MFA with the first code and returns the recovery codes, `decline` turns down the optional offer
+ * for patients (BR-26), anything else is the login challenge (TOTP or recovery code).
  */
 export async function mfaAction({
   request,
@@ -77,17 +91,10 @@ export async function mfaAction({
   const intent = form.get('intent');
   const raw = String(form.get('code') ?? '');
 
-  if (intent === 'enroll') return enroll();
+  if (intent === 'enroll') return enroll(String(form.get('password') ?? ''));
   if (intent === 'decline') return decline();
 
-  if (intent === 'confirm') {
-    const code = normalizeTotpCode(raw);
-    const fieldError = totpCodeError(code);
-    if (fieldError) return { fieldError };
-    const result = await verify({ code });
-    if (!result.data) return { error: result.error };
-    return { recoveryCodes: result.data.recoveryCodes ?? [], session: result.data.session };
-  }
+  if (intent === 'confirm') return confirmEnrollment(raw);
 
   const mode: Mode = form.get('mode') === 'recovery' ? 'recovery' : 'totp';
   const code = mode === 'totp' ? normalizeTotpCode(raw) : normalizeRecoveryCode(raw);
@@ -96,6 +103,20 @@ export async function mfaAction({
   const result = await verify(mode === 'totp' ? { code } : { recoveryCode: code });
   if (result.data) return redirect(homePath(result.data.session));
   return { mode, error: result.error };
+}
+
+/**
+ * The enrolment of a patient who set it up later, from the account page (A05). Only the two
+ * enrolment intents: there is no login challenge and no offer to decline here.
+ */
+export async function accountMfaAction({
+  request,
+}: ActionFunctionArgs): Promise<EnrollResult | ConfirmResult> {
+  const form = await request.formData();
+  const intent = form.get('intent');
+  if (intent === 'enroll') return enroll(String(form.get('password') ?? ''));
+  if (intent === 'confirm') return confirmEnrollment(String(form.get('code') ?? ''));
+  return { error: errorMessage(null) };
 }
 
 /**
@@ -121,9 +142,13 @@ export function MfaPage() {
  */
 function useAttemptKey(result: FormResult | undefined): number {
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
+  const [seen, setSeen] = useState(result);
+  // A new result is noticed while rendering (not in an effect, which would render twice): React
+  // re-renders at once with the new state, before anything is committed.
+  if (result !== seen) {
+    setSeen(result);
     if (result?.error || result?.fieldError) setAttempt((n) => n + 1);
-  }, [result]);
+  }
   return attempt;
 }
 
@@ -245,17 +270,34 @@ function LeaveEnrollment({ optional }: { optional: boolean }) {
   );
 }
 
-function MfaEnrollment({ optional }: { optional: boolean }) {
+/**
+ * `leave` and `next` are for use outside the login flow: the account page offers its own way out
+ * and goes back to the account after the recovery codes (the login flow logs out or declines, and
+ * continues at the start page of the role).
+ */
+export function MfaEnrollment({
+  optional,
+  leave,
+  next,
+}: {
+  optional: boolean;
+  leave?: ReactNode;
+  next?: string;
+}) {
   const enroll = useFetcher<EnrollResult>();
   const confirm = useFetcher<ConfirmResult>();
   const attempt = useAttemptKey(confirm.data);
+  const passwordAttempt = useAttemptKey(enroll.data);
   const enrollment = enroll.data?.enrollment;
   useErrorToast(enroll.data);
   useErrorToast(confirm.data);
 
   if (confirm.data?.recoveryCodes && confirm.data.session) {
     return (
-      <RecoveryCodes codes={confirm.data.recoveryCodes} next={homePath(confirm.data.session)} />
+      <RecoveryCodes
+        codes={confirm.data.recoveryCodes}
+        next={next ?? homePath(confirm.data.session)}
+      />
     );
   }
 
@@ -275,13 +317,32 @@ function MfaEnrollment({ optional }: { optional: boolean }) {
             etwa zwei Minuten.
           </PageHeader>
         )}
-        <enroll.Form method="post">
+        <enroll.Form method="post" noValidate>
           <input type="hidden" name="intent" value="enroll" />
-          <Button type="submit" size="3" loading={enroll.state !== 'idle'} className="mfa-full">
-            {optional ? 'Zweiten Faktor einrichten' : 'Einrichtung starten'}
-          </Button>
+          <Flex direction="column" gap="5">
+            <FormField
+              label="Passwort"
+              hint="Zur Sicherheit bestätigen Sie die Einrichtung mit Ihrem Passwort."
+              error={enroll.data?.fieldError}
+            >
+              {(control) => (
+                // Remounted empty after a failed attempt.
+                <PasswordField
+                  {...control}
+                  key={passwordAttempt}
+                  name="password"
+                  size="3"
+                  autoComplete="current-password"
+                  autoFocus={passwordAttempt > 0}
+                />
+              )}
+            </FormField>
+            <Button type="submit" size="3" loading={enroll.state !== 'idle'} className="mfa-full">
+              {optional ? 'Zweiten Faktor einrichten' : 'Einrichtung starten'}
+            </Button>
+          </Flex>
         </enroll.Form>
-        <LeaveEnrollment optional={optional} />
+        {leave ?? <LeaveEnrollment optional={optional} />}
       </Flex>
     );
   }
@@ -356,7 +417,7 @@ function MfaEnrollment({ optional }: { optional: boolean }) {
         </li>
       </ol>
 
-      <LeaveEnrollment optional={optional} />
+      {leave ?? <LeaveEnrollment optional={optional} />}
     </Flex>
   );
 }
@@ -385,13 +446,61 @@ function downloadCodes(codes: string[]) {
 /**
  * Shown exactly once after the enrolment (BR-07). The codes live only in this component's state
  * and are gone once the user continues.
+ *
+ * Until the box is ticked, leaving the page asks first: the codes cannot be shown or made again,
+ * and MFA is already on. Inside the app (the account page) the header stays clickable, and the back
+ * button and a reload lose the codes too. The question is a dialog, not a hard block, so logging out
+ * still works.
  */
 function RecoveryCodes({ codes, next }: { codes: string[]; next: string }) {
   const navigate = useNavigate();
   const [saved, setSaved] = useState(false);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      !saved && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (saved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [saved]);
 
   return (
     <Flex direction="column" gap="6">
+      <AlertDialog.Root open={blocker.state === 'blocked'}>
+        <AlertDialog.Content maxWidth="480px">
+          <Flex direction="column" gap="4">
+            <AlertDialog.Title size="5" mb="0">
+              Codes noch nicht gesichert
+            </AlertDialog.Title>
+            <AlertDialog.Description size="3">
+              Die Wiederherstellungscodes werden nur jetzt angezeigt und lassen sich nicht noch
+              einmal abrufen. Wenn Sie die Seite verlassen, sind sie verloren.
+            </AlertDialog.Description>
+            <Flex direction={{ initial: 'column-reverse', xs: 'row' }} gap="3" justify="end">
+              <Button
+                type="button"
+                variant="soft"
+                color="gray"
+                size="3"
+                onClick={() => blocker.state === 'blocked' && blocker.proceed()}
+              >
+                Ohne Sichern verlassen
+              </Button>
+              <Button
+                type="button"
+                size="3"
+                autoFocus
+                onClick={() => blocker.state === 'blocked' && blocker.reset()}
+              >
+                Hier bleiben
+              </Button>
+            </Flex>
+          </Flex>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
+
       <PageHeader title="Wiederherstellungscodes sichern">
         Falls Sie keinen Zugriff auf Ihre App haben, melden Sie sich mit einem dieser Codes an.
         Jeder Code funktioniert nur einmal. Die Codes werden nur jetzt angezeigt.

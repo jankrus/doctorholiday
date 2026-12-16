@@ -17,6 +17,8 @@ Brief §3e, requirements SR-06 and SR-07, issue #36. Nothing is deployed unless 
 
 **Semgrep has no CVSS score.** Its severity `ERROR` is treated as HIGH or CRITICAL; `WARNING` and `INFO` findings are listed in the SAST report but do not block. (The same mapping is used by `scripts/scan.sh sast`.)
 
+**Dev dependencies count.** The lockfile scan runs with `--include-dev-deps`, so the dev dependencies of `frontend/package-lock.json` (vite, ESLint, the test tools) and the `dev` group of `backend/uv.lock` (pytest, ruff, …) are scanned and gated like the runtime dependencies (#161). Trivy skips them by default. They are not in the images, but they run in the pipeline and in the frontend build stage, so a compromised or vulnerable build tool can change the artifact that is signed. Measured with the Trivy image of `scan.sh`: the frontend lockfile before PR #157 had 0 findings without the flag and 5 with it (`cross-spawn` 7.0.6: one CRITICAL, two HIGH, Windows only); the scan had passed it while `npm audit` reported it. The backend `dev` group adds 17 packages to the 27 runtime ones. A dev-only finding that cannot be fixed in time is handled like any other: a justified `.trivyignore` entry.
+
 **Exceptions.** A finding can only be accepted through `.trivyignore` (one justified entry, plus an entry in [deviations.md](../report/deviations.md)); the gate itself has no switch to skip a rule.
 
 ## Output

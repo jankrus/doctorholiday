@@ -1,7 +1,7 @@
 import { Avatar, DropdownMenu, Flex, Spinner, Text } from '@radix-ui/themes';
-import { useNavigation, useSubmit } from 'react-router';
+import { Link as RouterLink, useNavigation, useSubmit } from 'react-router';
 import type { SessionInfo } from '../api/client';
-import { ChevronDownIcon, LogoutIcon } from './icons';
+import { ChevronDownIcon, LogoutIcon, UserIcon } from './icons';
 import './UserMenu.css';
 
 type User = NonNullable<SessionInfo['user']>;
@@ -50,6 +50,12 @@ export function UserMenu({ user }: { user: User }) {
           </Flex>
         </Flex>
         <DropdownMenu.Separator />
+        <DropdownMenu.Item asChild>
+          <RouterLink to="/account">
+            <UserIcon />
+            Mein Konto
+          </RouterLink>
+        </DropdownMenu.Item>
         <DropdownMenu.Item
           onSelect={() => submit(null, { method: 'post', action: '/logout' })}
           disabled={loggingOut}
