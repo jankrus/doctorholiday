@@ -57,8 +57,8 @@ Jede Komponente mit Zweck, Technik, den Geheimnissen, die sie hält, und den Sic
 
 | Komponente | Rolle im System | Sicherheitsmaßnahmen |
 | :--- | :--- | :--- |
-| **Patient** | registriert sich selbst, bucht eigene Termine; nutzt einen Browser | Argon2id-Passwort, Rate-Limit, nur eigene Termine sichtbar (C-01.x, C-02.3) |
-| **Staff / Doctor** | wird vom Admin eingeladen (Einladungen fehlen noch, #55); pflegt Arbeitszeiten und Abwesenheiten, bucht für Patienten und Gäste (Staff), Ärzte nur ihren eigenen Plan | Rollenmatrix (C-02.2); MFA und Einladungen sind geplant (SR-09, #21, #55) |
+| **Patient** | registriert sich selbst, bucht eigene Termine; nutzt einen Browser | Argon2id-Passwort, Rate-Limit, nur eigene Termine sichtbar (C-01.x, C-02.3); MFA mit TOTP wird nach dem Login einmal angeboten und ist freiwillig (C-09.1) |
+| **Staff / Doctor** | wird vom Admin eingeladen (Einladungen fehlen noch, #55); pflegt Arbeitszeiten und Abwesenheiten, bucht für Patienten und Gäste (Staff), Ärzte nur ihren eigenen Plan | Rollenmatrix (C-02.2); MFA mit TOTP ist Pflicht (C-09.1); Einladungen fehlen noch (#55) |
 | **Admin** | erster Nutzer, der sich einloggt (Vorgabe §4); verwaltet Konten (Rollen, Deaktivieren, MFA-Reset) auf der Verwaltungsseite | Bootstrap in einer gesperrten Transaktion (C-01.5); Schutz des letzten Admins (C-02.4); Zugriff auf Termindaten nur mit zeitlich begrenzter Freigabe, die Prüfung ist gebaut, das Erteilen einer Freigabe fehlt (C-02.5, #55) |
 | **Betreiber** | führt `make up` aus, erzeugt Cluster und Secrets | gilt als vertrauenswürdig (Annahme, Kapitel e) |
 | **Entwickler** | arbeitet über Branches und Pull Requests, nie direkt auf `main` | Ruleset `protect-main`, Review durch eine zweite Person, SHA-gepinnte Actions (C-06.5) |
@@ -248,7 +248,11 @@ securityContext:
 
 ### SR-09 MFA mit TOTP (Bonus)
 
-**Stand.** Nur die Grundlagen sind gebaut: der Sitzungszustand `MFA_ENROLLMENT_REQUIRED` (eine Sitzung davor darf nur ihren Zustand lesen) und der Schlüssel `MFA_ENCRYPTION_KEY` in der Konfiguration. Anmeldung, Prüfung und Wiederherstellungscodes fehlen (#21). Das ist im Attack-Tree der wichtigste offene Punkt (Ast 1).
+**Wie es funktioniert.** Staff, Doctor und Admin müssen eine Authenticator-App mit TOTP (RFC 6238) einrichten; bis dahin ist ihre Sitzung `MFA_ENROLLMENT_REQUIRED` und darf nur einrichten, prüfen, abmelden und ihren Zustand lesen. Das gilt auch für den ersten Admin direkt nach dem Bootstrap und für jeden, dessen MFA ein Admin zurückgesetzt hat. Patienten wird MFA nach dem Login einmal angeboten; sie dürfen ablehnen (BR-26). Mit eingerichteter MFA erreicht ein Passwort allein nur eine 5-Minuten-Sitzung `MFA_PENDING`; erst ein TOTP-Code (±1 Schritt, kein zweites Mal derselbe Schritt) oder einer von zehn einmaligen Wiederherstellungscodes macht sie `ACTIVE`. Das TOTP-Geheimnis liegt mit AES-256-GCM verschlüsselt in der Datenbank (`MFA_ENCRYPTION_KEY`, Nutzer-ID als zusätzliche Daten), die Wiederherstellungscodes nur als Argon2id-Hash. Falsche Codes sind pro Nutzer begrenzt: 5 in 15 Minuten sperren die Prüfung für 15 Minuten. Jede andere Operation antwortet außerhalb ihrer Sitzungszustände mit `403 MFA_REQUIRED` (C-09.1 bis C-09.3, [mfa.md](../architecture/mfa.md); #21). Ein Passwort-Reset lässt die MFA unverändert (C-01.7).
+
+**Nachweis.** `backend/tests/db/test_mfa.py` und `backend/tests/test_mfa_units.py`; der Smoke-Test richtet für den ersten Admin MFA ein, bevor er die Rolle liest.
+
+**Lücken.** Die erste Einrichtung vertraut dem Passwort: Wer das Passwort eines Praxiskontos vor dessen Besitzer kennt, kann seine eigene App einrichten; Einladungen (#55) verkleinern dieses Fenster. TOTP ist in Echtzeit phishbar (Attack-Tree 1.1.2.2.1; Produktion: WebAuthn). Verliert der letzte Admin Gerät und Wiederherstellungscodes, hilft nur ein Eingriff in die Datenbank; ohne `MFA_ENCRYPTION_KEY` braucht jedes MFA-Konto einen Admin-Reset.
 
 ### SR-10 Sicherheits-Audit-Log
 
@@ -304,7 +308,6 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 
 | Teil | Stand | Folge |
 | :--- | :--- | :--- |
-| **MFA mit TOTP** (SR-09, #21) | Grundlagen vorhanden, Ablauf fehlt | Staff, Doctor und Admin haben nur ein Passwort; TOTP wäre ohnehin phishbar (Produktion: WebAuthn). |
 | **Einladungen und das Erteilen von TBAC-Freigaben** (#55) | nicht gebaut | Rollenwechsel, Deaktivieren und MFA-Reset sind gebaut (#18, mit Verwaltungsseite), aber Staff- und Doctor-Konten können nicht eingeladen werden und der Admin kann keine zeitlich begrenzte Freigabe von Termindaten erteilen. Im Cluster gibt es deshalb keine Ärztinnen und Ärzte; lokal kommen sie aus den Seed-Daten. |
 | **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |
@@ -379,7 +382,7 @@ Diese Auswertung stützt sich auf das, was im Repository und im Verlauf der Pull
 
 ### Threat Modeling
 
-- **Der Attack-Tree hat die Prioritäten bestimmt.** Dass ein bösartiges Image der schlimmste Weg ist, hat Dockerfiles, Pipeline und Signatur nach vorn gezogen, vor die MFA. Rückblickend bleibt MFA die größte Lücke im Baum.
+- **Der Attack-Tree hat die Prioritäten bestimmt.** Dass ein bösartiges Image der schlimmste Weg ist, hat Dockerfiles, Pipeline und Signatur nach vorn gezogen, vor die MFA. Die MFA (#21) kam deshalb erst spät; im Baum bleibt sie die schwächste Stelle des Anmeldeasts, weil TOTP in Echtzeit phishbar ist.
 - **Status in einer Tabelle veraltet schnell.** Die Statusspalte der STRIDE-Tabelle stand am Ende bei 2 von 88 umgesetzt, obwohl vieles gebaut war. Erst die Traceability-Matrix mit automatischer Prüfung und dem Abgleich der Status hat das gelöst. Lehre: Jede Aussage über den Stand sollte an etwas Prüfbares gebunden sein.
 - **STRIDE per Element erzeugt viel.** 88 Bedrohungen waren mehr, als sich einzeln umsetzen lässt; die Auswahl dreier Kategorien und die Gruppierung nach Anforderungen machten es handhabbar.
 
