@@ -109,7 +109,10 @@ export interface paths {
         put?: never;
         /**
          * Start TOTP enrolment
-         * @description Creates a new TOTP secret and returns it once (BR-06). MFA is enabled only after the
+         * @description Requires the current password, like a password change, so a stolen session cannot enrol
+         *     the attacker's authenticator (`403 REAUTHENTICATION_FAILED`; wrong passwords count
+         *     towards the same per-user limit as password change and account deletion, BR-03).
+         *     Creates a new TOTP secret and returns it once (BR-06). MFA is enabled only after the
          *     first valid code is sent to `/api/v1/auth/mfa/verify`. Calling this again before
          *     confirmation replaces the unconfirmed secret.
          */
@@ -135,9 +138,11 @@ export interface paths {
          *     - **Login** (`MFA_PENDING`): a TOTP code or a recovery code completes the login.
          *     - **Enrolment confirmation** (`MFA_ENROLLMENT_REQUIRED` or `ACTIVE` with an unconfirmed
          *       secret): the first TOTP code enables MFA, and the response contains ten recovery codes,
-         *       exactly once (BR-07).
+         *       exactly once (BR-07). Every other session of the user ends, as after a password change
+         *       (BR-15); the current one keeps the absolute expiry of its login.
          *
-         *     The session ID is rotated on success (BR-05). Without enabled MFA or an unconfirmed secret
+         *     The session ID is rotated on success (BR-05); a completed login gets the full absolute
+         *     timeout. Without enabled MFA or an unconfirmed secret
          *     the endpoint returns `409 MFA_NOT_ENABLED` (BR-06).
          */
         post: operations["verifyMfa"];
@@ -835,6 +840,9 @@ export interface components {
             email: components["schemas"]["Email"];
             password: components["schemas"]["Password"];
         };
+        MfaEnrollRequest: {
+            password: components["schemas"]["Password"];
+        };
         MfaVerifyRequest: {
             code: components["schemas"]["TotpCode"];
         } | {
@@ -1464,7 +1472,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaEnrollRequest"];
+            };
+        };
         responses: {
             /** @description Secret created; waiting for confirmation. */
             200: {
@@ -1479,6 +1491,10 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };
     };

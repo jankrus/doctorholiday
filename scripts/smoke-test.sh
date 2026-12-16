@@ -10,7 +10,8 @@
 #      the entry document, and an API call without a session is refused (401)
 #   2. a cross-site write is refused by the CSRF check (403) and the API answers over HTTPS with HSTS
 #   3. a first account registers and logs in; on a fresh cluster (EXPECT_FIRST_ADMIN=1, set by the
-#      pipeline) it must have become ADMIN (#15)
+#      pipeline) it must have become ADMIN (#15). An admin must enrol MFA first (#21): the test
+#      checks that it is refused anything else before, enrols with a TOTP code and then reads the role
 #   4. a second account registers and logs in as PATIENT and can read doctors and its own appointments
 #   5. the patient cannot reach admin data, and logout ends the session
 #
@@ -81,6 +82,14 @@ for part in sys.argv[2].split("."):
 print(value)' "$tmp/body" "$1" 2> /dev/null
 }
 
+totp_now() { # totp_now <base32 secret>: the current RFC 6238 code (SHA-1, 6 digits, 30 s steps)
+  "$PYTHON" -c '
+import base64, hashlib, hmac, struct, sys, time
+mac = hmac.new(base64.b32decode(sys.argv[1]), struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+offset = mac[-1] & 0x0F
+print("%06d" % ((struct.unpack(">I", mac[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000))' "$1"
+}
+
 echo "Smoke test against $base"
 
 # The ingress may need a moment to route to a pod that just became Ready: wait until the API answers
@@ -121,6 +130,22 @@ status="$(api admin POST /api/v1/auth/login "{\"email\":\"$admin_email\",\"passw
 check "first account logs in" 200 "$status"
 status="$(api admin GET /api/v1/auth/me)"
 check "session is valid" 200 "$status"
+state="$(json_field state)"
+if [[ "${EXPECT_FIRST_ADMIN:-0}" == "1" && "$state" != "MFA_ENROLLMENT_REQUIRED" ]]; then
+  fail "first account is in state '$state', expected MFA_ENROLLMENT_REQUIRED (an admin must enrol MFA)"
+fi
+if [[ "$state" == "MFA_ENROLLMENT_REQUIRED" ]]; then
+  status="$(api admin GET /api/v1/audit-events)"
+  check "admin without MFA is refused everything but the enrolment" "403 MFA_REQUIRED" "$status $(json_field error.code)"
+  status="$(api admin POST /api/v1/auth/mfa/enroll "{\"password\":\"$secret\"}")"
+  check "admin starts the MFA enrolment" 200 "$status"
+  # Never printed; $tmp is deleted on exit.
+  totp_secret="$(json_field secret)"
+  status="$(api admin POST /api/v1/auth/mfa/verify "{\"code\":\"$(totp_now "$totp_secret")\"}")"
+  check "admin confirms MFA with a TOTP code" 200 "$status"
+  status="$(api admin GET /api/v1/auth/me)"
+  check "admin session is active after the enrolment" 200 "$status"
+fi
 role="$(json_field user.role)"
 if [[ "${EXPECT_FIRST_ADMIN:-0}" == "1" ]]; then
   if [[ "$role" == "ADMIN" ]]; then pass "first login on a fresh system became ADMIN"; else fail "first account has role '$role', expected ADMIN"; fi

@@ -222,6 +222,8 @@ def test_register_login_me_logout(client: TestClient, email: str, db_engine: Eng
             "displayName": "Erika Mustermann",
             "role": "PATIENT",
             "mfaEnabled": False,
+            # A new patient is offered MFA once (BR-26).
+            "mfaOfferPending": True,
         },
     }
     assert response.json() == expected
@@ -874,12 +876,22 @@ def role_of(engine: Engine, email: str) -> Role:
     return user.role
 
 
-def logged_in_role(client: TestClient, email: str) -> str:
+def logged_in_role(client: TestClient, email: str, engine: Engine) -> str:
+    """Log in and return the account's role right after the login.
+
+    Practice roles must enrol MFA first (BR-05, #21), so their login response and /me carry the
+    session state alone; patients without MFA are ACTIVE and see their role at once.
+    """
     response = login(client, email)
     assert response.status_code == 200
+    role = role_of(engine, email)
     me = client.get("/api/v1/auth/me").json()
-    assert me["user"]["role"] == response.json()["user"]["role"]
-    return me["user"]["role"]
+    if role is Role.PATIENT:
+        assert response.json()["state"] == "ACTIVE"
+        assert me["user"]["role"] == response.json()["user"]["role"] == "PATIENT"
+    else:
+        assert response.json() == me == {"state": "MFA_ENROLLMENT_REQUIRED"}
+    return role.value
 
 
 @pytest.mark.usefixtures("unbootstrapped")
@@ -895,9 +907,9 @@ def test_first_login_becomes_admin_and_later_logins_keep_their_role(
     assert role_of(db_engine, a) == role_of(db_engine, b) == Role.PATIENT
 
     # The login response and /me show the new role right away.
-    assert logged_in_role(new_client(), a) == "ADMIN"
-    assert logged_in_role(new_client(), b) == "PATIENT"
-    assert logged_in_role(new_client(), a) == "ADMIN"
+    assert logged_in_role(new_client(), a, db_engine) == "ADMIN"
+    assert logged_in_role(new_client(), b, db_engine) == "PATIENT"
+    assert logged_in_role(new_client(), a, db_engine) == "ADMIN"
 
     admin = user_by_email(db_engine, a)
     assert admin is not None
@@ -993,7 +1005,7 @@ def test_failed_login_does_not_bootstrap(
     # The bootstrap is still open for the next successful login.
     other = f"next-{uuid.uuid4().hex}@example.com"
     register(client, other)
-    assert logged_in_role(new_client(), other) == "ADMIN"
+    assert logged_in_role(new_client(), other, db_engine) == "ADMIN"
 
 
 def test_bootstrapped_system_promotes_no_one(
@@ -1004,7 +1016,7 @@ def test_bootstrapped_system_promotes_no_one(
     before = bootstrap_row(db_engine)
     register(client, email)
 
-    assert logged_in_role(client, email) == "PATIENT"
+    assert logged_in_role(client, email, db_engine) == "PATIENT"
 
     after = bootstrap_row(db_engine)
     assert (after.admin_id, after.bootstrapped_at) == (

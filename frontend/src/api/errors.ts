@@ -23,7 +23,7 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   INVALID_RESET_CODE:
     'Die E-Mail-Adresse oder der Code ist ungültig oder abgelaufen. Bitte fragen Sie in der Praxis nach einem neuen Code.',
   FORBIDDEN: 'Dazu sind Sie nicht berechtigt.',
-  // Password change and account deletion check the password again (A23, A24).
+  // Password change, account deletion (A23, A24) and the MFA actions (#21) check the password again.
   REAUTHENTICATION_FAILED: 'Das eingegebene Passwort ist nicht korrekt.',
   NOT_FOUND: 'Dieser Eintrag wurde nicht gefunden.',
   CONFLICT:

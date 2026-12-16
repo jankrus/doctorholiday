@@ -139,6 +139,22 @@ def test_an_unfinished_login_is_audited_as_mfa_required(
     assert event.details == {"operationId": "listMyAppointments", "reason": "MFA_REQUIRED"}
 
 
+def test_enrolling_from_an_unfinished_login_is_audited_as_mfa_required(
+    client_as: ClientFactory, make_committed_user: UserFactory, db_engine: Engine
+) -> None:
+    """`EnrollingSession` denies `MFA_PENDING` the same way as `ActiveUser` does (#21, #100)."""
+    staff = make_committed_user(Role.STAFF)
+
+    response = client_as(staff, SessionState.MFA_PENDING).post(
+        "/api/v1/auth/mfa/enroll", json={"password": "irrelevant-password"}
+    )
+
+    assert response.status_code == 403
+    assert error(response)["code"] == "MFA_REQUIRED"
+    [event] = denials(db_engine, staff)
+    assert event.details == {"operationId": "enrollMfa", "reason": "MFA_REQUIRED"}
+
+
 @pytest.fixture
 def denying_client(
     env: dict[str, str], db_url: str, monkeypatch: pytest.MonkeyPatch
