@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '../../api/client';
 import type { User } from '../../admin/users';
 import { findToast, renderRoute } from '../../test/render';
@@ -17,6 +17,9 @@ const user = (id: string, role: Role, name: string | undefined, isActive = true)
   createdAt: '2026-10-01T08:00:00.000Z',
 });
 
+// The button is switched on with the backend (#61, src/features.ts).
+vi.mock('../../features', () => ({ PASSWORD_RESET_ENABLED: true }));
+
 const ME = user('1', 'ADMIN', 'Praxis Administration');
 const STAFF = user('11', 'STAFF', 'Sabine Wagner');
 const DOCTOR = user('12', 'DOCTOR', 'Dr. Anna Berger');
@@ -26,6 +29,7 @@ const NO_NAME = user('102', 'PATIENT', undefined);
 const ALL = [ME, STAFF, DOCTOR, OFF, PATIENT, NO_NAME];
 
 const TOKEN = 'A'.repeat(43);
+const RESET_CODE = 'k7m2q-x4p5d';
 
 type Call = { method: string; path: string; body?: unknown };
 
@@ -35,9 +39,14 @@ type Setup = {
   total?: number;
   list?: () => Response;
   answers?: Record<string, () => Response>;
+  /** Holds the answer to the reset code request back until it is released. */
+  gate?: Promise<void>;
 };
 
-function setup(path = '/admin', { role = 'ADMIN', users = ALL, total, list, answers }: Setup = {}) {
+function setup(
+  path = '/admin',
+  { role = 'ADMIN', users = ALL, total, list, answers, gate }: Setup = {},
+) {
   const queries: URLSearchParams[] = [];
   const calls: Call[] = [];
   const handlers: Parameters<typeof stubSession>[1] = {
@@ -46,6 +55,18 @@ function setup(path = '/admin', { role = 'ADMIN', users = ALL, total, list, answ
       return list
         ? list()
         : Response.json({ items: users, total: total ?? users.length, limit: 20, offset: 0 });
+    },
+    'POST /api/v1/users/password-reset-codes': async (request) => {
+      calls.push({
+        method: 'POST',
+        path: 'password-reset-codes',
+        body: await request.clone().json(),
+      });
+      await gate;
+      return (
+        answers?.resetCode?.() ??
+        Response.json({ code: RESET_CODE, expiresAt: '2026-11-13T09:15:00.000Z' }, { status: 201 })
+      );
     },
     'POST /api/v1/users/invitations': async (request) => {
       const body = await request.clone().json();
@@ -73,6 +94,10 @@ function setup(path = '/admin', { role = 'ADMIN', users = ALL, total, list, answ
         body: await request.clone().json(),
       });
       return answers?.[`role:${account.id}`]?.() ?? Response.json({ ...account, role: 'ADMIN' });
+    };
+    handlers[`POST /api/v1/users/${account.id}/mfa/reset`] = () => {
+      calls.push({ method: 'POST', path: `${account.email}/mfa/reset` });
+      return answers?.[`mfaReset:${account.id}`]?.() ?? new Response(null, { status: 204 });
     };
     for (const action of ['deactivate', 'reactivate']) {
       handlers[`POST /api/v1/users/${account.id}/${action}`] = () => {
@@ -111,6 +136,16 @@ describe('AdminPage', () => {
 
     expect(within(card('Praxis Administration')).getByText('Sie')).toBeVisible();
     expect(within(card('Sabine Wagner')).queryByText('Sie')).not.toBeInTheDocument();
+  });
+
+  it('links each account to its log entries', async () => {
+    setup();
+    await screen.findByText('Konten 1 bis 6 von 6');
+
+    expect(screen.getByRole('link', { name: 'Protokoll: Sabine Wagner' })).toHaveAttribute(
+      'href',
+      `/admin/audit?actor=${STAFF.id}`,
+    );
   });
 
   it('offers deactivation for active accounts and reactivation for deactivated ones', async () => {
@@ -406,6 +441,188 @@ describe('AdminPage', () => {
         'Etwas ist schiefgelaufen.',
       );
       expect(within(dialog).queryByText('Server text.')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('MFA reset', () => {
+    const resetButton = (name: string) =>
+      screen.queryByRole('button', { name: `Zwei-Faktor zurücksetzen: ${name}` });
+
+    it('offers the reset only on other accounts with MFA', async () => {
+      setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+
+      expect(resetButton('Sabine Wagner')).toBeVisible();
+      expect(resetButton('Dr. Anna Berger')).toBeVisible();
+      // The own account: a stolen admin session must not replace the admin's second factor (BR-16).
+      expect(resetButton('Praxis Administration')).not.toBeInTheDocument();
+      // No second factor, nothing to reset.
+      expect(resetButton('Erika Mustermann')).not.toBeInTheDocument();
+    });
+
+    it('resets after the confirmation and reloads the list', async () => {
+      const { calls, queries } = setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+      const loads = queries.length;
+      await typing().click(resetButton('Sabine Wagner') as HTMLElement);
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText(/alle Anmeldungen werden beendet/)).toBeVisible();
+      await typing().click(within(dialog).getByRole('button', { name: 'Zurücksetzen' }));
+
+      await waitFor(() =>
+        expect(calls).toEqual([{ method: 'POST', path: `${STAFF.email}/mfa/reset` }]),
+      );
+      expect(await findToast()).toHaveTextContent(
+        'Der zweite Faktor wurde zurückgesetzt. Die Person ist abgemeldet.',
+      );
+      await waitFor(() => expect(queries.length).toBeGreaterThan(loads));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    });
+
+    it('explains a reset of an account without MFA', async () => {
+      setup('/admin', {
+        answers: { [`mfaReset:${STAFF.id}`]: () => apiError('MFA_NOT_ENABLED', 409) },
+      });
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await typing().click(resetButton('Sabine Wagner') as HTMLElement);
+      const dialog = await screen.findByRole('alertdialog');
+      await typing().click(within(dialog).getByRole('button', { name: 'Zurücksetzen' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Für dieses Konto ist kein zweiter Faktor eingerichtet. Bitte laden Sie die Seite neu.',
+      );
+      expect(within(dialog).queryByText('Server text.')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('password reset code', () => {
+    async function open(name: string) {
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await typing().click(
+        screen.getByRole('button', { name: `Passwort-Code ausstellen: ${name}` }),
+      );
+      return screen.findByRole('alertdialog');
+    }
+
+    it('is offered for every other active account, not for the own account or a deactivated one', async () => {
+      setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+
+      for (const name of ['Sabine Wagner', 'Dr. Anna Berger', 'Erika Mustermann']) {
+        expect(
+          screen.getByRole('button', { name: `Passwort-Code ausstellen: ${name}` }),
+        ).toBeVisible();
+      }
+      expect(
+        screen.queryByRole('button', { name: 'Passwort-Code ausstellen: Praxis Administration' }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Passwort-Code ausstellen: Dr. Mehmet Yilmaz' }),
+      ).toBeNull();
+    });
+
+    it('asks first, and sends nothing when the admin cancels', async () => {
+      const { calls } = setup();
+      const dialog = await open('Sabine Wagner');
+      expect(
+        within(dialog).getByText(
+          /nur aus, wenn Sie Sabine Wagner persönlich oder telefonisch erkannt/,
+        ),
+      ).toBeVisible();
+
+      await typing().click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(calls).toEqual([]);
+    });
+
+    it('issues the code for the account and shows it once with its expiry', async () => {
+      const { calls } = setup();
+      const dialog = await open('Erika Mustermann');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+
+      expect(await within(dialog).findByTestId('reset-code')).toHaveTextContent(RESET_CODE);
+      expect(calls).toEqual([
+        { method: 'POST', path: 'password-reset-codes', body: { email: PATIENT.email } },
+      ]);
+      expect(dialog).toHaveTextContent('nur jetzt angezeigt und danach nicht noch einmal');
+      expect(dialog).toHaveTextContent(/bis .*10:15/);
+      expect(within(dialog).getByRole('button', { name: 'Code kopieren' })).toBeVisible();
+      // The question is gone: there is nothing left to submit by mistake.
+      expect(within(dialog).queryByRole('button', { name: 'Code ausstellen' })).toBeNull();
+    });
+
+    it('cannot be closed while the code is being issued, so the new code is not lost', async () => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const { calls } = setup('/admin', { gate });
+      const dialog = await open('Erika Mustermann');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+      await waitFor(() => expect(calls).toHaveLength(1));
+
+      // The request is on its way: Escape and "Abbrechen" must do nothing.
+      await typing().keyboard('{Escape}');
+      expect(within(dialog).getByRole('button', { name: 'Abbrechen' })).toBeDisabled();
+      await typing().click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+      expect(screen.getByRole('alertdialog')).toBe(dialog);
+
+      release();
+      expect(await within(dialog).findByTestId('reset-code')).toHaveTextContent(RESET_CODE);
+    });
+
+    it('removes the code when the dialog is closed, and a second opening asks again', async () => {
+      setup();
+      const dialog = await open('Erika Mustermann');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+      await within(dialog).findByTestId('reset-code');
+
+      await typing().click(within(dialog).getByRole('button', { name: 'Schließen' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(screen.queryByText(RESET_CODE)).toBeNull();
+
+      const again = await open('Erika Mustermann');
+      expect(within(again).getByRole('button', { name: 'Code ausstellen' })).toBeVisible();
+      expect(within(again).queryByTestId('reset-code')).toBeNull();
+    });
+
+    it('removes the code when the dialog is closed with Escape', async () => {
+      setup();
+      const dialog = await open('Sabine Wagner');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+      await within(dialog).findByTestId('reset-code');
+
+      await typing().keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(screen.queryByText(RESET_CODE)).toBeNull();
+    });
+
+    it('keeps the code out of toasts, the URL and the browser storage', async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      const { router } = setup();
+      const dialog = await open('Erika Mustermann');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+      await within(dialog).findByTestId('reset-code');
+
+      expect(screen.queryByRole('region', { name: /Meldungen/ })).toBeNull();
+      for (const store of [localStorage, sessionStorage]) expect(store.length).toBe(0);
+      expect(router.state.location.search + router.state.location.hash).toBe('');
+    });
+
+    it.each([
+      ['NOT_FOUND', 404, 'Zu diesem Konto gibt es keinen aktiven Zugang mehr.'],
+      ['FORBIDDEN', 403, 'Für das eigene Konto lässt sich kein Code ausstellen.'],
+    ])('explains a %s answer inside the dialog, with a fixed text', async (code, status, text) => {
+      setup('/admin', { answers: { resetCode: () => apiError(code, status) } });
+      const dialog = await open('Sabine Wagner');
+      await typing().click(within(dialog).getByRole('button', { name: 'Code ausstellen' }));
+
+      expect(await within(dialog).findByText(new RegExp(text))).toBeVisible();
+      expect(within(dialog).queryByText('Server text.')).toBeNull();
+      expect(within(dialog).queryByTestId('reset-code')).toBeNull();
     });
   });
 });

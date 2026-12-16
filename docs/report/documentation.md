@@ -146,7 +146,7 @@ Die elf Sicherheitsanforderungen ([security-requirements.md](../architecture/sec
 
 **Wie es funktioniert.** Passwörter haben 12 bis 128 Zeichen, häufige Passwörter und die eigene E-Mail werden abgelehnt, gespeichert wird nur ein Argon2id-Hash. Eine Sitzung ist ein zufälliges Token; in der Datenbank steht nur dessen SHA-256, das Cookie `__Host-dh_session` trägt `HttpOnly; Secure; SameSite=Strict` und das Präfix `__Host-`. Beim Login entsteht eine **neue** Sitzungs-ID, eine mitgebrachte wird nicht übernommen; es gibt Leerlauf- und Gesamt-Timeout. Falsche E-Mail, falsches Passwort und deaktiviertes Konto antworten gleich und in ähnlicher Zeit (ein Dummy-Hash wird gerechnet). Die Anmeldung wird pro IP und pro Konto begrenzt (der sechste schnelle Fehlversuch liefert `429`), die Registrierung pro IP. Der **erste erfolgreiche Login auf einem frischen System wird Admin** (Vorgabe §4); gleichzeitige erste Logins befördern genau einen. Das Passwort lässt sich nur mit dem alten Passwort ändern, danach enden alle anderen Sitzungen.
 
-**Nachweis.** Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
+**Nachweis.** Angriffe auf das Sitzungstoken in `backend/tests/db/test_session_security.py` (untergeschobenes Token, gespeicherter Hash als Token, Token in Header oder URL, kopiertes Token nach dem Abmelden); Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
 
 **Lücken.** Passwort-Reset (#61) und MFA fehlen; die Grenzen für MFA, Einladungen und Passwort-Reset folgen mit deren Endpunkten (#76 bis #78). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
 
@@ -171,7 +171,7 @@ def enforce_default_deny(app: FastAPI) -> None:
 
 **Wie es funktioniert.** Jede Anfrage wird gegen ein striktes Schema geprüft: unbekannte Felder werden abgelehnt, jeder String hat eine Obergrenze, IDs sind UUIDs, Wertemengen sind Enums, undeklarierte Query-Parameter werden abgelehnt. Es gibt ein Größenlimit (`413`) und nur JSON-Bodys (`415`), zusätzlich am Ingress (Middleware `request-limit`). SQL wird nie aus Strings gebaut: Zugriff nur über ORM und gebundene Parameter, eine eigene Semgrep-Regel (`.semgrep/raw-sql.yml`) meldet Verkettung. Integrität sichert die Datenbank selbst: eine Ausschluss-Constraint verhindert überlappende Buchungen, auch bei gleichzeitigen Anfragen.
 
-**Nachweis.** `test_every_route_uses_the_validation_layer`, `test_schema_violations`, `test_only_one_of_several_concurrent_overlapping_bookings_succeeds`; Semgrep-Bericht `evidence/backend/sast/00095-d01d074-semgrep-backend.json`.
+**Nachweis.** `test_every_route_uses_the_validation_layer`, `test_schema_violations`, `test_only_one_of_several_concurrent_overlapping_bookings_succeeds`; bösartige Eingaben in jedem Freitextfeld und jedem Bezeichner (20 Muster, darunter SQL-Injection, Skript, Steuerzeichen und überlange Werte) in `backend/tests/db/test_injection.py`: nie ein 5xx, keine Interna in der Antwort, ein Fehlertext wiederholt die Eingabe nie, angenommene Werte stehen unverändert in der Datenbank und die Tabellen bleiben erhalten; Semgrep-Bericht `evidence/backend/sast/00095-d01d074-semgrep-backend.json`.
 
 ### SR-04 Fehlerbehandlung und Logging ohne Lecks
 
@@ -256,7 +256,7 @@ securityContext:
 
 **Nachweis.** `test_audit_events`, `test_failed_login_for_unknown_email_is_audited_without_the_email`, `test_password_change_is_audited`.
 
-**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, Rollenverweigerungen (`ACCESS_DENIED`) und die Lese-Schnittstelle für Admins sind umgesetzt. Es fehlen Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen (#100) sowie die Ereignisse der noch nicht gebauten Endpunkte für Einladungen, MFA und Passwort-Reset.
+**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, jede Berechtigungsverweigerung (`ACCESS_DENIED`: Rolle, `MFA_REQUIRED`, TBAC und das `404` objektbezogener Prüfungen, wobei fremde und unbekannte IDs unterschieden werden, #100) und die Lese-Schnittstelle für Admins sind umgesetzt. Es fehlen die Ereignisse der noch nicht gebauten Endpunkte für Einladungen, MFA und Passwort-Reset.
 
 ### SR-11 HTTP-Härtung gegen Browser-Angriffe
 
@@ -305,8 +305,7 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 | :--- | :--- | :--- |
 | **MFA mit TOTP** (SR-09, #21) | Grundlagen vorhanden, Ablauf fehlt | Staff, Doctor und Admin haben nur ein Passwort; TOTP wäre ohnehin phishbar (Produktion: WebAuthn). |
 | **Einladungen und das Erteilen von TBAC-Freigaben** (#55) | nicht gebaut | Rollenwechsel, Deaktivieren und MFA-Reset sind gebaut (#18, mit Verwaltungsseite), aber Staff- und Doctor-Konten können nicht eingeladen werden und der Admin kann keine zeitlich begrenzte Freigabe von Termindaten erteilen. Im Cluster gibt es deshalb keine Ärztinnen und Ärzte; lokal kommen sie aus den Seed-Daten. |
-| **Passwort-Reset** (#61) | nicht gebaut | |
-| **Audit-Log** (#100) | teilweise | Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen werden nicht erfasst; Admin-Ereignisse, Rollenverweigerungen und das Lesen des Logs sind umgesetzt. |
+| **Passwort-Reset** (#61, #62) | Backend nicht gebaut, die Seiten sind gebaut | Die Seite „Passwort zurücksetzen“ (Link „Passwort vergessen?“ auf der Anmeldeseite) und das Ausstellen des Codes für Staff und Admin gibt es gegen den Vertrag und den Mock (#62); gegen das echte Backend antworten die Endpunkte bis #61 mit 404, deshalb sind Link, Tab und Knopf bis dahin ausgeblendet (`PASSWORD_RESET_ENABLED`). Ein vergessenes Passwort lässt sich bis dahin nicht zurücksetzen. |
 | **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |
 

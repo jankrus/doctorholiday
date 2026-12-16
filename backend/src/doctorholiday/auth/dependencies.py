@@ -2,11 +2,13 @@
 
 - `CurrentSession`: any session state; for `/auth/me` and `/auth/logout` (BR-05).
 - `ActiveUser`: the user of an `ACTIVE` session; every other endpoint that needs a login uses
-  this one (e.g. bookings, #17). Other states get `403 MFA_REQUIRED`.
+  this one (e.g. bookings, #17). Other states get `403 MFA_REQUIRED`, audited.
 - `require_roles(...)`: an `ActiveUser` whose role is one of the given ones, else `403 FORBIDDEN`
-  (RBAC, `x-roles` in openapi.yaml), audited as `ACCESS_DENIED` (BR-19) through
-  `AccessDeniedError` and its handler `audit_access_denied`. Object-level checks
-  ("own only") stay in the endpoint, which answers `404` for foreign objects.
+  (RBAC, `x-roles` in openapi.yaml), audited. Object-level checks ("own only") stay in the
+  endpoint, which answers `404` for foreign objects through `hidden_object`, audited.
+
+Every authorisation denial is raised as `AccessDeniedError` and audited as `ACCESS_DENIED` (BR-19,
+#100) by its handler `audit_access_denied`.
 - `reject_session`: for register and login, which only callers without a session may use.
 - `public`: for the probes, which need no login.
 
@@ -15,6 +17,7 @@ Default deny (#16): every dependency above carries its allowed roles in `AUTHZ_A
 route has none, so a new endpoint without an explicit rule never goes live.
 """
 
+import enum
 import logging
 import uuid
 from collections.abc import Callable
@@ -31,10 +34,16 @@ from doctorholiday.api.common import client_ip
 from doctorholiday.auth.sessions import hash_token, token_from_cookie
 from doctorholiday.config import Settings
 from doctorholiday.db import DbSession
-from doctorholiday.errors import FORBIDDEN_MESSAGE, ApiError, ErrorCode, error_response
+from doctorholiday.errors import (
+    FORBIDDEN_MESSAGE,
+    NOT_FOUND_MESSAGE,
+    ApiError,
+    ErrorCode,
+    error_response,
+)
 from doctorholiday.models import AuditAction, AuditOutcome, Role, SessionState, User, UserSession
 from doctorholiday.repositories import sessions, users
-from doctorholiday.repositories.audit import record_event
+from doctorholiday.repositories.audit import audit_target, record_event
 
 logger = logging.getLogger(__name__)
 
@@ -91,12 +100,69 @@ _marked(_require_session, _LOGGED_IN)
 CurrentSession = Annotated[Authenticated, Depends(_require_session)]
 
 
+class DenialReason(enum.StrEnum):
+    """`details.reason` of an `ACCESS_DENIED` event; a role denial has none (allow-list, BR-19)."""
+
+    NOT_ADMIN = "NOT_ADMIN"  # demoted or deactivated while the request waited (#18)
+    OWN_ACCOUNT = "OWN_ACCOUNT"  # an admin resetting their own MFA
+    MFA_REQUIRED = "MFA_REQUIRED"  # session not ACTIVE yet
+    ACCESS_GRANT_REQUIRED = "ACCESS_GRANT_REQUIRED"  # ADMIN without a TBAC grant (BR-17)
+    FOREIGN_OBJECT = "FOREIGN_OBJECT"  # someone else's object behind an own-only check (IDOR)
+    UNKNOWN_OBJECT = "UNKNOWN_OBJECT"  # an ID that does not exist, same own-only check
+    BOOK_FOR_OTHERS = "BOOK_FOR_OTHERS"  # a PATIENT naming another patient or a guest
+
+
+class AccessDeniedError(ApiError):
+    """An authorisation denial, audited as `ACCESS_DENIED` (BR-19) by `audit_access_denied`.
+
+    `403 FORBIDDEN` unless another answer is given; the response is the same as without the audit.
+    Carries IDs only, never database rows: by the time the handler runs, the request transaction
+    is rolled back and its session closed. `reason` and `target` are optional details.
+    """
+
+    def __init__(
+        self,
+        actor_id: uuid.UUID,
+        *,
+        reason: DenialReason | None = None,
+        target: str | None = None,
+        status_code: int = status.HTTP_403_FORBIDDEN,
+        code: ErrorCode = ErrorCode.FORBIDDEN,
+        message: str = FORBIDDEN_MESSAGE,
+    ) -> None:
+        super().__init__(status_code, code, message)
+        self.actor_id = actor_id
+        self.reason = reason
+        self.target = target
+
+
+def hidden_object(
+    actor_id: uuid.UUID, *, kind: str, object_id: uuid.UUID, exists: bool
+) -> AccessDeniedError:
+    """`404 NOT_FOUND` of an own-only check, exactly like `errors.not_found()`, but audited.
+
+    Someone else's object (`exists`) is `FOREIGN_OBJECT`, an ID that does not exist
+    `UNKNOWN_OBJECT`: both answer the same and both write an event (so neither is slower), and the
+    log still tells an IDOR attempt from a typo. Only for callers restricted to their own objects;
+    for a role that may see every object, an unknown ID is a plain `not_found()`.
+    """
+    return AccessDeniedError(
+        actor_id,
+        reason=DenialReason.FOREIGN_OBJECT if exists else DenialReason.UNKNOWN_OBJECT,
+        target=audit_target(kind, object_id),
+        status_code=status.HTTP_404_NOT_FOUND,
+        code=ErrorCode.NOT_FOUND,
+        message=NOT_FOUND_MESSAGE,
+    )
+
+
 def _require_active_user(authenticated: CurrentSession) -> User:
     if authenticated.session.state is not SessionState.ACTIVE:
-        raise ApiError(
-            status.HTTP_403_FORBIDDEN,
-            ErrorCode.MFA_REQUIRED,
-            "Please complete the two-factor authentication first.",
+        raise AccessDeniedError(
+            authenticated.user.id,
+            reason=DenialReason.MFA_REQUIRED,
+            code=ErrorCode.MFA_REQUIRED,
+            message="Please complete the two-factor authentication first.",
         )
     return authenticated.user
 
@@ -105,24 +171,8 @@ _marked(_require_active_user, _LOGGED_IN)
 ActiveUser = Annotated[User, Depends(_require_active_user)]
 
 
-class AccessDeniedError(ApiError):
-    """`403 FORBIDDEN`, audited as `ACCESS_DENIED` (BR-19) by `audit_access_denied`.
-
-    Carries IDs only, never database rows: by the time the handler runs, the request transaction
-    is rolled back and its session closed. `reason` and `target` are optional details.
-    """
-
-    def __init__(
-        self, actor_id: uuid.UUID, *, reason: str | None = None, target: str | None = None
-    ) -> None:
-        super().__init__(status.HTTP_403_FORBIDDEN, ErrorCode.FORBIDDEN, FORBIDDEN_MESSAGE)
-        self.actor_id = actor_id
-        self.reason = reason
-        self.target = target
-
-
 def audit_access_denied(request: Request, exc: AccessDeniedError) -> JSONResponse:
-    """Exception handler for `AccessDeniedError`: write the event, then answer `403`.
+    """Exception handler for `AccessDeniedError`: write the event, then answer as the error says.
 
     It runs once the request transaction (DbSession, scope="function") has been rolled back and
     its connection returned to the pool, so the event outlives the rollback and a denied request
@@ -134,7 +184,7 @@ def audit_access_denied(request: Request, exc: AccessDeniedError) -> JSONRespons
     route = request.scope.get("route")
     details = {"operationId": getattr(route, "operation_id", None) or "unknown"}
     if exc.reason is not None:
-        details["reason"] = exc.reason
+        details["reason"] = exc.reason.value
     session_factory: sessionmaker[Session] = request.app.state.session_factory
     try:
         with session_factory() as session, session.begin():

@@ -7,7 +7,10 @@ import { ToastRouteSync } from './components/Toasts';
 import { AppLayout, appLayoutLoader } from './pages/AppLayout';
 import { AccountPage, accountAction, accountLoader } from './pages/account/AccountPage';
 import { AdminPage, adminAction, adminLoader } from './pages/admin/AdminPage';
+import { AuditPage, auditLoader } from './pages/admin/AuditPage';
 import { AuthLayout } from './pages/auth/AuthLayout';
+import { ForgotPasswordPage, forgotPasswordAction } from './pages/auth/ForgotPasswordPage';
+import { InvitationPage, invitationAction } from './pages/auth/InvitationPage';
 import { LoginPage, loginAction } from './pages/auth/LoginPage';
 import { MfaPage, mfaAction, mfaShouldRevalidate } from './pages/auth/MfaPage';
 import { RegisterPage, registerAction } from './pages/auth/RegisterPage';
@@ -22,6 +25,11 @@ import {
 import { BookPage, bookAction, bookLoader } from './pages/patient/BookPage';
 import { ReschedulePage, rescheduleAction, rescheduleLoader } from './pages/patient/ReschedulePage';
 import { StaffPage, staffAction, staffLoader } from './pages/staff/StaffPage';
+import {
+  StaffResetCodePage,
+  staffResetCodeAction,
+  staffResetCodeLoader,
+} from './pages/staff/StaffResetCodePage';
 import {
   StaffAppointmentsPage,
   staffAppointmentsAction,
@@ -65,6 +73,12 @@ export const routes: RouteObject[] = [
             element: <RegisterPage />,
           },
           {
+            path: 'forgot-password',
+            loader: guestOnly,
+            action: forgotPasswordAction,
+            element: <ForgotPasswordPage />,
+          },
+          {
             path: 'mfa',
             loader: mfaPending,
             action: mfaAction,
@@ -72,6 +86,12 @@ export const routes: RouteObject[] = [
             element: <MfaPage />,
           },
           { path: 'setup', loader: setupLoader, action: setupAction, element: <SetupPage /> },
+          {
+            path: 'invitation',
+            loader: guestOnly,
+            action: invitationAction,
+            element: <InvitationPage />,
+          },
         ],
       },
       // Form target only; a direct visit goes to the start page.
@@ -122,6 +142,12 @@ export const routes: RouteObject[] = [
             element: <StaffBookPage />,
           },
           {
+            path: 'staff/reset-codes',
+            loader: staffResetCodeLoader,
+            action: staffResetCodeAction,
+            element: <StaffResetCodePage />,
+          },
+          {
             path: 'staff/appointments/:id/reschedule',
             loader: staffRescheduleLoader,
             action: staffRescheduleAction,
@@ -139,6 +165,7 @@ export const routes: RouteObject[] = [
             action: adminAction,
             element: <AdminPage />,
           },
+          { path: 'admin/audit', loader: auditLoader, element: <AuditPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
