@@ -12,6 +12,12 @@ describe('errorMessage', () => {
     expect(text).not.toContain('internal detail');
   });
 
+  it('tells the user that the password is wrong for REAUTHENTICATION_FAILED (#65)', () => {
+    const text = errorMessage(apiError('REAUTHENTICATION_FAILED', 'internal detail'));
+    expect(text).toBe('Das eingegebene Passwort ist nicht korrekt.');
+    expect(text).not.toContain('internal detail');
+  });
+
   it('tells the user to choose another password for PASSWORD_TOO_COMMON (#90)', () => {
     const text = errorMessage(apiError('PASSWORD_TOO_COMMON', 'internal detail'));
     expect(text).toBe(
