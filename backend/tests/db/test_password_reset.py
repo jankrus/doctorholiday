@@ -712,7 +712,8 @@ def test_a_reset_ends_every_session_and_does_not_log_in(
 def test_a_reset_leaves_mfa_untouched(
     anon: Callable[..., TestClient], as_staff: TestClient, patient: User, db_engine: Engine
 ) -> None:
-    # The test that the next login lands in MFA_PENDING follows once #207 (MFA) is merged.
+    """The reset replaces the password only: the second factor stays, so the next login with the
+    new password still has to pass MFA (BR-25)."""
     set_mfa(db_engine, patient, enabled=True, recovery_codes=3)
     before = credential(db_engine, patient)
     assert before is not None
@@ -726,6 +727,12 @@ def test_a_reset_leaves_mfa_untouched(
     assert after.mfa_secret_enc == before.mfa_secret_enc
     assert after.totp_last_step == before.totp_last_step
     assert recovery_code_count(db_engine, patient) == 3
+
+    client = anon()
+    response = login(client, patient.email, NEW_PASSWORD)
+    assert response.status_code == 200
+    assert response.json() == {"state": "MFA_PENDING"}
+    assert client.get("/api/v1/auth/me").json() == {"state": "MFA_PENDING"}
 
 
 def test_a_valid_session_is_forbidden_and_an_expired_cookie_is_not(

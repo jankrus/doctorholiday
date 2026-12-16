@@ -237,8 +237,10 @@ The first login of the new admin leads to the MFA enrolment (#21, like M1 and M2
 
 ### Password reset with a code (#61, #78)
 
-Start: seeded database (`make -C backend seed`), real backend. There is no page for it in the frontend yet, so the
-scenario uses curl. The seeded accounts use `SEED_PASSWORD`, and the new password is any other passphrase of 12+ characters.
+Start: seeded database (`make -C backend seed`), real backend. The scenario uses curl; in the frontend the same steps are
+the "Passwort-Codes" tab of `dev-staff@example.com` (R1), the admin list's "Passwort-Code" button and the login page's
+link "Mit dem Code der Praxis zurücksetzen" (`/forgot-password`, R2 to R5). The seeded accounts use `SEED_PASSWORD`, and
+the new password is any other passphrase of 12+ characters.
 
 | # | Steps | Expected |
 | :- | :--- | :--- |
@@ -250,8 +252,8 @@ scenario uses curl. The seeded accounts use `SEED_PASSWORD`, and the new passwor
 | R6 | Send wrong codes for any e-mail from one machine until the answer is `429` (failures from R4 and R5 within the last 15 minutes count too; the limit is 10) | `429 RATE_LIMITED` with `Retry-After`, also for a correct code, for 15 minutes. |
 | R7 | `SELECT action, outcome, details FROM audit_events WHERE action IN ('PASSWORD_RESET_CODE_ISSUED','PASSWORD_RESET') ORDER BY timestamp DESC LIMIT 10;` | `PASSWORD_RESET_CODE_ISSUED` with the staff account as actor; `PASSWORD_RESET` `SUCCESS` and `FAILURE` with `details.reason`; never a code, e-mail or password. |
 
-Not testable yet: a user with MFA lands in `MFA_PENDING` after a reset. Today the tests only check that the MFA data is
-untouched; the test follows once MFA (#21, PR #207) is merged.
+A user with MFA keeps it: after a reset, the login with the new password answers `{"state": "MFA_PENDING"}` and asks for
+the TOTP or a recovery code (also tested).
 
 ### Toasts (#72)
 

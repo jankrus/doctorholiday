@@ -390,10 +390,10 @@ effort, including older people and people who are unwell. Code, comments and doc
    page's result is gone with the page; the dialog resets its fetcher once it has closed. While a code is being
    issued the dialog cannot be closed (Escape and "Abbrechen" do nothing), and on the staff page the button is off
    and the field read-only while a code is shown (a second submit would make the code already read out invalid).
-   The backend (#61) is not built, so the screens are checked against the contract and the mock, and the three ways
-   in (the link on the login page, the staff tab and the admin button) are switched off by
-   `PASSWORD_RESET_ENABLED` in `src/features.ts` until #61 is merged: otherwise every address would be reported as
-   "kein passendes Patientenkonto".
+   The screens are tested against the contract and the mock and were checked end to end against the backend of
+   #61. The three ways in (the link on the login page, the staff tab and the admin button) hang on
+   `PASSWORD_RESET_ENABLED` in `src/features.ts`, which is on since #61; against a backend without the two
+   endpoints every address would be reported as "kein passendes Patientenkonto".
 10. **Done, `/invitation` (#179)**: a person who got a token from the admin page enters it with a new password
     (the rules and hints of the registration); the page is for guests (a signed-in user is sent away) and is linked from
     the login page ("Einladung annehmen"). The token is cleaned of blanks and line breaks from copying and checked
