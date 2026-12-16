@@ -705,10 +705,92 @@ export function mockApi(): Plugin {
             sendEmpty(res, 202);
             return;
 
+          // Password reset without e-mail (A35, #62). The code `abcde-23456` is the valid one for
+          // every address, any other well-formed code is wrong (the same `400` for all failures),
+          // `limit@example.test` is rate limited, a new password under 12 characters is `422`.
+          case 'POST /v1/auth/password-reset': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (session?.user) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if ((body.email ?? '').trim().toLowerCase() === 'limit@example.test') {
+              sendJson(res, 429, apiError('RATE_LIMITED', 'Too many attempts.'));
+            } else if ([...(body.newPassword ?? '')].length < 12) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (body.newPassword === 'passwordpassword') {
+              sendJson(res, 422, apiError('PASSWORD_TOO_COMMON', 'Too common.'));
+            } else if (body.code !== 'abcde-23456') {
+              sendJson(res, 400, apiError('INVALID_RESET_CODE', 'Invalid code.'));
+            } else {
+              sendEmpty(res, 204);
+            }
+            return;
+          }
+
+          // A one-time code for an account (A34): `STAFF` only for active patients (any other address
+          // is `404`), an admin for any active account except their own (`403`).
+          case 'POST /v1/users/password-reset-codes': {
+            const body = (await readJson(req)) as Record<string, string>;
+            const email = (body.email ?? '').trim().toLowerCase();
+            const caller = session?.user as { role?: Role; email?: string } | undefined;
+            const target = users.find((u) => u.email === email && u.isActive);
+            if (caller?.role !== 'STAFF' && caller?.role !== 'ADMIN') {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!target || (caller.role === 'STAFF' && target.role !== 'PATIENT')) {
+              sendJson(res, 404, apiError('NOT_FOUND', 'No such account.'));
+            } else if (target.email === caller.email?.toLowerCase()) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else {
+              const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
+              const chars = Array.from(
+                crypto.getRandomValues(new Uint8Array(10)),
+                (n) => alphabet[n % 32],
+              );
+              sendJson(res, 201, {
+                code: `${chars.slice(0, 5).join('')}-${chars.slice(5).join('')}`,
+                expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+              });
+            }
+            return;
+          }
+
           case 'POST /v1/auth/logout':
             session = null;
             sendEmpty(res, 204);
             return;
+
+          // Password change (A23): the current password "falsch" fails with 403, a new password
+          // under 12 characters is 422, "passwordpassword" is too common.
+          case 'POST /v1/auth/password': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (!session?.user) {
+              sendJson(res, 401, apiError('UNAUTHENTICATED', 'Login required.'));
+            } else if (body.currentPassword === 'falsch') {
+              sendJson(res, 403, apiError('REAUTHENTICATION_FAILED', 'Wrong password.'));
+            } else if ([...(body.newPassword ?? '')].length < 12) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (body.newPassword === 'passwordpassword') {
+              sendJson(res, 422, apiError('PASSWORD_TOO_COMMON', 'Too common.'));
+            } else {
+              sendEmpty(res, 204);
+            }
+            return;
+          }
+
+          // Deletion of the own account (A24): patients only, the password "falsch" fails with 403.
+          case 'POST /v1/auth/account/delete': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (!session?.user) {
+              sendJson(res, 401, apiError('UNAUTHENTICATED', 'Login required.'));
+            } else if (!patientSession()) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (body.password === 'falsch') {
+              sendJson(res, 403, apiError('REAUTHENTICATION_FAILED', 'Wrong password.'));
+            } else {
+              session = null;
+              sendEmpty(res, 204);
+            }
+            return;
+          }
 
           case 'POST /v1/auth/mfa/enroll':
             secretPending = true;
