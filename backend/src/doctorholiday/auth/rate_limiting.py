@@ -12,12 +12,12 @@ once. What counts as an attempt is the endpoint's choice:
 | Re-authentication | `REAUTHENTICATION_USER` | wrong passwords | 5 per user / 15 min, 15 min lock |
 | MFA verification | `MFA_VERIFICATION_USER` | wrong codes | 5 per user / 15 min, 15 min lock |
 | Invitations | `INVITATION_ACCEPTANCE_IP` | invalid tokens | 10 per IP / 15 min, 15 min lock |
+| Password reset | `PASSWORD_RESET_IP` | failures | 10 per IP / 15 min, 15 min lock |
 
-The other scope of BR-03 (password reset) exists in the schema; its endpoint adds a `Limit` here
-when it is built (#78). MFA verification counts wrong TOTP
-and recovery codes per user, not per session, so logging in again does not reset it (#76).
-Account deletion reuses the re-authentication limit (#79). Per-IP limits use the client IP of
-`api.common.client_ip`, which reads the ingress's `X-Forwarded-For` only from a trusted proxy (#75).
+MFA verification counts wrong TOTP and recovery codes per user, not per session, so logging in
+again does not reset it (#76). Account deletion reuses the re-authentication limit (#79). Per-IP
+limits use the client IP of `api.common.client_ip`, which reads the ingress's `X-Forwarded-For`
+only from a trusted proxy (#75).
 
 Login counts failures twice: per client IP (guessing against many accounts) and per e-mail
 (guessing one account from many IPs). A successful login resets the e-mail counter, never the IP
@@ -100,6 +100,21 @@ def invitation_acceptance_limit(settings: Settings) -> Limit:
         settings.invitation_max_failures_per_ip,
         timedelta(minutes=settings.invitation_failure_window_minutes),
         timedelta(minutes=settings.invitation_lockout_minutes),
+    )
+
+
+def password_reset_limit(settings: Settings) -> Limit:
+    """Per client IP: failed redemptions of a reset code, whatever the e-mail (BR-03, #78).
+
+    The e-mail is no key: it would let anyone lock a user out of the reset, and a counter per
+    e-mail would reveal whether the account exists. The code itself is protected by its own
+    limit of failed attempts (`reset_codes.MAX_FAILED_ATTEMPTS`).
+    """
+    return Limit(
+        RateLimitScope.PASSWORD_RESET_IP,
+        settings.password_reset_max_failures_per_ip,
+        timedelta(minutes=settings.password_reset_window_minutes),
+        timedelta(minutes=settings.password_reset_lockout_minutes),
     )
 
 

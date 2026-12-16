@@ -4,7 +4,7 @@ The exam brief (§2) asks that only **three** of the six STRIDE categories are i
 
 - **Issue:** [#9 – Select 3 STRIDE categories to implement and justify the other 3](https://github.com/jankrus/doctorholiday/issues/9)
 - **Grading:** Threat Modeling → *STRIDE-Bedrohungsanalyse mit Umsetzung* (6 points); brief §2.
-- **Builds on:** [stride.md](stride.md) (88 threats TH-01 … TH-88; the column *Sel.* marks the selected threats), [security-requirements.md](../architecture/security-requirements.md).
+- **Builds on:** [stride.md](stride.md) (89 threats TH-01 … TH-89; the column *Sel.* marks the selected threats), [security-requirements.md](../architecture/security-requirements.md).
 
 ## 1. Decision
 
@@ -19,7 +19,7 @@ The exam brief (§2) asks that only **three** of the six STRIDE categories are i
 
 **What "selected" and "not selected" mean here.** *Selected* categories get threat-driven mitigations with a verification method per threat. *Not selected* categories get no dedicated countermeasure beyond what the project builds anyway for other requirements. These controls are honestly named in section 3 and they reduce the risk, but they are not implemented because of this analysis. The residual risk is accepted and explained.
 
-The numbers: 45 of the 88 threats belong to the selected categories and 43 to the others (counts in [stride.md](stride.md#4-summary)).
+The numbers: 46 of the 89 threats belong to the selected categories and 43 to the others (counts in [stride.md](stride.md#4-summary)).
 
 ## 2. Selected categories
 
@@ -27,16 +27,17 @@ For every selected category: threats, implementing issues, how to verify them, a
 
 ### 2.1 Spoofing (S)
 
-**Threats:** TH-01, TH-03, TH-05, TH-07, TH-11, TH-23, TH-24, TH-35 are the active ones; TH-09, TH-17 and TH-41 are accepted (operator machine and local scope).
+**Threats:** TH-01, TH-03, TH-05, TH-07, TH-11, TH-23, TH-24, TH-35 are the active ones; TH-09, TH-17 and TH-41 are accepted (operator machine and local scope), and TH-89 is accepted as a residual risk (the identity check before a password reset code is organisational, see below).
 
 | Threat | Mitigation | Issues | Verification | State |
 | --- | --- | --- | --- | --- |
-| TH-01, TH-23 Credential stuffing, brute force | Argon2id, 12+ character policy, common-password check, rate limit per IP and account with lockout, generic errors | [#14](https://github.com/jankrus/doctorholiday/issues/14), [#76](https://github.com/jankrus/doctorholiday/issues/76)–[#79](https://github.com/jankrus/doctorholiday/issues/79) | Integration tests: identical response for wrong e-mail and wrong password; 6th failed login returns `429`; no password or hash in logs | Partially (login, sessions and limits done; MFA and password reset open) |
+| TH-01, TH-23 Credential stuffing, brute force | Argon2id, 12+ character policy, common-password check, rate limit per IP and account with lockout, generic errors | [#14](https://github.com/jankrus/doctorholiday/issues/14), [#76](https://github.com/jankrus/doctorholiday/issues/76)–[#79](https://github.com/jankrus/doctorholiday/issues/79) | Integration tests: identical response for wrong e-mail and wrong password; 6th failed login returns `429`; no password or hash in logs | Partially (login, sessions, limits and password reset done; MFA open) |
 | TH-24 Session hijacking and fixation | Random 256-bit token stored as SHA-256, `__Host-` cookie with `HttpOnly; Secure; SameSite=Strict`, ID rotation, idle and absolute timeout, server-side logout | #14, [#19](https://github.com/jankrus/doctorholiday/issues/19) | Tests: cookie flags, old session ID invalid after login, logged-out session rejected | Implemented |
 | TH-03, TH-05 Takeover of staff and admin accounts | Mandatory TOTP MFA, recovery codes, admin bootstrap in one locked transaction, MFA enrolment forced for the first admin | [#21](https://github.com/jankrus/doctorholiday/issues/21), [#55](https://github.com/jankrus/doctorholiday/issues/55), [#15](https://github.com/jankrus/doctorholiday/issues/15) | Tests: staff session in `MFA_ENROLLMENT_REQUIRED` receives `403` elsewhere; two simultaneous first logins give one admin | Partially (bootstrap race tested; TOTP missing, #21) |
 | TH-11 Forged client IP | Ingress sets the client IP, backend trusts only the proxy | [#75](https://github.com/jankrus/doctorholiday/issues/75), [#40](https://github.com/jankrus/doctorholiday/issues/40) | Test: forged `X-Forwarded-For` does not change the rate-limit key | Implemented (#75): tests and code, checked in the cluster (`externalTrafficPolicy: Local` on the Traefik Service) |
 | TH-35 Impersonated GitHub Action | Actions pinned by commit SHA, Dependabot for actions | [#31](https://github.com/jankrus/doctorholiday/issues/31), [#46](https://github.com/jankrus/doctorholiday/issues/46) | Script check: every `uses:` is a 40-character SHA | Implemented |
 | TH-07 Impersonated developer | Pull request with review of another person, GitHub 2FA | [#48](https://github.com/jankrus/doctorholiday/issues/48) (merged), #31 | Ruleset `protect-main` (enforcement needs GitHub Pro on a private repository) | Partially (ruleset `protect-main` active; required status checks not set) |
+| TH-89 Caller poses as a patient to get a reset code | Identity check by the issuer (organisational, cannot be enforced in code); code shown once to the issuer, 15 minutes, single use, 5 attempts, per-IP limit, revoked by deactivation, password change and deletion, sessions ended, MFA data left untouched (a code alone will not pass MFA once #21 enforces it), issuer audited | [#61](https://github.com/jankrus/doctorholiday/issues/61), [#78](https://github.com/jankrus/doctorholiday/issues/78) | Integration tests of the code rules and the limit (`backend/tests/db/test_password_reset.py`); the check itself is not testable | Accepted (residual risk, brief §5e) |
 
 **Merged issues for this category:** [#24](https://github.com/jankrus/doctorholiday/issues/24) (auth screens in the frontend) and [#48](https://github.com/jankrus/doctorholiday/issues/48) (ruleset). The backend issues are not merged yet.
 
@@ -46,7 +47,7 @@ For every selected category: threats, implementing issues, how to verify them, a
 
 | Threat | Mitigation | Issues | Verification | State |
 | --- | --- | --- | --- | --- |
-| TH-32 IDOR and role bypass | Default-deny RBAC from the permission matrix, object-level checks against the session, foreign objects return `404` | [#16](https://github.com/jankrus/doctorholiday/issues/16), [#22](https://github.com/jankrus/doctorholiday/issues/22) | Role × endpoint test matrix generated from `x-roles`; test that fails for a route without a rule; IDOR tests between two patients | Partially (default deny, role matrix, IDOR test and admin API (#18) done; denial audit beyond roles open, #100) |
+| TH-32 IDOR and role bypass | Default-deny RBAC from the permission matrix, object-level checks against the session, foreign objects return `404` | [#16](https://github.com/jankrus/doctorholiday/issues/16), [#22](https://github.com/jankrus/doctorholiday/issues/22) | Role × endpoint test matrix generated from `x-roles`; test that fails for a route without a rule; IDOR tests between two patients | Implemented (default deny, role matrix, IDOR test, admin API (#18) and the audit of every denial (#100)) |
 | TH-33 Bootstrap race, role self-assignment | Locked single-row bootstrap, roles only by invitation or admin endpoint, last-admin protection, `extra="forbid"` | [#15](https://github.com/jankrus/doctorholiday/issues/15), [#18](https://github.com/jankrus/doctorholiday/issues/18), #55 | Concurrency test; test that a `role` field in registration is rejected | Partially (bootstrap race and last-admin protection under concurrency tested, #15, #18; invitations open, #55) |
 | TH-34 Admin reads health data | 30-minute TBAC grant with a purpose, checked on every request, audited | #55 | Test: `403 ACCESS_GRANT_REQUIRED` without a grant and after expiry | Partially (grant check and audit of the accesses tested; issuing a grant open, #55) |
 | TH-22, TH-46 Container escape, ServiceAccount token abuse | `runAsNonRoot`, read-only root filesystem, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, seccomp RuntimeDefault, no mounted API token, no Role bindings | [#28](https://github.com/jankrus/doctorholiday/issues/28), [#37](https://github.com/jankrus/doctorholiday/issues/37), [#38](https://github.com/jankrus/doctorholiday/issues/38) | Manifest check in CI for the four security-context fields; `kubectl auth can-i --list` for the ServiceAccounts | Implemented |
@@ -122,11 +123,11 @@ The three remaining categories are not implemented as dedicated, threat-driven c
 | TH-50, TH-75 | Pool limits, bookings serialised per doctor | SR-03 |
 | TH-15, TH-68 | Ingress rate-limit annotations | SR-11 |
 
-**Residual risk.** A determined flood or a failed node makes the application unavailable until it restarts; the single database is a single point of failure. Rated Low to Medium for a local demo. **In production:** WAF and rate limiting at the edge, horizontal scaling with several replicas, a replicated database, load tests and alerting.
+**Residual risk.** A determined flood or a failed node makes the application unavailable until it restarts; the single database is a single point of failure. Every denied request writes one `ACCESS_DENIED` event (#100) and only the ingress limit per client IP bounds them, so a logged-in user can grow the append-only audit table; the actor of every row is known, so the account can be deactivated. Rated Low to Medium for a local demo. **In production:** WAF and rate limiting at the edge, a per-user limit on denied requests, horizontal scaling with several replicas, a replicated database, load tests and alerting.
 
 ## 4. Consistency with stride.md
 
-- The column *Sel.* in [stride.md](stride.md) marks every threat as selected (*yes*) or not selected (*no*). A threat with several categories counts as selected if one of them is S, E or I. Result: 45 selected, 43 not selected.
+- The column *Sel.* in [stride.md](stride.md) marks every threat as selected (*yes*) or not selected (*no*). A threat with several categories counts as selected if one of them is S, E or I. Result: 46 selected, 43 not selected.
 - The *Status* column keeps the factual state on `main` for every threat. It is *not* set to *Accepted* just because the category is not selected: SQL injection (TH-25) is partially mitigated even though Tampering is not selected, and the table says so.
 - Accepted risks that apply to both groups (plain in-cluster traffic, no etcd or volume encryption, no Kubernetes audit log) are listed in the open points of stride.md and have to be named under brief §5e.
 

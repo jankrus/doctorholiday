@@ -3,11 +3,14 @@
 Authorisation (x-roles, x-own-only, x-tbac in openapi.yaml):
 - Roles are checked per route with `require_roles`; the role comes from the session's user row.
 - Ownership: a `PATIENT` acts only on appointments whose `patient_id` is their own ID; any other
-  appointment answers `404`, exactly like an unknown ID, so IDs cannot be probed.
+  appointment answers `404`, exactly like an unknown ID, so IDs cannot be probed. Both are
+  audited as `ACCESS_DENIED` (`FOREIGN_OBJECT` / `UNKNOWN_OBJECT`, #100), as is a `PATIENT`
+  booking for someone else (`BOOK_FOR_OTHERS`).
 - A `PATIENT` never sees `patient` or `guest` in a response (closed response schemas in the
   contract tests check this).
 - `ADMIN` reaches appointment data (A10, A12) only with an active time-limited grant (BR-17,
-  `403 ACCESS_GRANT_REQUIRED` otherwise); every access under a grant is audited.
+  `403 ACCESS_GRANT_REQUIRED` otherwise, audited as `ACCESS_DENIED`); every access under a grant
+  is audited.
 
 Concurrency: every write locks the rows it depends on in a fixed order (patient or guest phone,
 then the appointment, then the doctor), so concurrent requests run one after the other where
@@ -38,9 +41,14 @@ from doctorholiday.api.common import (
     utc_iso,
 )
 from doctorholiday.api.responses import Appointment
-from doctorholiday.auth.dependencies import require_roles
+from doctorholiday.auth.dependencies import (
+    AccessDeniedError,
+    DenialReason,
+    hidden_object,
+    require_roles,
+)
 from doctorholiday.db import DbSession
-from doctorholiday.errors import ApiError, ErrorCode, forbidden, invalid, not_found
+from doctorholiday.errors import ApiError, ErrorCode, invalid, not_found
 from doctorholiday.models import (
     AdminAccessGrant,
     AppointmentReason,
@@ -156,7 +164,7 @@ def _booking_party(
     if user.role is Role.PATIENT:
         # Always for themselves: naming anyone is not allowed, not just ignored.
         if body.patient_email is not None or body.guest is not None:
-            raise forbidden()
+            raise AccessDeniedError(user.id, reason=DenialReason.BOOK_FOR_OTHERS)
         return user, None
     # STAFF: exactly one of patientEmail and guest.
     if (body.patient_email is None) == (body.guest is None):
@@ -238,9 +246,10 @@ def book_appointment(
     return appointment_view(db, row, user)
 
 
-def require_grant(db: Session, user: User) -> AdminAccessGrant | None:
+def require_grant(db: Session, user: User, target: str | None = None) -> AdminAccessGrant | None:
     """TBAC (BR-17): an ADMIN needs an active grant for appointment data, else `403
-    ACCESS_GRANT_REQUIRED`. Returns the grant, or None for every other role.
+    ACCESS_GRANT_REQUIRED`, audited with `target` (the appointment, if one is named). Returns the
+    grant, or None for every other role.
 
     First writes the expiry events of grants that ended (`access_grants.log_expired`, every role);
     on a refused request they are rolled back with it and written by the next one."""
@@ -249,10 +258,12 @@ def require_grant(db: Session, user: User) -> AdminAccessGrant | None:
         return None
     grant = access_grants.active_grant(db, user.id)
     if grant is None:
-        raise ApiError(
-            status.HTTP_403_FORBIDDEN,
-            ErrorCode.ACCESS_GRANT_REQUIRED,
-            "Please unlock access to appointment data first.",
+        raise AccessDeniedError(
+            user.id,
+            reason=DenialReason.ACCESS_GRANT_REQUIRED,
+            target=target,
+            code=ErrorCode.ACCESS_GRANT_REQUIRED,
+            message="Please unlock access to appointment data first.",
         )
     return grant
 
@@ -275,9 +286,21 @@ def audit_grant_access(
 
 
 def _own_appointment(db: Session, user: User, appointment_id: uuid.UUID) -> AppointmentRow:
-    """The appointment, locked; `404` if unknown or, for a PATIENT, someone else's (IDOR)."""
+    """The appointment, locked; `404` if unknown or, for a PATIENT, someone else's (IDOR).
+
+    For a PATIENT both are audited (`hidden_object`); the practice may act on every appointment,
+    so for them an unknown ID is a plain `404`. A PATIENT's ownership is checked before the lock:
+    if the lock came first, a foreign appointment that the practice holds locked would answer only
+    once their transaction ends, so the delay would show that the ID exists, and a patient could
+    hold up other people's bookings."""
+    if user.role is Role.PATIENT:
+        unlocked = appointments.get_appointment(db, appointment_id)
+        if unlocked is None or unlocked.patient_id != user.id:
+            raise hidden_object(
+                user.id, kind="appointment", object_id=appointment_id, exists=unlocked is not None
+            )
     row = appointments.lock_appointment(db, appointment_id)
-    if row is None or (user.role is Role.PATIENT and row.patient_id != user.id):
+    if row is None:
         raise not_found()
     return row
 
@@ -312,7 +335,7 @@ def cancel_appointment(
     response: Response,
     db: DbSession,
 ) -> Appointment:
-    grant = require_grant(db, user)
+    grant = require_grant(db, user, audit_target("appointment", id))
     row = _own_appointment(db, user, id)
     now = clock.database_now(db)
     # BR-11: only booked appointments that have not started.

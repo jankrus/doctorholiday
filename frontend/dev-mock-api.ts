@@ -147,6 +147,9 @@ function workingStarts(hours: MockHours[], from: Date, to: Date, minutes: number
   return starts;
 }
 
+// Answers `409 CONFLICT` when someone accepts an invitation with it (#179).
+const DEMO_INVITATION_TOKEN = 'Demo-Token-'.padEnd(43, '0');
+
 // Accounts of the admin page (#177): the signed-in admin, the practice team, two doctors (one
 // deactivated) and 22 patients, so the paging and the filters have something to do.
 type MockUser = {
@@ -177,6 +180,53 @@ function seedUsers(): MockUser[] {
     make(13, 'DOCTOR', 'Dr. Mehmet Yilmaz', false),
     ...Array.from({ length: 22 }, (_, i) => make(100 + i, 'PATIENT', `Patientin Nr ${i + 1}`)),
   ];
+}
+
+// Audit log of the admin page (#226): about 30 events of the last two weeks, newest first, so the
+// filters and the paging have something to do. IDs only, as in the backend (no personal data).
+type MockAuditEvent = {
+  id: string;
+  actorId?: string;
+  action: string;
+  target?: string;
+  ip?: string;
+  timestamp: string;
+  outcome: 'SUCCESS' | 'FAILURE' | 'DENIED';
+};
+
+const mockUserId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+function seedAuditEvents(): MockAuditEvent[] {
+  const pattern: [string, MockAuditEvent['outcome'], number | null, string | null][] = [
+    ['LOGIN', 'SUCCESS', 11, 'user:11'],
+    ['WORKING_HOURS_CHANGED', 'SUCCESS', 11, 'user:12'],
+    ['APPOINTMENT_BOOKED', 'SUCCESS', 100, 'appointment:a1'],
+    ['LOGIN', 'FAILURE', null, null],
+    ['ACCESS_DENIED', 'DENIED', 101, 'user:101'],
+    ['ABSENCE_CREATED', 'SUCCESS', 12, 'absence:b1'],
+    ['APPOINTMENT_CANCELLED', 'SUCCESS', 102, 'appointment:a2'],
+    ['LOGOUT', 'SUCCESS', 12, 'user:12'],
+    ['ROLE_CHANGED', 'SUCCESS', 1, 'user:13'],
+    ['MFA_VERIFIED', 'SUCCESS', 1, 'user:1'],
+  ];
+  const now = Date.now();
+  return Array.from({ length: 30 }, (_, i) => {
+    const [action, outcome, actor, target] = pattern[i % pattern.length] as (typeof pattern)[0];
+    const [type, ref] = (target ?? ':').split(':');
+    const targetId =
+      type === 'user'
+        ? mockUserId(Number(ref))
+        : `00000000-0000-4000-8000-0000000000${ref}`.slice(0, 36);
+    return {
+      id: `00000000-0000-4000-8000-0000000e${String(i).padStart(4, '0')}`,
+      ...(actor !== null ? { actorId: mockUserId(actor) } : {}),
+      action,
+      ...(target ? { target: `${type}:${targetId}` } : {}),
+      ip: `10.0.0.${(i % 7) + 2}`,
+      timestamp: new Date(now - (i + 1) * 11 * HOUR).toISOString(),
+      outcome,
+    };
+  });
 }
 
 /** One absence of doctor 2 next week, so the list on the staff page is not empty. */
@@ -302,8 +352,25 @@ export function mockApi(): Plugin {
     return { items: items.slice(offset, offset + limit), limit, offset, total: items.length };
   };
 
+  // Accounts made by accepting an invitation (#179) survive a session switch, like the open invitations
+  // (their tokens and addresses), so the admin page can show them afterwards.
+  const acceptedUsers: MockUser[] = [];
   let users: MockUser[] = seedUsers();
   const invitedEmails = new Set<string>();
+  // Open invitations by token (A16, A02): a token is single use, like the backend's.
+  const invitationTokens = new Map<string, { email: string; role: Role }>();
+  let auditEvents: MockAuditEvent[] = seedAuditEvents();
+  // What the admin does in the mock shows up in the log at once.
+  const audit = (action: string, targetUserId?: string) =>
+    auditEvents.unshift({
+      id: crypto.randomUUID(),
+      actorId: (session?.user as { id?: string } | undefined)?.id,
+      action,
+      ...(targetUserId ? { target: `user:${targetUserId}` } : {}),
+      ip: '127.0.0.1',
+      timestamp: new Date().toISOString(),
+      outcome: 'SUCCESS',
+    });
 
   const patientSession = () => (session?.user as { role?: Role } | undefined)?.role === 'PATIENT';
 
@@ -334,8 +401,8 @@ export function mockApi(): Plugin {
         session = SESSIONS[value] ?? null;
         appointments = seedAppointments(settings.appointmentMinutes);
         takenByOthers.clear();
-        users = seedUsers();
-        invitedEmails.clear();
+        users = [...seedUsers(), ...acceptedUsers];
+        auditEvents = seedAuditEvents();
         hours = {};
         absences = seedAbsences();
         if (value === 'ADMIN' || value === 'ADMIN_SETUP') setupDone = value === 'ADMIN';
@@ -351,9 +418,8 @@ export function mockApi(): Plugin {
       server.middlewares.use('/api', async (req, res) => {
         const { pathname, searchParams: query } = new URL(req.url ?? '/', 'http://mock');
         const action = /^\/v1\/appointments\/([0-9a-f-]{36})\/(cancel|reschedule)$/.exec(pathname);
-        const userRoute = /^\/v1\/users\/([0-9a-f-]{36})\/(role|deactivate|reactivate)$/.exec(
-          pathname,
-        );
+        const userRoute =
+          /^\/v1\/users\/([0-9a-f-]{36})\/(role|deactivate|reactivate|mfa\/reset)$/.exec(pathname);
         const doctorRoute = /^\/v1\/doctors\/([0-9a-f-]{36})\/(schedule|working-hours)$/.exec(
           pathname,
         );
@@ -625,13 +691,16 @@ export function mockApi(): Plugin {
               sendJson(res, 409, apiError('CONFLICT', 'Exists.'));
             } else {
               invitedEmails.add(email);
+              const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
+                'base64url',
+              );
+              invitationTokens.set(token, { email, role: body.role as Role });
+              audit('INVITATION_CREATED');
               sendJson(res, 201, {
                 id: crypto.randomUUID(),
                 email,
                 role: body.role,
-                token: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
-                  'base64url',
-                ),
+                token,
                 expiresAt: new Date(Date.now() + 72 * HOUR).toISOString(),
               });
             }
@@ -664,8 +733,50 @@ export function mockApi(): Plugin {
             } else {
               if (kind === 'role') user.role = body.role as Role;
               else user.isActive = kind === 'reactivate';
+              audit(
+                kind === 'role'
+                  ? 'ROLE_CHANGED'
+                  : kind === 'deactivate'
+                    ? 'USER_DEACTIVATED'
+                    : 'USER_REACTIVATED',
+                user.id,
+              );
               sendJson(res, 200, user);
             }
+            return;
+          }
+
+          // Never the own account (BR-16); an account without a second factor answers 409.
+          case 'POST /v1/users/{id}/mfa/reset': {
+            const user = users.find((u) => u.id === userRoute?.[1]);
+            if (!isAdmin || user?.id === userId) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!user) {
+              sendJson(res, 404, apiError('NOT_FOUND', 'Not found.'));
+            } else if (!user.mfaEnabled) {
+              sendJson(res, 409, apiError('MFA_NOT_ENABLED', 'No MFA.'));
+            } else {
+              user.mfaEnabled = false;
+              audit('MFA_RESET', user.id);
+              sendEmpty(res, 204);
+            }
+            return;
+          }
+
+          case 'GET /v1/audit-events': {
+            const filter = (key: string) => query.get(key);
+            const from = filter('from');
+            const to = filter('to');
+            const items = auditEvents.filter(
+              (e) =>
+                (!filter('action') || e.action === filter('action')) &&
+                (!filter('outcome') || e.outcome === filter('outcome')) &&
+                (!filter('actorId') || e.actorId === filter('actorId')) &&
+                (!from || e.timestamp >= new Date(from).toISOString()) &&
+                (!to || e.timestamp < new Date(to).toISOString()),
+            );
+            if (!isAdmin) sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            else sendJson(res, 200, page(items, query));
             return;
           }
 
@@ -705,10 +816,126 @@ export function mockApi(): Plugin {
             sendEmpty(res, 202);
             return;
 
+          // Password reset without e-mail (A35, #62). The code `abcde-23456` is the valid one for
+          // every address, any other well-formed code is wrong (the same `400` for all failures),
+          // `limit@example.test` is rate limited, a new password under 12 characters is `422`.
+          case 'POST /v1/auth/password-reset': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (session?.user) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if ((body.email ?? '').trim().toLowerCase() === 'limit@example.test') {
+              sendJson(res, 429, apiError('RATE_LIMITED', 'Too many attempts.'));
+            } else if ([...(body.newPassword ?? '')].length < 12) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (body.newPassword === 'passwordpassword') {
+              sendJson(res, 422, apiError('PASSWORD_TOO_COMMON', 'Too common.'));
+            } else if (body.code !== 'abcde-23456') {
+              sendJson(res, 400, apiError('INVALID_RESET_CODE', 'Invalid code.'));
+            } else {
+              sendEmpty(res, 204);
+            }
+            return;
+          }
+
+          // A one-time code for an account (A34): `STAFF` only for active patients (any other address
+          // is `404`), an admin for any active account except their own (`403`).
+          case 'POST /v1/users/password-reset-codes': {
+            const body = (await readJson(req)) as Record<string, string>;
+            const email = (body.email ?? '').trim().toLowerCase();
+            const caller = session?.user as { role?: Role; email?: string } | undefined;
+            const target = users.find((u) => u.email === email && u.isActive);
+            if (caller?.role !== 'STAFF' && caller?.role !== 'ADMIN') {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (!target || (caller.role === 'STAFF' && target.role !== 'PATIENT')) {
+              sendJson(res, 404, apiError('NOT_FOUND', 'No such account.'));
+            } else if (target.email === caller.email?.toLowerCase()) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else {
+              const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
+              const chars = Array.from(
+                crypto.getRandomValues(new Uint8Array(10)),
+                (n) => alphabet[n % 32],
+              );
+              sendJson(res, 201, {
+                code: `${chars.slice(0, 5).join('')}-${chars.slice(5).join('')}`,
+                expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+              });
+            }
+            return;
+          }
+
+          // Accepting an invitation (A02, #179): the token of an invitation made on the admin page works
+          // once (any other, and a used one, answers the same `400 INVALID_INVITATION`); the fixed
+          // `DEMO_INVITATION_TOKEN` answers `409 CONFLICT` (the address got an account meanwhile); a new
+          // password under 12 characters is `422`, `passwordpassword` `422 PASSWORD_TOO_COMMON`.
+          case 'POST /v1/auth/invitations/accept': {
+            const body = (await readJson(req)) as Record<string, string>;
+            const invitation = invitationTokens.get(body.token ?? '');
+            if (session?.user) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if ([...(body.password ?? '')].length < 12) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (body.password === 'passwordpassword') {
+              sendJson(res, 422, apiError('PASSWORD_TOO_COMMON', 'Too common.'));
+            } else if (body.token === DEMO_INVITATION_TOKEN) {
+              sendJson(res, 409, apiError('CONFLICT', 'The address has an account.'));
+            } else if (!invitation) {
+              sendJson(res, 400, apiError('INVALID_INVITATION', 'Invalid token.'));
+            } else {
+              invitationTokens.delete(body.token ?? '');
+              const account: MockUser = {
+                id: crypto.randomUUID(),
+                email: invitation.email,
+                role: invitation.role,
+                isActive: true,
+                mfaEnabled: false,
+                createdAt: new Date().toISOString(),
+              };
+              acceptedUsers.push(account);
+              users.push(account);
+              sendEmpty(res, 201);
+            }
+            return;
+          }
+
           case 'POST /v1/auth/logout':
             session = null;
             sendEmpty(res, 204);
             return;
+
+          // Password change (A23): the current password "falsch" fails with 403, a new password
+          // under 12 characters is 422, "passwordpassword" is too common.
+          case 'POST /v1/auth/password': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (!session?.user) {
+              sendJson(res, 401, apiError('UNAUTHENTICATED', 'Login required.'));
+            } else if (body.currentPassword === 'falsch') {
+              sendJson(res, 403, apiError('REAUTHENTICATION_FAILED', 'Wrong password.'));
+            } else if ([...(body.newPassword ?? '')].length < 12) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (body.newPassword === 'passwordpassword') {
+              sendJson(res, 422, apiError('PASSWORD_TOO_COMMON', 'Too common.'));
+            } else {
+              sendEmpty(res, 204);
+            }
+            return;
+          }
+
+          // Deletion of the own account (A24): patients only, the password "falsch" fails with 403.
+          case 'POST /v1/auth/account/delete': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (!session?.user) {
+              sendJson(res, 401, apiError('UNAUTHENTICATED', 'Login required.'));
+            } else if (!patientSession()) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (body.password === 'falsch') {
+              sendJson(res, 403, apiError('REAUTHENTICATION_FAILED', 'Wrong password.'));
+            } else {
+              session = null;
+              sendEmpty(res, 204);
+            }
+            return;
+          }
 
           case 'POST /v1/auth/mfa/enroll':
             secretPending = true;

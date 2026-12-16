@@ -48,6 +48,11 @@ Email = Annotated[EmailStr, BeforeValidator(_normalise_email), Field(min_length=
 # (BR-01).
 NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=128)]
 Password = Annotated[SecretStr, Field(min_length=1, max_length=128)]
+# One-time password reset code (BR-25): 10 lowercase base32 characters, `xxxxx-xxxxx`. Any other
+# form (upper case, with a space) is a `422` before anything is looked up.
+ResetCode = Annotated[
+    str, StringConstraints(pattern=r"^[a-z2-7]{5}-[a-z2-7]{5}$", min_length=11, max_length=11)
+]
 # Trimmed; no control characters or angle brackets.
 DisplayName = Annotated[
     str,

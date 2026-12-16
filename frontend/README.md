@@ -65,7 +65,34 @@ The admin page (`/admin`, #177) has 26 accounts in the mock (the admin, a staff 
 deactivated, 22 patients), so the filters and the paging have something to do. An invitation shows a random token once
 and nothing is sent; an address that is already known answers `409 CONFLICT`. A role change of a patient answers
 `409 ROLE_CHANGE_NOT_ALLOWED`, demoting or deactivating the only active admin `409 LAST_ADMIN`, as the backend does
-(#18). Switching the session resets the accounts.
+(#18). Switching the session resets the accounts, except the open invitations and the accounts made by accepting one
+(#179, below).
+
+Accepting an invitation (`/invitation`, #179) works against the mock: make an invitation on the admin page, switch to
+`?as=none` (the token survives the switch) and enter the token shown there once, then switch back to `?as=ADMIN`:
+the new account is in the list, and its address can no longer be invited; a second use and any other token
+answer the same `400 INVALID_INVITATION`, the fixed token `Demo-Token-` followed by zeros `409 CONFLICT`, a password
+under 12 characters `422`, `passwordpassword` `422 PASSWORD_TOO_COMMON`. The real backend (#55) is not built yet and
+answers 404.
+
+The audit log (`/admin/audit`, #226) has 30 events of the last two weeks in the mock, one of them an anonymous failed
+login, and every role change, deactivation, reactivation, invitation and MFA reset made in the mock adds one, done by
+the signed-in admin. The MFA reset answers `409 MFA_NOT_ENABLED` for an account without a second factor (the patients)
+and `403` for the own account; after a reset the account shows no second factor any more. Switching the session resets
+the log.
+
+The account page (`/account`, #65) works against the mock too: as a patient, the current password `falsch` answers
+`403 REAUTHENTICATION_FAILED` for the password change and for the deletion of the account, a new password under 12
+characters `422` and `passwordpassword` `422 PASSWORD_TOO_COMMON`. A deletion ends the session and leads to `/login`.
+
+The password reset (#62) works against the mock too: on `/forgot-password` the code `abcde-23456` is the valid one for
+every address, any other well-formed code answers the same `400 INVALID_RESET_CODE`, the address `limit@example.test`
+`429`, a new password under 12 characters `422` and `passwordpassword` `422 PASSWORD_TOO_COMMON`. `?as=STAFF` opens
+`/staff/reset-codes` and issues a random code for the patient addresses of the admin list (`patientin.nr.1@example.test`
+and so on; any other address is `404`); `?as=ADMIN` has a "Passwort-Code" button on every other active account (the own
+account answers `403`, so it has none). The real backend has the two endpoints since #61; the three ways in (the link on the login page, the `Passwort-Codes`
+tab, the admin button) can be switched off with `PASSWORD_RESET_ENABLED` in `src/features.ts` (on by default), the
+pages themselves can then still be opened by their URL.
 
 To jump to a state directly, open one of these URLs; it redirects to the matching start page:
 
@@ -108,6 +135,7 @@ src/
   pages/patient/     appointment overview, booking and rescheduling (#25)
   pages/staff/       working hours and absences of the doctors (#176); practice appointment list, booking for patients and guests, rescheduling (#178)
   staff/             schedule types and checks of hours and absences; practice-side checks and texts (booking party, error map)
+  pages/account/     own account: details, two-factor status, password change, deletion of a patient account (#65)
   pages/admin/       accounts, role change, invitations (#177)
   admin/             account types, role labels and the checks of the invitation form
   pages/             app layout, error and not-found pages
@@ -121,20 +149,25 @@ Colours, typography, layout and form patterns are described in the
 
 ## Routes
 
-| Path                                 | Who                                                                       | Built in |
-| :----------------------------------- | :------------------------------------------------------------------------ | :------- |
-| `/login`, `/register`                | no session                                                                | #24      |
-| `/mfa`                               | MFA verification or enrolment pending, or a patient's MFA offer (BR-26)   | #24      |
-| `/setup`                             | `ADMIN` whose practice setup is pending (BR-18)                           | #24      |
-| `/logout`                            | form target (`POST`) of every logout button and the account menu          | #24      |
-| `/appointments`                      | `PATIENT`: overview of own appointments and history, cancel (A11, A09)    | #25      |
-| `/appointments/book`                 | `PATIENT`: availability browser and booking (A07, A08)                    | #25      |
-| `/appointments/:id/reschedule`       | `PATIENT`: move an own appointment (A30)                                  | #25      |
-| `/staff`                             | `STAFF`, `DOCTOR`: working hours and absences of a doctor (A13, A14, A31) | #176     |
-| `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10) | #178     |
-| `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)       | #178     |
-| `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)              | #178     |
-| `/admin`                             | `ADMIN`: accounts, role change, deactivate and reactivate, invitations    | #177     |
+| Path                                 | Who                                                                                                         | Built in  |
+| :----------------------------------- | :---------------------------------------------------------------------------------------------------------- | :-------- |
+| `/login`, `/register`                | no session                                                                                                  | #24       |
+| `/invitation`                        | public: accept an invitation with its token and a new password (A02)                                        |
+| `/mfa`                               | MFA verification or enrolment pending, or a patient's MFA offer (BR-26)                                     | #24       |
+| `/setup`                             | `ADMIN` whose practice setup is pending (BR-18)                                                             | #24       |
+| `/logout`                            | form target (`POST`) of every logout button and the account menu                                            | #24       |
+| `/account`                           | every role: own details, two-factor status, password change (A22, A23); `PATIENT`: delete the account (A24) | #65       |
+| `/appointments`                      | `PATIENT`: overview of own appointments and history, cancel (A11, A09)                                      | #25       |
+| `/appointments/book`                 | `PATIENT`: availability browser and booking (A07, A08)                                                      | #25       |
+| `/appointments/:id/reschedule`       | `PATIENT`: move an own appointment (A30)                                                                    | #25       |
+| `/staff`                             | `STAFF`, `DOCTOR`: working hours and absences of a doctor (A13, A14, A31)                                   | #176      |
+| `/staff/appointments`                | `STAFF`, `DOCTOR`: all appointments by week and doctor, cancel (A12, A10)                                   | #178      |
+| `/staff/appointments/book`           | `STAFF`: book for a patient (e-mail) or a guest (A08, BR-09, BR-24)                                         | #178      |
+| `/staff/appointments/:id/reschedule` | `STAFF`, `DOCTOR`: move an appointment until its start (A30)                                                | #178      |
+| `/admin`                             | `ADMIN`: accounts, roles, (de)activation, invitations, reset codes (A34), MFA reset (A25, #226)             | #177, #62 |
+| `/admin/audit`                       | `ADMIN`: audit log, filtered by action, outcome, person and days (A21)                                      | #226      |
+| `/staff/reset-codes`                 | `STAFF`: issue a one-time password reset code for a patient (A34)                                           | #62       |
+| `/forgot-password`                   | public: set a new password with the code of the practice (A35)                                              | #62       |
 
 Without a session every protected route redirects to `/login`; other roles are sent to their own start page.
 The booking and reschedule pages keep the shown week and the doctor filter in the query string
@@ -145,7 +178,7 @@ every route forwards the admin to `/setup` until the practice settings are saved
 
 ## Container image
 
-`frontend/Dockerfile` builds the static SPA with Node (`npm ci --ignore-scripts`, then `npm run build`) and serves it with `nginx-unprivileged` (issue #28). The runtime image has no Node and no sources. It runs as UID 101 on port 8080 with a read-only root filesystem (it also starts under another numeric UID, for example `--user 10001` as the issue lists, so Kubernetes may set one common `runAsUser`); pid file and temporary files go to `/tmp`. `nginx.conf` answers `GET /healthz` for the Kubernetes probes, falls back to `index.html` for client-side routes and sets security headers (`security-headers.conf`) including a strict `Content-Security-Policy` without `unsafe-inline` or `unsafe-eval` (#27). Static analysis: ESLint forbids `eval`, `new Function`, `javascript:` URLs, `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignments, `insertAdjacentHTML` and `document.write`; `src/securityHeaders.test.ts` pins the CSP and checks that `index.html` has no inline script, style or event handler. The bundle holds no secrets: nothing reads `import.meta.env`, and `vite.config.ts` has no `define` or `VITE_` variables. The API is not served here: the ingress (Traefik) routes `/api` to the backend (#40).
+`frontend/Dockerfile` builds the static SPA with Node (`npm ci --ignore-scripts`, then `npm run build`) and serves it with `nginx-unprivileged` (issue #28). The runtime image has no Node and no sources. It runs as UID 101 on port 8080 with a read-only root filesystem (it also starts under another numeric UID, for example `--user 10001` as the issue lists, so Kubernetes may set one common `runAsUser`); pid file and temporary files go to `/tmp`. `nginx.conf` answers `GET /healthz` for the Kubernetes probes, falls back to `index.html` for client-side routes and sets security headers (`security-headers.conf`) including a strict `Content-Security-Policy` without `unsafe-inline` or `unsafe-eval` (#27). Radix adds three `<style>` elements while a menu, a select or a dialog is open (the scroll lock, the ScrollArea and the viewport of a Select); the `style-src` allows the scroll lock by a per-response nonce, which nginx writes into `index.html` (`sub_filter` in `nginx.conf`) and `src/cspNonce.ts` hands to the library, and the two fixed rules by their hashes. `src/radixCsp.test.tsx` opens the Radix parts that the app uses and compares every `<style>` with the policy in both directions, so a Radix update that changes or adds one fails the build. Static analysis: ESLint forbids `eval`, `new Function`, `javascript:` URLs, `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignments, `insertAdjacentHTML` and `document.write`; `src/securityHeaders.test.ts` pins the CSP and checks that `index.html` has no inline script, style or event handler. The bundle holds no secrets: nothing reads `import.meta.env`, and `vite.config.ts` has no `define` or `VITE_` variables. The API is not served here: the ingress (Traefik) routes `/api` to the backend (#40).
 
 ```sh
 docker build -t doctorholiday-frontend frontend --build-arg VERSION="$(cat VERSION.txt)" --build-arg REVISION="$(git rev-parse HEAD)"

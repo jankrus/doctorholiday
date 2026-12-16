@@ -6,7 +6,8 @@
 #   scripts/smoke-test.sh [base-url]        default: https://doctorholiday.localhost
 #
 # What is checked (only HTTP, the same way a browser reaches the app):
-#   1. the frontend answers on /, and an API call without a session is refused (401)
+#   1. the frontend answers on /, its Content-Security-Policy carries a new nonce per request that is also in
+#      the entry document, and an API call without a session is refused (401)
 #   2. a cross-site write is refused by the CSRF check (403) and the API answers over HTTPS with HSTS
 #   3. a first account registers and logs in; on a fresh cluster (EXPECT_FIRST_ADMIN=1, set by the
 #      pipeline) it must have become ADMIN (#15). An admin must enrol MFA first (#21): the test
@@ -102,6 +103,18 @@ done
 status="$(api anon GET /)"
 check "frontend answers on /" 200 "$status"
 if grep -q -i '<div id="root"' "$tmp/body"; then pass "frontend serves the single-page app"; else fail "frontend body has no app root"; fi
+# The entry document names the nonce that the style-src of its own response allows (#27, frontend/
+# security-headers.conf): Radix's scroll lock adds a <style> element that the browser blocks without it.
+# Every request must get a new nonce, and there must be nothing to revalidate with: a 304 would pair the
+# new nonce of the header with the old document.
+nonce_in_header() { grep -i '^content-security-policy:' "$tmp/headers" | grep -o "'nonce-[0-9a-f]*'" | head -1 | tr -d "'" | sed 's/^nonce-//'; }
+nonce_in_body() { grep -o '<meta name="csp-nonce" content="[0-9a-f]*"' "$tmp/body" | head -1 | sed 's/.*content="//; s/"$//'; }
+first_nonce="$(nonce_in_header)"
+if [[ ${#first_nonce} -ge 32 && "$first_nonce" == "$(nonce_in_body)" ]]; then pass "the nonce of the style-src is the one in the entry document"; else fail "style-src nonce '${first_nonce}' is not the nonce of the entry document '$(nonce_in_body)'"; fi
+if grep -q -i -E "^(etag|last-modified):" "$tmp/headers"; then fail "the entry document can be revalidated (ETag or Last-Modified), so a 304 could pair an old nonce with a new one"; else pass "the entry document has no ETag or Last-Modified"; fi
+status="$(api anon GET /)"
+second_nonce="$(nonce_in_header)"
+if [[ "$status" == 200 && -n "$second_nonce" && "$second_nonce" != "$first_nonce" ]]; then pass "every request gets a new nonce"; else fail "the second request got the nonce '$second_nonce' after '$first_nonce' (status $status)"; fi
 status="$(api anon GET /api/v1/auth/me)"
 check "API refuses a request without a session" 401 "$status"
 if grep -q -i '^strict-transport-security:' "$tmp/headers"; then pass "HSTS header on the API response"; else fail "no Strict-Transport-Security header"; fi
