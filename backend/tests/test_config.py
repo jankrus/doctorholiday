@@ -27,12 +27,22 @@ def test_defaults(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.log_level is LogLevel.INFO
     assert settings.session_idle_timeout_minutes == 30
     assert settings.session_absolute_timeout_minutes == 480
+    assert settings.session_mfa_pending_timeout_minutes == 5
+    assert settings.mfa_max_failures_per_user == 5
+    assert settings.mfa_failure_window_minutes == 15
+    assert settings.mfa_lockout_minutes == 15
     assert settings.login_max_failures_per_account == 5
     assert settings.login_max_failures_per_ip == 20
     assert settings.login_failure_window_minutes == 15
     assert settings.login_lockout_minutes == 15
     assert settings.registration_max_per_ip == 10
     assert settings.registration_window_minutes == 60
+    assert settings.invitation_max_failures_per_ip == 10
+    assert settings.invitation_failure_window_minutes == 15
+    assert settings.invitation_lockout_minutes == 15
+    assert settings.password_reset_max_failures_per_ip == 10
+    assert settings.password_reset_window_minutes == 15
+    assert settings.password_reset_lockout_minutes == 15
 
 
 def test_secrets_are_masked_in_repr(env: dict[str, str]) -> None:
@@ -82,6 +92,19 @@ def test_missing_required_variable(
         ("SESSION_ABSOLUTE_TIMEOUT_MINUTES", "10081"),
         # Shorter than the default idle timeout of 30 minutes.
         ("SESSION_ABSOLUTE_TIMEOUT_MINUTES", "29"),
+        # MFA_PENDING lasts at most 5 minutes (#21).
+        ("SESSION_MFA_PENDING_TIMEOUT_MINUTES", "0"),
+        ("SESSION_MFA_PENDING_TIMEOUT_MINUTES", "6"),
+        ("MFA_MAX_FAILURES_PER_USER", "0"),
+        ("MFA_MAX_FAILURES_PER_USER", "101"),
+        ("MFA_FAILURE_WINDOW_MINUTES", "1441"),
+        ("MFA_LOCKOUT_MINUTES", "0"),
+        # Invitation acceptance (#77).
+        ("INVITATION_MAX_FAILURES_PER_IP", "0"),
+        ("INVITATION_MAX_FAILURES_PER_IP", "1001"),
+        ("INVITATION_FAILURE_WINDOW_MINUTES", "1441"),
+        ("INVITATION_LOCKOUT_MINUTES", "0"),
+        ("INVITATION_LOCKOUT_MINUTES", "1441"),
     ],
 )
 def test_invalid_value_is_named_but_not_echoed(

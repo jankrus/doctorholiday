@@ -61,6 +61,9 @@ class Settings(DatabaseSettings):
     # long after the login (absolute), whatever the activity.
     session_idle_timeout_minutes: int = Field(default=30, ge=1, le=1440)
     session_absolute_timeout_minutes: int = Field(default=480, ge=1, le=10080)
+    # A login that still waits for its MFA code (MFA_PENDING) ends this long after the password at
+    # the latest (#21): a stolen password gets only a short window to guess codes in.
+    session_mfa_pending_timeout_minutes: int = Field(default=5, ge=1, le=5)
     # Rate limiting (BR-03, auth/rate_limiting.py). Login: this many failed logins per e-mail
     # address or per client IP within the window lock that key for the lockout time. The IP limit
     # is higher because a practice or household shares one IP behind NAT.
@@ -77,6 +80,23 @@ class Settings(DatabaseSettings):
     reauth_max_failures_per_user: int = Field(default=5, ge=1, le=100)
     reauth_window_minutes: int = Field(default=15, ge=1, le=1440)
     reauth_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    # MFA verification (#21, #76): this many wrong TOTP or recovery codes per user within the window
+    # lock that user's MFA verification for the lockout time. Per user, not per session, so a new
+    # login does not reset the counter.
+    mfa_max_failures_per_user: int = Field(default=5, ge=1, le=100)
+    mfa_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
+    mfa_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    # Invitation acceptance (#77): this many invalid tokens per client IP within the window lock
+    # that IP for the lockout time.
+    invitation_max_failures_per_ip: int = Field(default=10, ge=1, le=1000)
+    invitation_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
+    invitation_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+
+    # Password reset with a code (A35): this many failed redemptions per client IP within the
+    # window lock that IP for the lockout time.
+    password_reset_max_failures_per_ip: int = Field(default=10, ge=1, le=1000)
+    password_reset_window_minutes: int = Field(default=15, ge=1, le=1440)
+    password_reset_lockout_minutes: int = Field(default=15, ge=1, le=1440)
 
     @field_validator("trusted_proxies", mode="before")
     @classmethod

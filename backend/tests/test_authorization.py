@@ -15,7 +15,13 @@ from doctorholiday.auth.dependencies import (
     reject_session,
     require_roles,
 )
-from doctorholiday.auth.policy import enforce_default_deny, route_roles, routes, routes_without_rule
+from doctorholiday.auth.policy import (
+    enforce_default_deny,
+    route_roles,
+    route_states,
+    routes,
+    routes_without_rule,
+)
 from doctorholiday.models import Role
 from tests.contract import operations
 
@@ -92,6 +98,39 @@ def test_every_route_of_the_app_matches_the_permission_matrix(app: FastAPI) -> N
         assert roles == contract[key], (
             f"{key}: code {sorted(roles or [])}, contract {sorted(contract[key])}"
         )
+
+
+def test_session_states_add_up_to_their_intersection() -> None:
+    # require_roles depends on ActiveUser, which allows ACTIVE only; CurrentSession allows all.
+    app = _app_with(Depends(require_roles(Role.ADMIN)))
+
+    assert route_states(next(routes(app))) == {"ACTIVE"}
+
+
+def test_routes_without_a_session_have_no_session_states() -> None:
+    app = _app_with(Depends(reject_session))
+
+    assert route_states(next(routes(app))) is None
+
+
+def test_every_route_allows_exactly_the_session_states_of_the_contract(app: FastAPI) -> None:
+    """BR-05: what a session may do before MFA is done is `x-session-states` in the contract."""
+    contract = {
+        (method.upper(), path): (
+            frozenset(operation["x-session-states"]) if "x-session-states" in operation else None
+        )
+        for method, path, operation in operations()
+    }
+    implemented = {
+        (method, route.path): route_states(route)
+        for route in routes(app)
+        for method in route.methods or ()
+    }
+
+    assert implemented, "no routes found"
+    for key, states in implemented.items():
+        assert key in contract, f"{key} is not in openapi.yaml"
+        assert states == contract[key], f"{key}: code {states}, contract {contract[key]}"
 
 
 def test_the_helpers_carry_their_roles() -> None:

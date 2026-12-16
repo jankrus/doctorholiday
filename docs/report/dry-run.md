@@ -105,6 +105,8 @@ fails for an image with other layers, for an image that is not in the node and f
   covers registration, the first login, the patient session, the doctor list, the appointment list, the refusal of the
   audit log and the logout through the API. A booking in the cluster needs a doctor, and doctors in a cluster exist only
   through invitations (#55), which are not built yet.
+- **The smoke test as changed by #21.** Since #21 the first admin logs in to `MFA_ENROLLMENT_REQUIRED`, so the smoke test enrols
+  it with a TOTP code before it reads the role; the 18 checks above are from before that change.
 - **A repeat of `make smoke` after the fix on a fresh cluster.** The fix only adds the early stop; the check that the first
   account becomes `ADMIN` ran on GitHub in the deploy job of the pipeline (run 95 and later), not in this run.
 - **A real clean machine.** A container is not a virtual machine, and the Docker cache was warm.

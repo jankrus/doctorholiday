@@ -235,6 +235,8 @@ class Invitation(Base):
     expires_at: Mapped[datetime]
     accepted_at: Mapped[datetime | None]
     user_id: Mapped[uuid.UUID | None] = mapped_column(_user_fk())
+    # Set when a newer invitation for the same e-mail replaced this one (#55).
+    revoked_at: Mapped[datetime | None]
 
 
 class PracticeSettings(Base):

@@ -182,15 +182,39 @@ def lock_existing_user(session: Session, user_id: uuid.UUID) -> User | None:
     ).one_or_none()
 
 
+def lock_active_admin(session: Session, user_id: uuid.UUID, *, shared: bool = False) -> bool:
+    """Lock the user's row until the transaction ends if it is an active, not deleted `ADMIN`;
+    True if so.
+
+    `shared=False` takes `FOR NO KEY UPDATE`, e.g. before creating a TBAC grant (#55), so two
+    requests of one admin run one after the other. `shared=True` takes `FOR SHARE`, e.g. while an
+    invitation of this admin is accepted: a concurrent role change or deactivation (which takes
+    `FOR NO KEY UPDATE`) then either commits first and is seen here, or waits for this transaction.
+    """
+    statement = select(User.id).where(
+        User.id == user_id,
+        User.role == Role.ADMIN,
+        User.is_active.is_(True),
+        User.deleted_at.is_(None),
+    )
+    statement = (
+        statement.with_for_update(read=True)
+        if shared
+        else statement.with_for_update(key_share=True)
+    )
+    return session.scalar(statement) is not None
+
+
 def lock_active_admins(session: Session) -> set[uuid.UUID]:
     """The IDs of all active admins, their rows locked until the transaction ends (BR-15).
 
-    Every user management change (role change, deactivation, reactivation, MFA reset) calls it
-    before locking its target, so all of them take their locks in the same order (admins by ID,
-    then the target) and two of them cannot deadlock. A request that waits here re-reads the rows
-    once the other one commits: an admin demoted or deactivated in the meantime no longer counts,
-    so concurrent requests cannot remove the last active admin, and a caller who lost the role
-    meanwhile is no longer in the result (`api.users._lock_admins` refuses them).
+    Every user management change (role change, deactivation, reactivation, MFA reset, and the
+    admin-issued password reset code, A34) calls it before locking its target, so all of them take
+    their locks in the same order (admins by ID, then the target) and two of them cannot deadlock.
+    A request that waits here re-reads the rows once the other one commits: an admin demoted or
+    deactivated in the meantime no longer counts, so concurrent requests cannot remove the last
+    active admin, and a caller who lost the role meanwhile is no longer in the result
+    (`api.users._lock_admins` refuses them).
     """
     return set(
         session.scalars(

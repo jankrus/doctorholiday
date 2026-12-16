@@ -78,3 +78,35 @@ def rotate_token(session: Session, *, old_token_hash: bytes, new_token_hash: byt
 def delete_session(session: Session, *, token_hash: bytes) -> None:
     """Delete the session with this token, whether or not it has timed out."""
     session.execute(delete(UserSession).where(UserSession.token_hash == token_hash))
+
+
+def change_state(
+    session: Session,
+    *,
+    old_token_hash: bytes,
+    expected_state: SessionState,
+    new_token_hash: bytes,
+    state: SessionState,
+    absolute_timeout: timedelta | None = None,
+) -> bool:
+    """Move the session from `expected_state` to `state` under a new token, in one statement
+    (BR-05: the session ID is rotated on every state change, so a token fixed or seen before the
+    MFA step is useless afterwards). With `absolute_timeout` the absolute expiry starts anew from
+    now; without it the session keeps the expiry its login gave it.
+
+    A compare-and-swap: returns False, changing nothing, if the session was meanwhile logged out,
+    rotated by a concurrent request or has expired, so the caller can roll back what it did."""
+    values: dict[str, object] = {"token_hash": new_token_hash, "state": state}
+    if absolute_timeout is not None:
+        values["expires_at"] = func.now() + absolute_timeout
+    changed = session.execute(
+        update(UserSession)
+        .where(
+            UserSession.token_hash == old_token_hash,
+            UserSession.state == expected_state,
+            UserSession.expires_at > func.now(),
+        )
+        .values(values)
+        .returning(UserSession.id)
+    ).first()
+    return changed is not None

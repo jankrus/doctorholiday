@@ -1,5 +1,6 @@
 """User management for the admin (#18): list users (A15), change the role (A17), deactivate (A18),
-reactivate (A33) and reset another user's MFA (A25).
+reactivate (A33) and reset another user's MFA (A25); and issuing password reset codes (A34, #61)
+for staff and admins.
 
 Rules: BR-13 (deleted accounts count as nonexistent: `404`), BR-15 and the role assignment rules
 in roles-and-permissions.md (last-admin protection, no promotion of `PATIENT` accounts), BR-16
@@ -11,7 +12,12 @@ here therefore starts with `_lock_admins`, which locks the active admins and re-
 under that lock, so an admin demoted or deactivated meanwhile cannot finish a pending action.
 
 Refusals by a business rule (`409`) are returned, not raised, so their audit event is kept.
-Invitations (A16) are #55, password reset codes (A34) #61.
+Invitations (A16, BR-14, #55) are created here and accepted in `api/auth.py` (A02).
+
+A password reset code (A34, BR-25) is issued by `STAFF` for active patients and by `ADMIN` for any
+other active account; for everything else the answer is `404`, so staff cannot probe the staff
+accounts. It is the one operation here that staff may call: admins take `_lock_admins`, staff
+take `_lock_staff`, so both are re-checked under a lock. Deactivation revokes an open code.
 """
 
 import logging
@@ -32,20 +38,25 @@ from doctorholiday.api.common import (
     UtcDatetime,
     client_ip,
 )
-from doctorholiday.auth.dependencies import AccessDeniedError, require_roles
-from doctorholiday.auth.sessions import clear_session_cookie
+from doctorholiday.auth import reset_codes
+from doctorholiday.auth.dependencies import AccessDeniedError, DenialReason, require_roles
+from doctorholiday.auth.sessions import clear_session_cookie, hash_token, new_token
 from doctorholiday.db import DbSession
 from doctorholiday.errors import ErrorCode, error_response, not_found
 from doctorholiday.models import AuditAction, AuditOutcome, Role
 from doctorholiday.models import User as UserRow
-from doctorholiday.repositories import sessions, users
+from doctorholiday.repositories import invitations, sessions, users
+from doctorholiday.repositories import reset_codes as reset_code_rows
 from doctorholiday.repositories.audit import audit_target, record_event
+from doctorholiday.repositories.errors import OpenInvitationExistsError
+from doctorholiday.validation import DisplayName, Email, ResetCode
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
 AdminUser = Annotated[UserRow, Depends(require_roles(Role.ADMIN))]
+IssuerUser = Annotated[UserRow, Depends(require_roles(Role.STAFF, Role.ADMIN))]
 
 # Filters of the list (`role`, `isActive` in openapi.yaml).
 RoleFilter = Annotated[Role | None, Query(alias="role")]
@@ -85,6 +96,33 @@ class RoleChangeRequest(CamelRequest):
     role: PracticeRole
 
 
+class InvitationCreateRequest(CamelRequest):
+    email: Email
+    role: PracticeRole
+    display_name: DisplayName
+
+
+class InvitationCreated(ResponseModel):
+    """`InvitationCreated` in openapi.yaml: the only place the token is ever shown."""
+
+    id: uuid.UUID
+    email: str
+    role: Role
+    token: str
+    expires_at: UtcDatetime
+
+
+class PasswordResetCodeRequest(CamelRequest):
+    email: Email
+
+
+class PasswordResetCodeIssued(ResponseModel):
+    """`PasswordResetCodeIssued` in openapi.yaml: the only time the code is ever shown."""
+
+    code: ResetCode
+    expires_at: UtcDatetime
+
+
 _MESSAGES = {
     ErrorCode.LAST_ADMIN: "The last active admin can be neither demoted nor deactivated.",
     ErrorCode.ROLE_CHANGE_NOT_ALLOWED: "The role of a patient account cannot be changed.",
@@ -105,8 +143,23 @@ def _lock_admins(db: DbSession, admin: UserRow) -> set[uuid.UUID]:
     admins = users.lock_active_admins(db)
     if admin.id not in admins:
         logger.info("caller is no longer an active admin", extra={"userId": str(admin.id)})
-        raise AccessDeniedError(admin.id, reason="NOT_ADMIN")
+        raise AccessDeniedError(admin.id, reason=DenialReason.NOT_ADMIN)
     return admins
+
+
+def _lock_staff(db: DbSession, staff: UserRow) -> None:
+    """Lock the caller's own row and re-check it, or `403` if they are no longer active `STAFF`.
+
+    The counterpart of `_lock_admins` for the staff side of A34: an admin who deactivates or
+    demotes the caller locks the same row, so a request that already passed `require_roles` either
+    finishes before that change or sees it here. Audited as `ACCESS_DENIED` with
+    `reason: NOT_STAFF`. Taken before the target's lock; no operation locks a patient and then a
+    staff row, so this order cannot deadlock.
+    """
+    row = users.lock_existing_user(db, staff.id)
+    if row is None or not row.is_active or row.role is not Role.STAFF:
+        logger.info("caller is no longer active staff", extra={"userId": str(staff.id)})
+        raise AccessDeniedError(staff.id, reason=DenialReason.NOT_STAFF)
 
 
 def _refuse(
@@ -154,6 +207,14 @@ def _done(
     logger.info("user management action", extra={"action": action, "userId": str(target.id)})
     response.headers.update(NO_STORE)
     return User.of(target, mfa_enabled=users.is_mfa_enabled(db, target.id))
+
+
+def _revoke_invitations_of(db: DbSession, target: UserRow) -> None:
+    """An admin who is demoted or deactivated loses their open invitations for good (BR-14), so
+    an invitation made while the account was compromised does not come back with the account."""
+    revoked = invitations.revoke_by_inviter(db, target.id)
+    if revoked:
+        logger.info("invitations revoked", extra={"userId": str(target.id), "count": revoked})
 
 
 def _end_sessions(db: DbSession, response: Response, *, admin: UserRow, target: UserRow) -> None:
@@ -230,6 +291,8 @@ def change_role(
     old_role = target.role
     target.role = new_role
     db.flush()
+    if old_role is Role.ADMIN:
+        _revoke_invitations_of(db, target)
     _end_sessions(db, response, admin=admin, target=target)
     return _done(
         db,
@@ -276,6 +339,11 @@ def deactivate_user(
 
     target.is_active = False
     db.flush()
+    # Before the sessions, for the lock order of `reset_code_rows.delete_open_code`. Without it, a
+    # reactivation within 15 minutes would make the code work again.
+    reset_code_rows.delete_open_code(db, target.id)
+    if target.role is Role.ADMIN:
+        _revoke_invitations_of(db, target)
     _end_sessions(db, response, admin=admin, target=target)
     return _done(
         db, request, response, admin=admin, action=AuditAction.USER_DEACTIVATED, target=target
@@ -327,7 +395,7 @@ def reset_mfa(id: uuid.UUID, admin: AdminUser, request: Request, db: DbSession) 
         # factor (BR-16).
         logger.info("own MFA reset refused", extra={"userId": str(admin.id)})
         raise AccessDeniedError(
-            admin.id, reason="OWN_ACCOUNT", target=audit_target("user", admin.id)
+            admin.id, reason=DenialReason.OWN_ACCOUNT, target=audit_target("user", admin.id)
         )
     _lock_admins(db, admin)
     target = users.lock_existing_user(db, id)
@@ -355,3 +423,139 @@ def reset_mfa(id: uuid.UUID, admin: AdminUser, request: Request, db: DbSession) 
     )
     logger.info("MFA reset", extra={"userId": str(target.id)})
     return Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)
+
+
+# ---------- Invitations (A16, BR-14, #55) ----------
+
+
+def _refuse_invitation(
+    db: DbSession, request: Request, *, admin: UserRow, reason: str
+) -> JSONResponse:
+    """`409 CONFLICT` for an invitation, audited without the e-mail (no target exists yet)."""
+    record_event(
+        db,
+        action=AuditAction.INVITATION_CREATED,
+        outcome=AuditOutcome.FAILURE,
+        actor_id=admin.id,
+        ip=client_ip(request),
+        details={"reason": reason},
+    )
+    logger.info("invitation refused", extra={"reason": reason})
+    return error_response(
+        request,
+        status.HTTP_409_CONFLICT,
+        ErrorCode.CONFLICT,
+        "An account or an invitation with this e-mail address exists.",
+    )
+
+
+@router.post(
+    "/invitations",
+    operation_id="inviteUser",
+    status_code=status.HTTP_201_CREATED,
+    response_model=InvitationCreated,
+)
+def invite_user(
+    body: InvitationCreateRequest,
+    admin: AdminUser,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> object:
+    """Invite a practice member (BR-14). A new invitation for an e-mail replaces its open one, so
+    a lost token or a wrong role is fixed by inviting again. The token is returned exactly once and
+    only its SHA-256 hash is stored."""
+    _lock_admins(db, admin)
+    if users.get_user_by_email(db, body.email) is not None:
+        # Any account, also a deactivated one: patient and staff identities stay separate.
+        return _refuse_invitation(db, request, admin=admin, reason="EMAIL_TAKEN")
+    replaced = invitations.revoke_open(db, body.email)
+    token = new_token()
+    try:
+        invitation = invitations.create_invitation(
+            db,
+            email=body.email,
+            role=Role(body.role),
+            display_name=body.display_name,
+            token_hash=hash_token(token),
+            invited_by_id=admin.id,
+        )
+    except OpenInvitationExistsError:
+        # A concurrent invitation for the same e-mail committed first.
+        return _refuse_invitation(db, request, admin=admin, reason="OPEN_INVITATION_RACE")
+    record_event(
+        db,
+        action=AuditAction.INVITATION_CREATED,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=admin.id,
+        target=audit_target("invitation", invitation.id),
+        ip=client_ip(request),
+        details={"role": invitation.role.value, "replaced": replaced},
+    )
+    logger.info(
+        "invitation created",
+        extra={"invitationId": str(invitation.id), "role": invitation.role, "replaced": replaced},
+    )
+    response.headers.update(NO_STORE)
+    return InvitationCreated(
+        id=invitation.id,
+        email=invitation.email,
+        role=invitation.role,
+        token=token,
+        expires_at=invitation.expires_at,
+    )
+
+
+@router.post(
+    "/password-reset-codes",
+    operation_id="issuePasswordResetCode",
+    status_code=status.HTTP_201_CREATED,
+    response_model=PasswordResetCodeIssued,
+)
+def issue_password_reset_code(
+    body: PasswordResetCodeRequest,
+    issuer: IssuerUser,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> PasswordResetCodeIssued:
+    found = users.get_user_by_email(db, body.email)
+    if issuer.role is Role.ADMIN:
+        if found is not None and found.id == issuer.id:
+            # An admin cannot set a password for the own account with a code, so a stolen admin
+            # session cannot take over the admin's own account. It can still issue codes for
+            # other accounts, admins included (BR-25); that risk is part of TH-05.
+            logger.info("own password reset code refused", extra={"userId": str(issuer.id)})
+            raise AccessDeniedError(
+                issuer.id, reason=DenialReason.OWN_ACCOUNT, target=audit_target("user", issuer.id)
+            )
+        _lock_admins(db, issuer)
+    else:
+        _lock_staff(db, issuer)
+    # The row is read again under its lock: role or state may have changed while this waited.
+    target = users.lock_existing_user(db, found.id) if found is not None else None
+    if (
+        target is None
+        or not target.is_active
+        or (issuer.role is Role.STAFF and target.role is not Role.PATIENT)
+    ):
+        raise not_found()
+
+    code = reset_codes.generate()
+    row = reset_code_rows.replace_code(
+        db,
+        user_id=target.id,
+        issued_by_id=issuer.id,
+        code_hash=reset_codes.hash_code(code),
+    )
+    record_event(
+        db,
+        action=AuditAction.PASSWORD_RESET_CODE_ISSUED,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=issuer.id,
+        target=audit_target("user", target.id),
+        ip=client_ip(request),
+    )
+    logger.info("password reset code issued", extra={"userId": str(target.id)})
+    response.headers.update(NO_STORE)
+    return PasswordResetCodeIssued(code=code, expires_at=row.expires_at)

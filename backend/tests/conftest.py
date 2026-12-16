@@ -1,5 +1,6 @@
 import base64
 import logging
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -8,6 +9,23 @@ from fastapi.testclient import TestClient
 
 from doctorholiday.config import Settings
 from doctorholiday.main import create_app
+
+SECURITY_REQUIREMENT = re.compile(r"^SR-(0[1-9]|1[01])$")
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """A test that says which security requirement it verifies must name a real one (#22)."""
+    for item in items:
+        for marker in item.iter_markers("sr"):
+            ids = marker.args
+            if not ids or not all(
+                isinstance(i, str) and SECURITY_REQUIREMENT.match(i) for i in ids
+            ):
+                raise pytest.UsageError(
+                    f"{item.nodeid}: the sr marker takes ids like 'SR-03' (SR-01 to SR-11), "
+                    f"got {ids!r}"
+                )
+
 
 # Dummy values for tests only. Nothing listens on port 1, so the database is unreachable.
 TEST_ENV = {

@@ -48,10 +48,35 @@ describe('app layout', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Abmelden' })).toBeVisible();
   });
 
-  it('has no tab navigation for roles with a single area', async () => {
-    stubSession(activeSession('ADMIN'), baseHandlers);
-    renderRoute('/admin');
-    expect(await screen.findByRole('heading', { name: 'Verwaltung' })).toBeVisible();
-    expect(screen.queryByRole('navigation', { name: 'Hauptnavigation' })).toBeNull();
+  it('offers the password codes to STAFF only, not to a doctor', async () => {
+    stubSession(activeSession('DOCTOR'), baseHandlers);
+    renderRoute('/staff');
+
+    const nav = await screen.findByRole('navigation', { name: 'Hauptnavigation' });
+    expect(within(nav).getByRole('link', { name: /^Praxis/ })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: /Passwort-Codes/ })).toBeNull();
+  });
+
+  it('gives the admin the accounts and the audit log as tabs', async () => {
+    stubSession(activeSession('ADMIN'), {
+      ...baseHandlers,
+      'GET /api/v1/audit-events': () =>
+        Response.json({ items: [], total: 0, limit: 20, offset: 0 }),
+    });
+    renderRoute('/admin/audit');
+    expect(await screen.findByRole('heading', { name: 'Protokoll' })).toBeVisible();
+    const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' });
+    expect(within(nav).getByRole('link', { name: /^Verwaltung/ })).toHaveAttribute(
+      'href',
+      '/admin',
+    );
+    // Only the open tab is marked: "Verwaltung" (/admin) is not active on /admin/audit.
+    expect(within(nav).getByRole('link', { name: /^Protokoll/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(nav).getByRole('link', { name: /^Verwaltung/ })).not.toHaveAttribute(
+      'aria-current',
+    );
   });
 });
