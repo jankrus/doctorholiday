@@ -48,6 +48,9 @@ lint-actions: check-pinning ## Lint the workflows with actionlint and zizmor (#3
 test-secret-rules: ## Test the Gitleaks rules for our own variables (#30)
 	scripts/test-secret-rules.sh
 
+test-admission-retry: ## Test the retry of the policy apply while Kyverno's webhook is not reachable yet
+	python3 scripts/test_k8s_admission.py
+
 test-gate: ## Test the quality gate (each failure mode on fixture reports) (#36)
 	python3 scripts/test_quality_gate.py
 
