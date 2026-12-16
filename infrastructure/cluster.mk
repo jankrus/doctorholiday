@@ -57,7 +57,8 @@ up: check-tools cluster cni namespace ingress secrets db-config $(IMAGES_TARGET)
 	@echo
 	@echo "Ready"
 	@echo "  $(APP_URL)  (self-signed certificate: accept the browser warning or use curl -k)"
-	@echo "  The first login becomes the admin: register and log in right now (README, #15)."
+	@echo "  The first login becomes the admin: run make demo now (demo accounts, #180), or register"
+	@echo "  and log in yourself right away (README, #15)."
 
 down: ## Delete the kind cluster and everything in it (#42)
 	@if kind get clusters 2> /dev/null | grep -qx $(CLUSTER); then kind delete cluster --name $(CLUSTER); else echo "cluster $(CLUSTER) does not exist"; fi
@@ -161,8 +162,11 @@ status: ## Show the state of the deployment (#42)
 logs: ## Show the recent logs of all application containers (#42)
 	$(KUBECTL_NS) logs --selector=app.kubernetes.io/part-of=doctorholiday --all-containers --prefix --tail=50 --ignore-errors
 
-smoke: ## Smoke test of the running app through the ingress (#43)
+smoke: ## Smoke test of the running app through the ingress (#43); it books an appointment (#180)
 	scripts/smoke-test.sh $(APP_URL)
+
+demo: ## Demo accounts on a fresh cluster, only through the API: admin, doctor with working hours, patient (#180)
+	scripts/demo-setup.sh $(APP_URL)
 
 verify: ## Prove that the NetworkPolicies are enforced (#41)
 	scripts/test-netpol.sh $(CTX) $(NS)
