@@ -66,7 +66,7 @@ Ca. 1:00. Warum S, E, I: Login ist Pflicht, Rollen und Least Privilege sind Pfli
 ::::::
 
 ::: notes
-Ca. 0:40. Das ist die Brücke zwischen Anwendungssicherheit und Lieferkette. Restrisiko offen nennen: TOTP ist phishbar, MFA noch nicht gebaut.
+Ca. 0:40. Das ist die Brücke zwischen Anwendungssicherheit und Lieferkette. Restrisiko offen nennen: MFA ist für Personal, Ärzte und Admin Pflicht, aber TOTP ist phishbar; Produktion wäre WebAuthn.
 :::
 
 # Sicherheitsfeatures der Anwendung
@@ -75,10 +75,10 @@ Ca. 0:40. Das ist die Brücke zwischen Anwendungssicherheit und Lieferkette. Res
 - **Autorisierung:** Default-Deny (App startet nicht ohne Regel), Rollenmatrix aus dem API-Vertrag, fremde Objekte liefern 404
 - **Eingaben und Fehler:** strikte Schemas, nur gebundene SQL-Parameter, ein Fehlerschema ohne Interna, Log mit Schwärzung
 - **Browser:** Origin-Prüfung gegen CSRF, kein CORS, Security-Header, TLS und HSTS am Ingress
-- **Erster Login wird Admin** (Vorgabe), Race getestet
+- **MFA (TOTP)** Pflicht für Personal, Ärzte und Admin; **erster Login wird Admin** (Vorgabe), Race getestet
 
 ::: notes
-Ca. 1:30. Zeigen, nicht aufzählen: Default-Deny ist das Beispiel (zwei Zeilen Code). Ehrlich: MFA (Bonus) und Admin-API sind nicht fertig, das steht auf der Folie zu Abweichungen und Restrisiken.
+Ca. 1:30. Zeigen, nicht aufzählen: Default-Deny ist das Beispiel (zwei Zeilen Code). MFA, Admin-Funktionen mit zeitlich begrenztem Zugriff (TBAC), Einladungen und Passwort-Reset über die Praxis sind gebaut; MFA zeigt die Demo live (`make demo`).
 :::
 
 # Pipeline und Lieferkette
@@ -123,7 +123,7 @@ Ca. 0:40. Das beantwortet die Frage "wo ist das umgesetzt und wie beweist ihr es
 # Abweichungen, Restrisiken, Lessons Learned
 
 - **Bewusst unsicher:** selbstsigniertes TLS, lokaler Einzelknoten, Klartext im Cluster, Shell im Backend-Image, kein öffentliches Transparenzlog
-- **Offen:** MFA (Bonus), Admin-API und TBAC, Passwort-Reset, Audit-Lücken, CSP im Frontend
+- **Offen:** privates Repository und Pakete (#48), Pflicht-Statusprüfungen im Ruleset; Restrisiko: TOTP ist phishbar, der Passwort-Reset hängt an der Identitätsprüfung der Praxis
 - **Gelernt:** der erste echte Lauf fand sechs Fehler, die lokal nicht auffielen; Prüfer müssen bei fehlenden Eingaben **fehlschlagen**; Status nur, wenn er prüfbar ist
 
 ::: notes

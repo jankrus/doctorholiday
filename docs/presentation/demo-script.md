@@ -65,7 +65,7 @@ make smoke
 
 *Sagen:* „Das macht, was ein Browser tut, nur skriptgesteuert: ein Cross-Site-Schreibzugriff bekommt 403, ein Patient bucht bei der Demo-Ärztin, derselbe Termin ein zweites Mal ergibt 409, das Audit-Log bleibt dem Patienten verschlossen, nach dem Logout ist die Sitzung weg. In der Pipeline läuft derselbe Test auf einem frischen Cluster; dort wird er selbst Admin und lädt seine eigene Ärztin ein.“ (Nach `make demo` ist der Test nicht der erste Login, deshalb **ohne** `EXPECT_FIRST_ADMIN=1`.)
 *Erwartet:* 25 Zeilen `PASS`, zwei `INFO`, am Ende `Smoke test passed.` (gemessen 2 Sekunden).
-*Rückfall:* Aufnahme. Bricht `make demo` mit „this cluster is not fresh“ ab, hat sich vorher schon jemand angemeldet: dann ohne Demo-Konten weiter (im Browser ein Konto registrieren) und auf die Aufnahme verweisen; ein neuer Cluster (`make down && make up`) dauert zu lange.
+*Rückfall:* Aufnahme. Bricht `make demo` mit „this cluster is not fresh“ ab, hat sich vorher schon jemand angemeldet: dann ohne Demo-Konten weiter (im Browser ein Konto registrieren) und auf die Aufnahme verweisen; ein neuer Cluster (`make down && make up`) dauert zu lange. Bricht `make demo` später ab (etwa am Registrierungslimit), gibt es die bis dahin angelegten Zugangsdaten aus, mindestens die des Admins: der Cluster bleibt bedienbar (Admin-Anmeldung, Einladung über die Admin-Seite), für die Buchung auf die Aufnahme verweisen.
 
 ### Schritt 3: das Quality Gate blockiert ein Secret (ca. 1:00, aufgezeichneter Lauf)
 
@@ -117,7 +117,7 @@ Die sechs Schritte ergeben rund 6:45 Minuten (Schritt 2 ist mit Demo-Konten und 
 
 | Frage | Antwort in einem Satz | Fundstelle |
 | :--- | :--- | :--- |
-| Warum ist MFA nicht fertig? | Sie ist ein Bonus; wir haben nach dem Attack-Tree zuerst die Lieferkette gebaut. Die Grundlagen (Sitzungszustand, Schlüssel) sind da, der Ablauf fehlt (#21). TOTP wäre ohnehin phishbar, Produktion wäre WebAuthn. | Doku Kapitel d (SR-09), e |
+| Warum TOTP und nicht WebAuthn? | MFA ist gebaut (#21) und für Personal, Ärzte und Admin Pflicht, bevor sie irgendetwas anderes dürfen; Patienten bekommen sie einmal angeboten. TOTP ist phishbar, das ist ein benanntes Restrisiko; Produktion wäre WebAuthn. Ein Passwort-Reset ersetzt den zweiten Faktor nicht. | Doku Kapitel d (SR-09), e |
 | Warum Alpine mit Shell im Backend-Image? | Für Python 3.12 gibt es kein kostenloses Distroless- oder Chainguard-Image; Pip und Wheel sind entfernt, Nicht-Root, schreibgeschützt. | D-03 |
 | Warum kein Transparenzlog (Rekor)? | Schlüsselbasierte Signatur, ein öffentlicher Eintrag würde Image-Namen veröffentlichen und die Prüfung vom Netz abhängig machen; die Abgabe wird offline geprüft. | D-10, signing.md |
 | Was, wenn jemand `kubectl apply` direkt ausführt? | Dann umgeht er die Signaturprüfung der Pipeline. Admission-Control (Kyverno) wäre die Lösung, sie ist ein Zusatzziel (#45, D-05). | Kapitel e |
