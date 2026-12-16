@@ -20,13 +20,14 @@ This document and the diagram [`database-erm.drawio`](database-erm.drawio) defin
 
 ## Additions to the logical model
 
-The physical model needed four things the first version of the domain model did not have. The three columns are now part of the domain model in requirements.md; the exclusion constraints are physical only.
+The physical model needed five things the first version of the domain model did not have. The four columns are now part of the domain model in requirements.md; the exclusion constraints are physical only.
 
 | Addition | Why |
 | --- | --- |
 | `credentials.totp_last_step` (`bigint`, `NULL`) | RFC 6238 §5.2: a verifier must not accept the same TOTP code twice. Stores the time step of the last accepted code; codes with a step `<=` this value are rejected. Without it, a code observed by an attacker stays valid for its 30 s window (#21). |
 | `audit_events.details` (`jsonb`, `NULL`) | BR-22 requires the audit event of a rescheduling to record the old and the new time, and `target` holds only one ID. `details` takes a small object with allow-listed keys only (e.g. `oldStartsAt`, `newStartsAt`, `oldDoctorId`, `newDoctorId`, `oldRole`, `newRole`, `entries` for the number of working-hours entries, `grantId` for an access under a TBAC grant); the audit module never copies request bodies or personal data into it (BR-19). |
 | `admin_access_grants.expiry_logged_at` (`timestamptz`, `NULL`) | BR-17 requires an `APPOINTMENT_ACCESS_EXPIRED` audit event when a grant expires. The column marks grants whose event was written, so the event is written exactly once even if several pods or job runs see the same expired grant. |
+| `invitations.revoked_at` (`timestamptz`, `NULL`, V008) | A new invitation for an e-mail replaces its open one (BR-14, #55): the old token must stop working, and the row stays as history. `CHECK (revoked_at IS NULL OR accepted_at IS NULL)`, and the partial unique index `invitations_one_open_per_email` on `email` `WHERE accepted_at IS NULL AND revoked_at IS NULL` lets at most one invitation per e-mail stay open, also for concurrent requests (the second insert fails, the API answers `409`). Expired invitations count as open for the index until a new invitation revokes them. |
 | Exclusion constraints on `working_hours` and `admin_access_grants` | BR-08 (entries of one weekday do not overlap) and BR-17 (only one active grant per admin) are checked by the backend, but two concurrent requests can both pass the check. As with appointments (BR-09), the database is the final guard. `working_hours` needs the range type `timerange` over `time`, which the first migration creates. |
 
 ## Rate limiting
@@ -65,7 +66,9 @@ No transaction waits for an earlier lock in this list while it holds a later one
 
 **Tested** (#74): `tests/db/test_concurrent_booking.py` (5 concurrent overlapping inserts, one succeeds, the others get `TimeAlreadyBookedError`; 40 rounds without a deadlock), `tests/db/test_booking.py` (two simultaneous API bookings: one `201`, one `409`) and `tests/db/test_concurrent_schedule.py` (two simultaneous working-hours `PUT`s leave one of the two schedules in full, never a mix; a booking and an absence over the same time never both succeed: either `409 ABSENCE_HAS_APPOINTMENTS` or `409 TIME_NOT_AVAILABLE`). Without the doctor lock the last two fail. The formerly flaky `test_only_one_of_several_concurrent_overlapping_bookings_succeeds[5]` passed 50 runs in a row.
 
-**TBAC grants (`admin_access_grants_no_overlap`):** creating a grant (A19) comes with #55. It must follow the same rule: lock the admin's `users` row (`FOR NO KEY UPDATE`) before the insert, so two concurrent grants of one admin end in the business error, not in a deadlock, and add a concurrency test like the ones above.
+**TBAC grants (`admin_access_grants_no_overlap`):** creating a grant (A19, #55) follows the same rule: it locks the admin's `users` row (`FOR NO KEY UPDATE`) before the insert, so two concurrent grants of one admin end in `409 ACCESS_GRANT_ACTIVE`, not in a deadlock (`tests/db/test_appointment_access.py`). The expiry events are written with `FOR UPDATE SKIP LOCKED`, so concurrent requests never wait for or duplicate each other.
+
+**Invitations (`invitations_one_open_per_email`, #55):** creating an invitation locks the active admins (like the user management), then revokes the e-mail's open invitation and inserts the new one; the partial unique index answers a concurrent one with `409`. Accepting locks the inviter's `users` row `FOR SHARE`, then the invitation `FOR UPDATE`: the same order, so accepting while the e-mail is invited again cannot deadlock (`tests/db/test_invitations.py`).
 
 ## Rows created by the migrations
 

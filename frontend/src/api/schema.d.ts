@@ -40,7 +40,11 @@ export interface paths {
         /**
          * Accept an invitation and set a password
          * @description Creates the invited account with role and e-mail taken from the invitation (BR-14).
-         *     The token is single use and sent in the body, never in the URL. Does not log in.
+         *     The token is single use and sent in the body, never in the URL. Does not log in; the
+         *     first login of the new account must enrol MFA. A token is invalid when it is unknown,
+         *     used, replaced by a newer invitation, expired, or its inviting admin is no longer an
+         *     active admin; all cases get the same answer. Invalid tokens are rate limited per
+         *     client IP (BR-03).
          */
         post: operations["acceptInvitation"];
         delete?: never;
@@ -526,7 +530,9 @@ export interface paths {
         /**
          * Invite a practice member
          * @description Creates a single-use invitation valid for 72 hours (BR-14). The token is returned exactly
-         *     once and must be handed over out of band.
+         *     once and must be handed over out of band. A new invitation for an e-mail replaces its
+         *     open one: the old token stops working. `409` if an account has the e-mail, or if a
+         *     concurrent invitation for it was created first.
          */
         post: operations["inviteUser"];
         delete?: never;
@@ -654,7 +660,9 @@ export interface paths {
         put?: never;
         /**
          * Unlock access to appointment data for 30 minutes
-         * @description Creates a time-limited grant for the calling admin (BR-17).
+         * @description Creates a time-limited grant for the calling admin (BR-17). `409 ACCESS_GRANT_ACTIVE`
+         *     while a grant of the admin is still active. Activation, every access under the grant and
+         *     its expiry are audited.
          */
         post: operations["grantAppointmentAccess"];
         delete?: never;
@@ -1345,7 +1353,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Token unknown, expired or already used (`INVALID_INVITATION`). */
+            /** @description Token unknown, used, replaced, expired, or its inviting admin is no longer an active admin (`INVALID_INVITATION`). */
             400: {
                 headers: {
                     [name: string]: unknown;

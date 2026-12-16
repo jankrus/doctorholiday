@@ -61,6 +61,12 @@ DisplayName = Annotated[
     ),
 ]
 
+# `InvitationToken` in openapi.yaml: 32 random bytes, base64url without padding (BR-14). Request
+# fields of this type are declared with `Field(repr=False)`, so the token never shows up in a repr.
+InvitationToken = Annotated[
+    str, StringConstraints(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]{43}$")
+]
+
 # `practiceName` of the settings: the same rules as a display name (no control characters, no angle
 # brackets), 1 to 100 characters.
 PracticeName = DisplayName

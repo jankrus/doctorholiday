@@ -249,7 +249,11 @@ def book_appointment(
 def require_grant(db: Session, user: User, target: str | None = None) -> AdminAccessGrant | None:
     """TBAC (BR-17): an ADMIN needs an active grant for appointment data, else `403
     ACCESS_GRANT_REQUIRED`, audited with `target` (the appointment, if one is named). Returns the
-    grant, or None for every other role."""
+    grant, or None for every other role.
+
+    First writes the expiry events of grants that ended (`access_grants.log_expired`, every role);
+    on a refused request they are rolled back with it and written by the next one."""
+    access_grants.log_expired(db)
     if user.role is not Role.ADMIN:
         return None
     grant = access_grants.active_grant(db, user.id)

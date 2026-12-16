@@ -12,7 +12,7 @@ here therefore starts with `_lock_admins`, which locks the active admins and re-
 under that lock, so an admin demoted or deactivated meanwhile cannot finish a pending action.
 
 Refusals by a business rule (`409`) are returned, not raised, so their audit event is kept.
-Invitations (A16) are #55.
+Invitations (A16, BR-14, #55) are created here and accepted in `api/auth.py` (A02).
 
 A password reset code (A34, BR-25) is issued by `STAFF` for active patients and by `ADMIN` for any
 other active account; for everything else the answer is `404`, so staff cannot probe the staff
@@ -40,15 +40,16 @@ from doctorholiday.api.common import (
 )
 from doctorholiday.auth import reset_codes
 from doctorholiday.auth.dependencies import AccessDeniedError, DenialReason, require_roles
-from doctorholiday.auth.sessions import clear_session_cookie
+from doctorholiday.auth.sessions import clear_session_cookie, hash_token, new_token
 from doctorholiday.db import DbSession
 from doctorholiday.errors import ErrorCode, error_response, not_found
 from doctorholiday.models import AuditAction, AuditOutcome, Role
 from doctorholiday.models import User as UserRow
+from doctorholiday.repositories import invitations, sessions, users
 from doctorholiday.repositories import reset_codes as reset_code_rows
-from doctorholiday.repositories import sessions, users
 from doctorholiday.repositories.audit import audit_target, record_event
-from doctorholiday.validation import Email, ResetCode
+from doctorholiday.repositories.errors import OpenInvitationExistsError
+from doctorholiday.validation import DisplayName, Email, ResetCode
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,22 @@ class User(ResponseModel):
 
 class RoleChangeRequest(CamelRequest):
     role: PracticeRole
+
+
+class InvitationCreateRequest(CamelRequest):
+    email: Email
+    role: PracticeRole
+    display_name: DisplayName
+
+
+class InvitationCreated(ResponseModel):
+    """`InvitationCreated` in openapi.yaml: the only place the token is ever shown."""
+
+    id: uuid.UUID
+    email: str
+    role: Role
+    token: str
+    expires_at: UtcDatetime
 
 
 class PasswordResetCodeRequest(CamelRequest):
@@ -192,6 +209,14 @@ def _done(
     return User.of(target, mfa_enabled=users.is_mfa_enabled(db, target.id))
 
 
+def _revoke_invitations_of(db: DbSession, target: UserRow) -> None:
+    """An admin who is demoted or deactivated loses their open invitations for good (BR-14), so
+    an invitation made while the account was compromised does not come back with the account."""
+    revoked = invitations.revoke_by_inviter(db, target.id)
+    if revoked:
+        logger.info("invitations revoked", extra={"userId": str(target.id), "count": revoked})
+
+
 def _end_sessions(db: DbSession, response: Response, *, admin: UserRow, target: UserRow) -> None:
     """Delete every session of the target (role assignment rule 5). If that includes the caller's
     own, the response clears the cookie as well."""
@@ -266,6 +291,8 @@ def change_role(
     old_role = target.role
     target.role = new_role
     db.flush()
+    if old_role is Role.ADMIN:
+        _revoke_invitations_of(db, target)
     _end_sessions(db, response, admin=admin, target=target)
     return _done(
         db,
@@ -315,6 +342,8 @@ def deactivate_user(
     # Before the sessions, for the lock order of `reset_code_rows.delete_open_code`. Without it, a
     # reactivation within 15 minutes would make the code work again.
     reset_code_rows.delete_open_code(db, target.id)
+    if target.role is Role.ADMIN:
+        _revoke_invitations_of(db, target)
     _end_sessions(db, response, admin=admin, target=target)
     return _done(
         db, request, response, admin=admin, action=AuditAction.USER_DEACTIVATED, target=target
@@ -394,6 +423,87 @@ def reset_mfa(id: uuid.UUID, admin: AdminUser, request: Request, db: DbSession) 
     )
     logger.info("MFA reset", extra={"userId": str(target.id)})
     return Response(status_code=status.HTTP_204_NO_CONTENT, headers=NO_STORE)
+
+
+# ---------- Invitations (A16, BR-14, #55) ----------
+
+
+def _refuse_invitation(
+    db: DbSession, request: Request, *, admin: UserRow, reason: str
+) -> JSONResponse:
+    """`409 CONFLICT` for an invitation, audited without the e-mail (no target exists yet)."""
+    record_event(
+        db,
+        action=AuditAction.INVITATION_CREATED,
+        outcome=AuditOutcome.FAILURE,
+        actor_id=admin.id,
+        ip=client_ip(request),
+        details={"reason": reason},
+    )
+    logger.info("invitation refused", extra={"reason": reason})
+    return error_response(
+        request,
+        status.HTTP_409_CONFLICT,
+        ErrorCode.CONFLICT,
+        "An account or an invitation with this e-mail address exists.",
+    )
+
+
+@router.post(
+    "/invitations",
+    operation_id="inviteUser",
+    status_code=status.HTTP_201_CREATED,
+    response_model=InvitationCreated,
+)
+def invite_user(
+    body: InvitationCreateRequest,
+    admin: AdminUser,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> object:
+    """Invite a practice member (BR-14). A new invitation for an e-mail replaces its open one, so
+    a lost token or a wrong role is fixed by inviting again. The token is returned exactly once and
+    only its SHA-256 hash is stored."""
+    _lock_admins(db, admin)
+    if users.get_user_by_email(db, body.email) is not None:
+        # Any account, also a deactivated one: patient and staff identities stay separate.
+        return _refuse_invitation(db, request, admin=admin, reason="EMAIL_TAKEN")
+    replaced = invitations.revoke_open(db, body.email)
+    token = new_token()
+    try:
+        invitation = invitations.create_invitation(
+            db,
+            email=body.email,
+            role=Role(body.role),
+            display_name=body.display_name,
+            token_hash=hash_token(token),
+            invited_by_id=admin.id,
+        )
+    except OpenInvitationExistsError:
+        # A concurrent invitation for the same e-mail committed first.
+        return _refuse_invitation(db, request, admin=admin, reason="OPEN_INVITATION_RACE")
+    record_event(
+        db,
+        action=AuditAction.INVITATION_CREATED,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=admin.id,
+        target=audit_target("invitation", invitation.id),
+        ip=client_ip(request),
+        details={"role": invitation.role.value, "replaced": replaced},
+    )
+    logger.info(
+        "invitation created",
+        extra={"invitationId": str(invitation.id), "role": invitation.role, "replaced": replaced},
+    )
+    response.headers.update(NO_STORE)
+    return InvitationCreated(
+        id=invitation.id,
+        email=invitation.email,
+        role=invitation.role,
+        token=token,
+        expires_at=invitation.expires_at,
+    )
 
 
 @router.post(

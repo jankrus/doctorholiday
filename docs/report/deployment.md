@@ -39,7 +39,7 @@ Checked by hand for #43 against a local kind cluster with the images of runs 65 
 
 ## Not done
 
-See deviation D-11 in [deviations.md](deviations.md): the smoke test does not set working hours or book (no doctor accounts exist before the invitations of #55), and the digests are not committed back to the manifests.
+See deviation D-11 in [deviations.md](deviations.md): the smoke test does not set working hours or book (a doctor account needs an invitation (#55), which the smoke test does not create yet), and the digests are not committed back to the manifests.
 
 ## Demonstration (acceptance of #43)
 

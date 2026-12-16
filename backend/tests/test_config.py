@@ -37,6 +37,9 @@ def test_defaults(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.login_lockout_minutes == 15
     assert settings.registration_max_per_ip == 10
     assert settings.registration_window_minutes == 60
+    assert settings.invitation_max_failures_per_ip == 10
+    assert settings.invitation_failure_window_minutes == 15
+    assert settings.invitation_lockout_minutes == 15
     assert settings.password_reset_max_failures_per_ip == 10
     assert settings.password_reset_window_minutes == 15
     assert settings.password_reset_lockout_minutes == 15
@@ -96,6 +99,12 @@ def test_missing_required_variable(
         ("MFA_MAX_FAILURES_PER_USER", "101"),
         ("MFA_FAILURE_WINDOW_MINUTES", "1441"),
         ("MFA_LOCKOUT_MINUTES", "0"),
+        # Invitation acceptance (#77).
+        ("INVITATION_MAX_FAILURES_PER_IP", "0"),
+        ("INVITATION_MAX_FAILURES_PER_IP", "1001"),
+        ("INVITATION_FAILURE_WINDOW_MINUTES", "1441"),
+        ("INVITATION_LOCKOUT_MINUTES", "0"),
+        ("INVITATION_LOCKOUT_MINUTES", "1441"),
     ],
 )
 def test_invalid_value_is_named_but_not_echoed(

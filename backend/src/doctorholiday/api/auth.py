@@ -1,9 +1,10 @@
-"""Register, login, logout, the current session, password change, reset with a code and deletion
-of the own patient account (A01, A03, A06, A22, A23, A24, A35).
+"""Register, accept an invitation, login, logout, the current session, password change, reset with
+a code and deletion of the own patient account (A01, A02, A03, A06, A22, A23, A24, A35).
 
 The first successful login while no admin exists becomes ADMIN (#15). Login starts the session in
 the state BR-05 demands (MFA_PENDING, MFA_ENROLLMENT_REQUIRED or ACTIVE); the MFA endpoints are in
-api/mfa.py (#21). Not here yet: CSRF protection, invitations.
+api/mfa.py (#21). Invited practice members accept their invitation here (A02, BR-14, #55); the
+admin creates it in api/users.py (A16).
 """
 
 import logging
@@ -15,7 +16,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from doctorholiday.api.common import NO_STORE, CamelRequest, client_ip
+from doctorholiday.api.common import NO_STORE, CamelRequest, UtcDatetime, client_ip
 from doctorholiday.auth import reset_codes
 from doctorholiday.auth.dependencies import (
     ActiveUser,
@@ -33,6 +34,7 @@ from doctorholiday.auth.passwords import (
 from doctorholiday.auth.rate_limiting import (
     RateLimiter,
     account_key,
+    invitation_acceptance_limit,
     ip_key,
     login_limits,
     password_reset_limit,
@@ -59,9 +61,11 @@ from doctorholiday.models import (
     User,
 )
 from doctorholiday.repositories import (
+    access_grants,
     admin_bootstrap,
     appointments,
     clock,
+    invitations,
     practice_settings,
     sessions,
     users,
@@ -72,6 +76,7 @@ from doctorholiday.repositories.errors import EmailAlreadyRegisteredError
 from doctorholiday.validation import (
     DisplayName,
     Email,
+    InvitationToken,
     NewPassword,
     Password,
     RequestModel,
@@ -87,6 +92,12 @@ class RegisterRequest(RequestModel):
     email: Email
     password: NewPassword
     display_name: DisplayName | None = Field(default=None, alias="displayName")
+
+
+class InvitationAcceptRequest(RequestModel):
+    # No `role` and no `email`: both come from the invitation; extra="forbid" rejects them (BR-14).
+    token: InvitationToken = Field(repr=False)
+    password: NewPassword
 
 
 class LoginRequest(RequestModel):
@@ -128,8 +139,12 @@ class SessionInfo(BaseModel):
     state: SessionState
     # Only in ACTIVE (BR-05).
     user: CurrentUser | None = None
+    # `ADMIN` in ACTIVE only, and only while a TBAC grant is active: its expiry (BR-17).
+    appointment_access_until: UtcDatetime | None = Field(
+        default=None, serialization_alias="appointmentAccessUntil"
+    )
     # `ADMIN` in ACTIVE only, and only while the practice settings were never saved (BR-18): the
-    # frontend then shows the setup page. `appointmentAccessUntil` follows with the grants (#55).
+    # frontend then shows the setup page.
     setup_required: bool | None = Field(default=None, serialization_alias="setupRequired")
 
 
@@ -149,8 +164,10 @@ def session_info(db: Session, state: SessionState, user: User) -> SessionInfo:
         return SessionInfo(state=state)
     credential = users.get_credential(db, user.id)
     mfa_enabled = credential is not None and credential.mfa_enabled
+    grant = access_grants.active_grant(db, user.id) if user.role is Role.ADMIN else None
     return SessionInfo(
         state=state,
+        appointment_access_until=grant.expires_at if grant else None,
         setup_required=(
             True if user.role is Role.ADMIN and practice_settings.setup_pending(db) else None
         ),
@@ -235,6 +252,121 @@ def register(body: RegisterRequest, request: Request, db: DbSession) -> Response
         logger.info("user registered", extra={"userId": str(user.id), "role": user.role})
     # The same answer in both cases, so the endpoint cannot be used to find accounts.
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+INVALID_INVITATION_MESSAGE = "This invitation is invalid or has expired."
+
+
+@router.post(
+    "/invitations/accept",
+    operation_id="acceptInvitation",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(reject_session)],
+)
+def accept_invitation(body: InvitationAcceptRequest, request: Request, db: DbSession) -> Response:
+    """Create the invited account with e-mail, role and display name from the invitation (BR-14).
+
+    Every invalid token (unknown, used, replaced, expired, or its admin no longer an active admin)
+    gets the same `400`, counted per client IP (#77); the audit event keeps the reason. `409` (the
+    e-mail got an account meanwhile) and `422` need a valid token and are not counted, so neither
+    hashes the password. Refusals are returned, not raised, so their audit event and the counter
+    are kept. Does not log in.
+    """
+    settings: Settings = request.app.state.settings
+    ip = client_ip(request)
+    limiter = RateLimiter(db, (invitation_acceptance_limit(settings), ip_key(ip)))
+    # Before the token is looked up or a password hashed.
+    if (retry_after := limiter.retry_after()) is not None:
+        record_event(
+            db,
+            action=AuditAction.INVITATION_ACCEPTED,
+            outcome=AuditOutcome.FAILURE,
+            ip=ip,
+            details={"reason": "RATE_LIMITED"},
+        )
+        logger.info("invitation acceptance rate limited")
+        return rate_limited_response(request, retry_after)
+
+    invitation, inviter_active = invitations.lock_for_acceptance(db, hash_token(body.token))
+    refusal = invitations.refusal(db, invitation, inviter_active=inviter_active)
+    if refusal is not None or invitation is None:
+        if limiter.count():
+            logger.warning("invitation acceptance lockout started")
+        record_event(
+            db,
+            action=AuditAction.INVITATION_ACCEPTED,
+            outcome=AuditOutcome.FAILURE,
+            target=audit_target("invitation", invitation.id) if invitation else None,
+            ip=ip,
+            details={"reason": refusal},
+        )
+        logger.info("invalid invitation token", extra={"reason": refusal})
+        return error_response(
+            request,
+            status.HTTP_400_BAD_REQUEST,
+            ErrorCode.INVALID_INVITATION,
+            INVALID_INVITATION_MESSAGE,
+        )
+
+    def refuse(code: ErrorCode, status_code: int, message: str, reason: str) -> Response:
+        record_event(
+            db,
+            action=AuditAction.INVITATION_ACCEPTED,
+            outcome=AuditOutcome.FAILURE,
+            target=audit_target("invitation", invitation.id),
+            ip=ip,
+            details={"reason": reason},
+        )
+        logger.info("invitation acceptance refused", extra={"reason": reason})
+        return error_response(request, status_code, code, message)
+
+    def email_taken() -> Response:
+        # Patient and staff identities stay separate: the invitation stays unused (BR-14).
+        return refuse(
+            ErrorCode.CONFLICT,
+            status.HTTP_409_CONFLICT,
+            "An account with this e-mail address exists. Please ask the practice for a new "
+            "invitation to another address.",
+            "EMAIL_TAKEN",
+        )
+
+    # Before the hash: a 409 is not counted, so it must cost no Argon2id hash, or one valid token
+    # for a taken e-mail would buy unlimited hashes. The insert still catches a concurrent account.
+    if users.get_user_by_email(db, invitation.email) is not None:
+        return email_taken()
+    password = body.password.get_secret_value()
+    if is_common_password(password, email=invitation.email):
+        return refuse(
+            ErrorCode.PASSWORD_TOO_COMMON,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "This password is too common. Please choose another one.",
+            "PASSWORD_TOO_COMMON",
+        )
+    try:
+        user = users.create_user(
+            db,
+            email=invitation.email,
+            display_name=invitation.display_name,
+            role=invitation.role,
+            password_hash=hash_password(password),
+        )
+    except EmailAlreadyRegisteredError:
+        return email_taken()
+    invitations.mark_accepted(db, invitation, user.id)
+    record_event(
+        db,
+        action=AuditAction.INVITATION_ACCEPTED,
+        outcome=AuditOutcome.SUCCESS,
+        actor_id=user.id,
+        target=audit_target("user", user.id),
+        ip=ip,
+        details={"invitationId": str(invitation.id), "role": user.role.value},
+    )
+    logger.info(
+        "invitation accepted",
+        extra={"userId": str(user.id), "invitationId": str(invitation.id), "role": user.role},
+    )
+    return Response(status_code=status.HTTP_201_CREATED)
 
 
 @router.post(
@@ -376,6 +508,9 @@ def logout(authenticated: CurrentSession, request: Request, db: DbSession) -> Re
     response_model_exclude_none=True,
 )
 def me(authenticated: CurrentSession, response: Response, db: DbSession) -> SessionInfo:
+    # The frontend calls /me on every page load, so expired TBAC grants get their audit event
+    # soon even without a job (BR-17).
+    access_grants.log_expired(db)
     response.headers.update(NO_STORE)
     return session_info(db, authenticated.session.state, authenticated.user)
 
