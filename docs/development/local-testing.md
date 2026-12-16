@@ -235,6 +235,26 @@ IP and its rate limit counter, which already serialises them); `make test-db` co
 
 The first login of the new admin leads to the MFA enrolment (#21, like M1 and M2 above) and then to the `/setup` page (`setupRequired`, #175); the admin page (`/admin`, #177) lists and manages the accounts. Not built yet, so not testable: invitations (#55).
 
+### Password reset with a code (#61, #78)
+
+Start: seeded database (`make -C backend seed`), real backend. The scenario uses curl; in the frontend the same steps are
+the "Passwort-Codes" tab of `dev-staff@example.com` (R1), the admin list's "Passwort-Code" button and the login page's
+link "Mit dem Code der Praxis zurücksetzen" (`/forgot-password`, R2 to R5). The seeded accounts use `SEED_PASSWORD`, and
+the new password is any other passphrase of 12+ characters.
+
+| # | Steps | Expected |
+| :- | :--- | :--- |
+| R1 | Log in as `dev-staff@example.com` (copy the cookie as shown above), then `curl -s -X POST -H 'Content-Type: application/json' -H 'Cookie: __Host-dh_session=<token>' -d '{"email":"dev-patient-1@example.com"}' http://localhost:8080/api/v1/users/password-reset-codes` | `201` with `{"code":"xxxxx-xxxxx","expiresAt":…}`, 15 minutes ahead. The code appears only here. Asking for `dev-admin@example.com` or an unknown e-mail gives `404`. |
+| R2 | Without a cookie: `curl -s -i -X POST -H 'Content-Type: application/json' -d '{"email":"dev-patient-1@example.com","code":"<code>","newPassword":"correct horse battery staple"}' http://localhost:8080/api/v1/auth/password-reset` | `204 No Content` with `Set-Cookie` that clears `__Host-dh_session`; nobody is logged in. |
+| R3 | Log in as `dev-patient-1@example.com` with the old password, then with the new one | Old password: `401 INVALID_CREDENTIALS`. New password: `200`. Any session of that patient from before R2 is gone. |
+| R4 | Repeat R2 with the same code | `400 INVALID_RESET_CODE`, the same body as for a wrong code or an unknown e-mail. |
+| R5 | Issue a new code, then send a wrong one (`aaaaa-aaaaa`) 5 times, then the right one | Every wrong try is `400`; after the fifth, the right code fails too. Issue a new one to continue. |
+| R6 | Send wrong codes for any e-mail from one machine until the answer is `429` (failures from R4 and R5 within the last 15 minutes count too; the limit is 10) | `429 RATE_LIMITED` with `Retry-After`, also for a correct code, for 15 minutes. |
+| R7 | `SELECT action, outcome, details FROM audit_events WHERE action IN ('PASSWORD_RESET_CODE_ISSUED','PASSWORD_RESET') ORDER BY timestamp DESC LIMIT 10;` | `PASSWORD_RESET_CODE_ISSUED` with the staff account as actor; `PASSWORD_RESET` `SUCCESS` and `FAILURE` with `details.reason`; never a code, e-mail or password. |
+
+A user with MFA keeps it: after a reset, the login with the new password answers `{"state": "MFA_PENDING"}` and asks for
+the TOTP or a recovery code (also tested).
+
 ### Toasts (#72)
 
 Start: any state; works with the real backend or the dev server's mock (`npm run dev` without `API_PROXY_TARGET`,

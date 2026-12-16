@@ -185,12 +185,13 @@ def lock_existing_user(session: Session, user_id: uuid.UUID) -> User | None:
 def lock_active_admins(session: Session) -> set[uuid.UUID]:
     """The IDs of all active admins, their rows locked until the transaction ends (BR-15).
 
-    Every user management change (role change, deactivation, reactivation, MFA reset) calls it
-    before locking its target, so all of them take their locks in the same order (admins by ID,
-    then the target) and two of them cannot deadlock. A request that waits here re-reads the rows
-    once the other one commits: an admin demoted or deactivated in the meantime no longer counts,
-    so concurrent requests cannot remove the last active admin, and a caller who lost the role
-    meanwhile is no longer in the result (`api.users._lock_admins` refuses them).
+    Every user management change (role change, deactivation, reactivation, MFA reset, and the
+    admin-issued password reset code, A34) calls it before locking its target, so all of them take
+    their locks in the same order (admins by ID, then the target) and two of them cannot deadlock.
+    A request that waits here re-reads the rows once the other one commits: an admin demoted or
+    deactivated in the meantime no longer counts, so concurrent requests cannot remove the last
+    active admin, and a caller who lost the role meanwhile is no longer in the result
+    (`api.users._lock_admins` refuses them).
     """
     return set(
         session.scalars(

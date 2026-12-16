@@ -37,6 +37,9 @@ def test_defaults(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.login_lockout_minutes == 15
     assert settings.registration_max_per_ip == 10
     assert settings.registration_window_minutes == 60
+    assert settings.password_reset_max_failures_per_ip == 10
+    assert settings.password_reset_window_minutes == 15
+    assert settings.password_reset_lockout_minutes == 15
 
 
 def test_secrets_are_masked_in_repr(env: dict[str, str]) -> None:

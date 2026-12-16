@@ -87,6 +87,12 @@ class Settings(DatabaseSettings):
     mfa_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
     mfa_lockout_minutes: int = Field(default=15, ge=1, le=1440)
 
+    # Password reset with a code (A35): this many failed redemptions per client IP within the
+    # window lock that IP for the lockout time.
+    password_reset_max_failures_per_ip: int = Field(default=10, ge=1, le=1000)
+    password_reset_window_minutes: int = Field(default=15, ge=1, le=1440)
+    password_reset_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+
     @field_validator("trusted_proxies", mode="before")
     @classmethod
     def _parse_trusted_proxies(cls, value: object) -> object:

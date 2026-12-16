@@ -1,4 +1,4 @@
-// Until the backend (#61) exists, the ways in to the password reset stay out of sight (src/features.ts).
+// Switched off (src/features.ts), the ways in to the password reset stay out of sight.
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { baseHandlers } from '../test/appointments';
@@ -7,7 +7,7 @@ import { activeSession, stubSession } from '../test/session';
 
 vi.mock('../features', () => ({ PASSWORD_RESET_ENABLED: false }));
 
-describe('password reset while the backend is missing', () => {
+describe('password reset switched off', () => {
   it('keeps the old hint on the login page instead of a link to the reset', async () => {
     stubSession(null);
     renderRoute('/login');

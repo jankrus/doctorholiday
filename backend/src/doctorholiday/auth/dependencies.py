@@ -119,7 +119,8 @@ class DenialReason(enum.StrEnum):
     """`details.reason` of an `ACCESS_DENIED` event; a role denial has none (allow-list, BR-19)."""
 
     NOT_ADMIN = "NOT_ADMIN"  # demoted or deactivated while the request waited (#18)
-    OWN_ACCOUNT = "OWN_ACCOUNT"  # an admin resetting their own MFA
+    NOT_STAFF = "NOT_STAFF"  # the same for a STAFF caller issuing a reset code (#61)
+    OWN_ACCOUNT = "OWN_ACCOUNT"  # an admin resetting their own MFA or issuing their own reset code
     MFA_REQUIRED = "MFA_REQUIRED"  # session not ACTIVE yet
     ACCESS_GRANT_REQUIRED = "ACCESS_GRANT_REQUIRED"  # ADMIN without a TBAC grant (BR-17)
     FOREIGN_OBJECT = "FOREIGN_OBJECT"  # someone else's object behind an own-only check (IDOR)
