@@ -76,19 +76,19 @@ describe('AccountPage', () => {
   });
 
   describe('two-factor authentication', () => {
-    it('shows "nicht eingerichtet" to a patient without it, and offers nothing yet', async () => {
-      setup();
+    it('shows "nicht eingerichtet" to a patient without it, with a way to set it up', async () => {
+      const { router } = setup();
 
       expect(await screen.findByText('nicht eingerichtet')).toBeVisible();
       expect(screen.getByText(/freiwillig/)).toBeVisible();
-      expect(
-        screen.queryByRole('button', { name: /einrichten|aktivieren|einschalten/i }),
-      ).toBeNull();
+      await user().click(screen.getByRole('link', { name: 'Zwei-Faktor-Anmeldung einrichten' }));
+      expect(router.state.location.pathname).toBe('/account/mfa');
     });
 
-    it('shows "aktiv" when it is on', async () => {
+    it('shows "aktiv" when it is on, and nothing to set up', async () => {
       setup(session('PATIENT', { mfaEnabled: true }));
       expect(await screen.findByText('aktiv')).toBeVisible();
+      expect(screen.queryByRole('link', { name: /einrichten/ })).toBeNull();
     });
 
     it.each(['STAFF', 'DOCTOR', 'ADMIN'] as const)(
@@ -100,6 +100,8 @@ describe('AccountPage', () => {
         expect(
           screen.queryByRole('button', { name: /deaktivieren|abschalten|ausschalten/i }),
         ).toBeNull();
+        // Mandatory for them: set up at the first login, never from here.
+        expect(screen.queryByRole('link', { name: /einrichten/ })).toBeNull();
       },
     );
   });

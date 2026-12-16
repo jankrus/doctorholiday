@@ -376,8 +376,12 @@ effort, including older people and people who are unwell. Code, comments and doc
    toasts from the fixed map (`REAUTHENTICATION_FAILED` has its own text). **Delete the account** (A24) is shown to
    patients only: it explains the consequences, asks for the password in an `AlertDialog` that shows its own error
    (a toast would be inert behind the modal) and ends at `/login` with a notice. Linked from the account menu in the
-   header ("Mein Konto"). Not built: setting up the second factor later (a patient who declined the offer); it needs the
-   MFA endpoints of the backend (#21), and the section says so instead of offering a button that cannot work.
+   header ("Mein Konto"). **Setting up the second factor later** (A05, a patient who has none, for example after
+   declining the offer): the button "Zwei-Faktor-Anmeldung einrichten" opens `/account/mfa`, which shows the steps of
+   the login offer (password again, QR code and key, first code, recovery codes once) inside the app. It has no
+   "decline" and no logout, only "Abbrechen und zurück zum Konto", and ends at `/account`. Practice roles and patients
+   with a second factor are sent to `/account`; the page does not revalidate after the confirmation, so the guard does
+   not leave before the recovery codes were shown. Turning the second factor off is not part of the contract.
 9. **Done, the password reset screens (#62)**: the public page `/forgot-password` ("Passwort zurücksetzen", linked
    from the login page as "Passwort vergessen?") takes the e-mail address, the code `xxxxx-xxxxx` and a new password
    with the hints of the registration; it brings the code into shape (blanks, capitals, a missing dash), shows one text

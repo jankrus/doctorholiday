@@ -84,6 +84,8 @@ the log.
 The account page (`/account`, #65) works against the mock too: as a patient, the current password `falsch` answers
 `403 REAUTHENTICATION_FAILED` for the password change and for the deletion of the account, a new password under 12
 characters `422` and `passwordpassword` `422 PASSWORD_TOO_COMMON`. A deletion ends the session and leads to `/login`.
+A patient without a second factor sets it up on `/account/mfa` (#65): the password `falsch` answers
+`403 REAUTHENTICATION_FAILED`, every code is accepted except `000000`, and the account shows "aktiv" afterwards.
 
 The password reset (#62) works against the mock too: on `/forgot-password` the code `abcde-23456` is the valid one for
 every address, any other well-formed code answers the same `400 INVALID_RESET_CODE`, the address `limit@example.test`

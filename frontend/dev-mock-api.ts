@@ -937,13 +937,20 @@ export function mockApi(): Plugin {
             return;
           }
 
-          case 'POST /v1/auth/mfa/enroll':
+          // Starting the enrolment asks for the password again (the password "falsch" fails with 403).
+          case 'POST /v1/auth/mfa/enroll': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (body.password === 'falsch') {
+              sendJson(res, 403, apiError('REAUTHENTICATION_FAILED', 'Wrong password.'));
+              return;
+            }
             secretPending = true;
             sendJson(res, 200, {
               secret: SECRET,
               otpauthUri: `otpauth://totp/Doctor%20Holiday:${encodeURIComponent(currentEmail || 'user@example.test')}?secret=${SECRET}&issuer=Doctor%20Holiday`,
             });
             return;
+          }
 
           // Every code is accepted except 000000.
           case 'POST /v1/auth/mfa/verify': {

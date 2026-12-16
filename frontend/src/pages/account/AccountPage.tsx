@@ -2,6 +2,7 @@ import { AlertDialog, Badge, Button, Card, Flex, Heading, Text } from '@radix-ui
 import { useEffect, useRef, useState } from 'react';
 import {
   Form,
+  Link,
   redirect,
   useActionData,
   useFetcher,
@@ -143,8 +144,8 @@ function Details({ user }: { user: User }) {
 }
 
 /**
- * The state of the second factor only. Setting it up later (a patient who declined the offer) needs
- * the enrolment of the backend (#21); disabling it is not part of the contract.
+ * The state of the second factor. A patient without it can set it up here (A05, the steps of the
+ * login offer on `/account/mfa`); disabling it is not part of the contract.
  */
 function TwoFactor({ user }: { user: User }) {
   const practice = user.role !== 'PATIENT';
@@ -160,11 +161,16 @@ function TwoFactor({ user }: { user: User }) {
           ? 'Beim Anmelden fragen wir zusätzlich nach dem Code aus Ihrer Authenticator-App.'
           : practice
             ? 'Für Ihre Rolle ist die Zwei-Faktor-Anmeldung Pflicht.'
-            : 'Die Zwei-Faktor-Anmeldung ist für Patientinnen und Patienten freiwillig. Sie lässt sich an dieser Stelle noch nicht einrichten.'}
+            : 'Die Zwei-Faktor-Anmeldung ist für Patientinnen und Patienten freiwillig. Mit ihr bleibt Ihr Konto auch dann geschützt, wenn jemand Ihr Passwort kennt.'}
         {practice &&
           user.mfaEnabled &&
           ' Für Ihre Rolle ist sie Pflicht und lässt sich nicht abschalten.'}
       </Text>
+      {!practice && !user.mfaEnabled && (
+        <Button asChild variant="soft" size="2" style={{ alignSelf: 'start' }}>
+          <Link to="/account/mfa">Zwei-Faktor-Anmeldung einrichten</Link>
+        </Button>
+      )}
     </Section>
   );
 }
