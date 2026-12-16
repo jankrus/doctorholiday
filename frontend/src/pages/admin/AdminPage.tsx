@@ -312,8 +312,9 @@ function TokenNotice({ invitation, onDismiss }: { invitation: Invitation; onDism
           <Text as="span" size="2">
             Dieses Token wird nur jetzt angezeigt und danach nicht noch einmal. Geben Sie es der
             eingeladenen Person persönlich oder telefonisch weiter; es wird nichts per E-Mail
-            verschickt. Sie gibt es auf der Seite „Einladung annehmen“ zusammen mit einem neuen
-            Passwort ein. Die Einladung gilt einmal und bis {formatDateTime(invitation.expiresAt)}.
+            verschickt. Sie gibt es auf der Seite „Einladung annehmen“ (Link auf der Anmeldeseite)
+            zusammen mit einem neuen Passwort ein. Die Einladung gilt einmal und bis{' '}
+            {formatDateTime(invitation.expiresAt)}.
           </Text>
           <Flex as="span" align="center" gap="3" wrap="wrap">
             <Code size="3" data-testid="invitation-token" style={{ wordBreak: 'break-all' }}>

@@ -394,7 +394,18 @@ effort, including older people and people who are unwell. Code, comments and doc
    in (the link on the login page, the staff tab and the admin button) are switched off by
    `PASSWORD_RESET_ENABLED` in `src/features.ts` until #61 is merged: otherwise every address would be reported as
    "kein passendes Patientenkonto".
-10. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+10. **Done, `/invitation` (#179)**: a person who got a token from the admin page enters it with a new password
+    (the rules and hints of the registration); the page is for guests (a signed-in user is sent away) and is linked from
+    the login page ("Einladung annehmen"). The token is cleaned of blanks and line breaks from copying and checked
+    locally (43 base64url characters, case kept). One text covers an unknown, an expired and a used token
+    (`400 INVALID_INVITATION`, never the server's text), `409 CONFLICT` says that the address has an account now, `422`
+    and `429` have their own texts. After an answer with an error the passwords are cleared, and the token too only when it is of no
+    use any more (`INVALID_INVITATION`, `CONFLICT`); after `422`, `429` or a network failure it stays, because it is still
+    valid and may have been dictated over the phone. A refusal on the page itself keeps everything. The token and the password travel in the body of a POST: not in the URL, not in
+    storage, not in the result. The endpoint does not log in, so a success leads to the login page with a notice that
+    the second factor is set up at the first login. The backend (#55) is not built, so the page is checked against the
+    contract and the mock.
+11. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
     checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in

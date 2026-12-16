@@ -147,6 +147,9 @@ function workingStarts(hours: MockHours[], from: Date, to: Date, minutes: number
   return starts;
 }
 
+// Answers `409 CONFLICT` when someone accepts an invitation with it (#179).
+const DEMO_INVITATION_TOKEN = 'Demo-Token-'.padEnd(43, '0');
+
 // Accounts of the admin page (#177): the signed-in admin, the practice team, two doctors (one
 // deactivated) and 22 patients, so the paging and the filters have something to do.
 type MockUser = {
@@ -349,8 +352,13 @@ export function mockApi(): Plugin {
     return { items: items.slice(offset, offset + limit), limit, offset, total: items.length };
   };
 
+  // Accounts made by accepting an invitation (#179) survive a session switch, like the open invitations
+  // (their tokens and addresses), so the admin page can show them afterwards.
+  const acceptedUsers: MockUser[] = [];
   let users: MockUser[] = seedUsers();
   const invitedEmails = new Set<string>();
+  // Open invitations by token (A16, A02): a token is single use, like the backend's.
+  const invitationTokens = new Map<string, { email: string; role: Role }>();
   let auditEvents: MockAuditEvent[] = seedAuditEvents();
   // What the admin does in the mock shows up in the log at once.
   const audit = (action: string, targetUserId?: string) =>
@@ -393,8 +401,7 @@ export function mockApi(): Plugin {
         session = SESSIONS[value] ?? null;
         appointments = seedAppointments(settings.appointmentMinutes);
         takenByOthers.clear();
-        users = seedUsers();
-        invitedEmails.clear();
+        users = [...seedUsers(), ...acceptedUsers];
         auditEvents = seedAuditEvents();
         hours = {};
         absences = seedAbsences();
@@ -684,14 +691,16 @@ export function mockApi(): Plugin {
               sendJson(res, 409, apiError('CONFLICT', 'Exists.'));
             } else {
               invitedEmails.add(email);
+              const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
+                'base64url',
+              );
+              invitationTokens.set(token, { email, role: body.role as Role });
               audit('INVITATION_CREATED');
               sendJson(res, 201, {
                 id: crypto.randomUUID(),
                 email,
                 role: body.role,
-                token: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
-                  'base64url',
-                ),
+                token,
                 expiresAt: new Date(Date.now() + 72 * HOUR).toISOString(),
               });
             }
@@ -851,6 +860,40 @@ export function mockApi(): Plugin {
                 code: `${chars.slice(0, 5).join('')}-${chars.slice(5).join('')}`,
                 expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
               });
+            }
+            return;
+          }
+
+          // Accepting an invitation (A02, #179): the token of an invitation made on the admin page works
+          // once (any other, and a used one, answers the same `400 INVALID_INVITATION`); the fixed
+          // `DEMO_INVITATION_TOKEN` answers `409 CONFLICT` (the address got an account meanwhile); a new
+          // password under 12 characters is `422`, `passwordpassword` `422 PASSWORD_TOO_COMMON`.
+          case 'POST /v1/auth/invitations/accept': {
+            const body = (await readJson(req)) as Record<string, string>;
+            const invitation = invitationTokens.get(body.token ?? '');
+            if (session?.user) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if ([...(body.password ?? '')].length < 12) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (body.password === 'passwordpassword') {
+              sendJson(res, 422, apiError('PASSWORD_TOO_COMMON', 'Too common.'));
+            } else if (body.token === DEMO_INVITATION_TOKEN) {
+              sendJson(res, 409, apiError('CONFLICT', 'The address has an account.'));
+            } else if (!invitation) {
+              sendJson(res, 400, apiError('INVALID_INVITATION', 'Invalid token.'));
+            } else {
+              invitationTokens.delete(body.token ?? '');
+              const account: MockUser = {
+                id: crypto.randomUUID(),
+                email: invitation.email,
+                role: invitation.role,
+                isActive: true,
+                mfaEnabled: false,
+                createdAt: new Date().toISOString(),
+              };
+              acceptedUsers.push(account);
+              users.push(account);
+              sendEmpty(res, 201);
             }
             return;
           }
