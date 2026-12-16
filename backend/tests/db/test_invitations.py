@@ -603,12 +603,14 @@ def test_a_malformed_token_is_422_and_does_not_count(
 
 
 def test_accepting_while_the_email_is_invited_again_never_deadlocks(
-    admin_client: TestClient, guest: TestClient, db_engine: Engine
+    admin_client: TestClient, guest: TestClient, db_engine: Engine, ip: str
 ) -> None:
     """Acceptance locks the inviter, then the invitation, like a new invitation (the admins, then
     the e-mail's invitations): either the account wins and the new invitation is `409`, or the
-    new invitation wins and the old token is `400`; never a deadlock (`500`)."""
+    new invitation wins and the old token is `400`; never a deadlock (`500`). Every `400` counts
+    against the IP limit, so each round starts after the lockout window."""
     for _ in range(20):
+        move_counter_back(db_engine, ip, LOCKOUT, RateLimitScope.INVITATION_ACCEPTANCE_IP)
         invitation = invited(admin_client)
 
         accepted, again = together(
