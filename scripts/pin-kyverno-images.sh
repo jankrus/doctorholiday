@@ -13,7 +13,8 @@
 # Fails (exit 1, nothing written) if an image of the manifest has no pinned digest or the tag is not
 # KYVERNO_VERSION, so a new release cannot slip an image through by tag. Used by
 # scripts/k8s-admission.sh as the filter of scripts/k8s-apply-pinned.sh, after the checksum of the
-# downloaded manifest was verified.
+# downloaded manifest was verified. Runs with bash 3.2 (macOS /bin/bash), like the other cluster
+# scripts.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -24,7 +25,11 @@ input="$(cat)"
 missing=0
 expressions=()
 # Every `image:` line with a value; the CRDs also have `image:` keys without one (schemas).
-mapfile -t images < <(sed -n 's/^ *image: *"\{0,1\}\([^" ]\{1,\}\)"\{0,1\} *$/\1/p' <<< "$input" | sort -u)
+# A read loop, not `mapfile`: that needs bash 4, and macOS ships bash 3.2 as /bin/bash.
+images=()
+while IFS= read -r line; do
+  images+=("$line")
+done < <(sed -n 's/^ *image: *"\{0,1\}\([^" ]\{1,\}\)"\{0,1\} *$/\1/p' <<< "$input" | sort -u)
 if [[ "${#images[@]}" -eq 0 ]]; then
   echo "no images found in the Kyverno manifest" >&2
   exit 1
