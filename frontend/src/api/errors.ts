@@ -16,10 +16,15 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   INVALID_MFA_CODE: 'Der Code ist ungültig oder abgelaufen. Bitte versuchen Sie es erneut.',
   MFA_REQUIRED: 'Bitte bestätigen Sie zuerst Ihre Anmeldung mit dem zweiten Faktor.',
   MFA_ALREADY_ENABLED: 'Die Zwei-Faktor-Authentifizierung ist bereits eingerichtet.',
-  REAUTHENTICATION_FAILED: 'Das Passwort ist falsch.',
   MFA_NOT_ENABLED:
     'Die Zwei-Faktor-Authentifizierung ist nicht eingerichtet. Bitte starten Sie die Einrichtung neu.',
+  // Password reset (#62): one text for every failure, as the server sends one code for all of them
+  // (unknown e-mail address, wrong, expired or used up code; BR-25), so the page says nothing more.
+  INVALID_RESET_CODE:
+    'Die E-Mail-Adresse oder der Code ist ungültig oder abgelaufen. Bitte fragen Sie in der Praxis nach einem neuen Code.',
   FORBIDDEN: 'Dazu sind Sie nicht berechtigt.',
+  // Password change, account deletion (A23, A24) and the MFA actions (#21) check the password again.
+  REAUTHENTICATION_FAILED: 'Das eingegebene Passwort ist nicht korrekt.',
   NOT_FOUND: 'Dieser Eintrag wurde nicht gefunden.',
   CONFLICT:
     'Die Daten wurden inzwischen geändert. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',

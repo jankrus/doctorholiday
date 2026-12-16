@@ -159,7 +159,7 @@ describe('MFA enrolment', () => {
     renderEnrolment(confirmed);
     await startEnrolment('Einrichtung starten', 'wrong password');
 
-    expect(await findToast()).toHaveTextContent('Das Passwort ist falsch.');
+    expect(await findToast()).toHaveTextContent('Das eingegebene Passwort ist nicht korrekt.');
     expect(screen.queryByRole('img', { name: /QR-Code/ })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Passwort')).toHaveFocus());
     expect(screen.getByLabelText('Passwort')).toHaveValue('');
