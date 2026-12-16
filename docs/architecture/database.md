@@ -63,6 +63,10 @@ The constraints are the final guard; locks make concurrent writes end in the doc
 
 No transaction waits for an earlier lock in this list while it holds a later one, so the locks cannot deadlock.
 
+**Tested** (#74): `tests/db/test_concurrent_booking.py` (5 concurrent overlapping inserts, one succeeds, the others get `TimeAlreadyBookedError`; 40 rounds without a deadlock), `tests/db/test_booking.py` (two simultaneous API bookings: one `201`, one `409`) and `tests/db/test_concurrent_schedule.py` (two simultaneous working-hours `PUT`s leave one of the two schedules in full, never a mix; a booking and an absence over the same time never both succeed: either `409 ABSENCE_HAS_APPOINTMENTS` or `409 TIME_NOT_AVAILABLE`). Without the doctor lock the last two fail. The formerly flaky `test_only_one_of_several_concurrent_overlapping_bookings_succeeds[5]` passed 50 runs in a row.
+
+**TBAC grants (`admin_access_grants_no_overlap`):** creating a grant (A19) comes with #55. It must follow the same rule: lock the admin's `users` row (`FOR NO KEY UPDATE`) before the insert, so two concurrent grants of one admin end in the business error, not in a deadlock, and add a concurrency test like the ones above.
+
 ## Rows created by the migrations
 
 Both single-row tables are filled by the migration, not by dev seed data, so a fresh cluster works without seeding:

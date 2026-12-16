@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 
-from doctorholiday.api import appointments, audit, auth, directory, health, schedule, users
+from doctorholiday.api import appointments, audit, auth, directory, health, mfa, schedule, users
 from doctorholiday.auth.dependencies import AccessDeniedError, audit_access_denied
 from doctorholiday.auth.policy import enforce_default_deny
 from doctorholiday.config import Settings
@@ -53,6 +53,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_exception_handler(AccessDeniedError, audit_access_denied)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(mfa.router)
     app.include_router(directory.router)
     app.include_router(schedule.router)
     app.include_router(appointments.router)
