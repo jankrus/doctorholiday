@@ -12,6 +12,12 @@ describe('errorMessage', () => {
     expect(text).not.toContain('internal detail');
   });
 
+  it('tells the user that the password is wrong for REAUTHENTICATION_FAILED (#65)', () => {
+    const text = errorMessage(apiError('REAUTHENTICATION_FAILED', 'internal detail'));
+    expect(text).toBe('Das eingegebene Passwort ist nicht korrekt.');
+    expect(text).not.toContain('internal detail');
+  });
+
   it('says the same for INVALID_RESET_CODE whatever the server wrote, as the server does (#62, BR-25)', () => {
     const texts = ['No such address.', 'Code expired.', 'Code used up.'].map((message) =>
       errorMessage(apiError('INVALID_RESET_CODE', message)),

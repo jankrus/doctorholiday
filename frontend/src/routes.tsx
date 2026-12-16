@@ -5,6 +5,7 @@ import { logoutAction } from './auth/logout';
 import { loadSession } from './auth/session';
 import { ToastRouteSync } from './components/Toasts';
 import { AppLayout, appLayoutLoader } from './pages/AppLayout';
+import { AccountPage, accountAction, accountLoader } from './pages/account/AccountPage';
 import { AdminPage, adminAction, adminLoader } from './pages/admin/AdminPage';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { ForgotPasswordPage, forgotPasswordAction } from './pages/auth/ForgotPasswordPage';
@@ -143,6 +144,12 @@ export const routes: RouteObject[] = [
             loader: staffRescheduleLoader,
             action: staffRescheduleAction,
             element: <StaffReschedulePage />,
+          },
+          {
+            path: 'account',
+            loader: accountLoader,
+            action: accountAction,
+            element: <AccountPage />,
           },
           {
             path: 'admin',

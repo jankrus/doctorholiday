@@ -6,10 +6,13 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { ToastProvider } from './components/Toasts';
+import { applyCspNonce } from './cspNonce';
 import { routes } from './routes';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element');
+
+applyCspNonce();
 
 const router = createBrowserRouter(routes);
 

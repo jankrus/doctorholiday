@@ -758,6 +758,40 @@ export function mockApi(): Plugin {
             sendEmpty(res, 204);
             return;
 
+          // Password change (A23): the current password "falsch" fails with 403, a new password
+          // under 12 characters is 422, "passwordpassword" is too common.
+          case 'POST /v1/auth/password': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (!session?.user) {
+              sendJson(res, 401, apiError('UNAUTHENTICATED', 'Login required.'));
+            } else if (body.currentPassword === 'falsch') {
+              sendJson(res, 403, apiError('REAUTHENTICATION_FAILED', 'Wrong password.'));
+            } else if ([...(body.newPassword ?? '')].length < 12) {
+              sendJson(res, 422, apiError('VALIDATION_ERROR', 'Invalid.'));
+            } else if (body.newPassword === 'passwordpassword') {
+              sendJson(res, 422, apiError('PASSWORD_TOO_COMMON', 'Too common.'));
+            } else {
+              sendEmpty(res, 204);
+            }
+            return;
+          }
+
+          // Deletion of the own account (A24): patients only, the password "falsch" fails with 403.
+          case 'POST /v1/auth/account/delete': {
+            const body = (await readJson(req)) as Record<string, string>;
+            if (!session?.user) {
+              sendJson(res, 401, apiError('UNAUTHENTICATED', 'Login required.'));
+            } else if (!patientSession()) {
+              sendJson(res, 403, apiError('FORBIDDEN', 'Not allowed.'));
+            } else if (body.password === 'falsch') {
+              sendJson(res, 403, apiError('REAUTHENTICATION_FAILED', 'Wrong password.'));
+            } else {
+              session = null;
+              sendEmpty(res, 204);
+            }
+            return;
+          }
+
           case 'POST /v1/auth/mfa/enroll':
             secretPending = true;
             sendJson(res, 200, {
