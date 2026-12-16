@@ -7,6 +7,7 @@ import { ToastRouteSync } from './components/Toasts';
 import { AppLayout, appLayoutLoader } from './pages/AppLayout';
 import { AccountPage, accountAction, accountLoader } from './pages/account/AccountPage';
 import { AdminPage, adminAction, adminLoader } from './pages/admin/AdminPage';
+import { AuditPage, auditLoader } from './pages/admin/AuditPage';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { ForgotPasswordPage, forgotPasswordAction } from './pages/auth/ForgotPasswordPage';
 import { LoginPage, loginAction } from './pages/auth/LoginPage';
@@ -157,6 +158,7 @@ export const routes: RouteObject[] = [
             action: adminAction,
             element: <AdminPage />,
           },
+          { path: 'admin/audit', loader: auditLoader, element: <AuditPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

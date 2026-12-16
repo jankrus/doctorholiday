@@ -138,6 +138,16 @@ describe('AdminPage', () => {
     expect(within(card('Sabine Wagner')).queryByText('Sie')).not.toBeInTheDocument();
   });
 
+  it('links each account to its log entries', async () => {
+    setup();
+    await screen.findByText('Konten 1 bis 6 von 6');
+
+    expect(screen.getByRole('link', { name: 'Protokoll: Sabine Wagner' })).toHaveAttribute(
+      'href',
+      `/admin/audit?actor=${STAFF.id}`,
+    );
+  });
+
   it('offers deactivation for active accounts and reactivation for deactivated ones', async () => {
     setup();
     await screen.findByText('Konten 1 bis 6 von 6');

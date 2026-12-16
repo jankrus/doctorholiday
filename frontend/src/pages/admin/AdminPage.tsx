@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import {
   Form,
+  Link as RouterLink,
   useActionData,
   useFetcher,
   useLoaderData,
@@ -477,6 +478,14 @@ function UserCard({ user, isMe }: { user: User; isMe: boolean }) {
         </Flex>
         <Flex gap="2" wrap="wrap">
           {PASSWORD_RESET_ENABLED && user.isActive && !isMe && <ResetCodeDialog user={user} />}
+          <Button asChild variant="soft" color="gray" size="2">
+            <RouterLink
+              to={`/admin/audit?actor=${user.id}`}
+              aria-label={`Protokoll: ${userName(user)}`}
+            >
+              Protokoll
+            </RouterLink>
+          </Button>
           {/* Never the own account (BR-16); without a second factor there is nothing to reset. */}
           {user.mfaEnabled && !isMe && <ActionDialog user={user} kind="mfaReset" isMe={isMe} />}
           {user.isActive && <ActionDialog user={user} kind="role" isMe={isMe} />}
