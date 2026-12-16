@@ -256,7 +256,7 @@ securityContext:
 
 **Nachweis.** `test_audit_events`, `test_failed_login_for_unknown_email_is_audited_without_the_email`, `test_password_change_is_audited`.
 
-**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, Rollenverweigerungen (`ACCESS_DENIED`) und die Lese-Schnittstelle für Admins sind umgesetzt. Es fehlen Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen (#100) sowie die Ereignisse der noch nicht gebauten Endpunkte für Einladungen, MFA und Passwort-Reset.
+**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, jede Berechtigungsverweigerung (`ACCESS_DENIED`: Rolle, `MFA_REQUIRED`, TBAC und das `404` objektbezogener Prüfungen, wobei fremde und unbekannte IDs unterschieden werden, #100) und die Lese-Schnittstelle für Admins sind umgesetzt. Es fehlen die Ereignisse der noch nicht gebauten Endpunkte für Einladungen, MFA und Passwort-Reset.
 
 ### SR-11 HTTP-Härtung gegen Browser-Angriffe
 
@@ -306,7 +306,6 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 | **MFA mit TOTP** (SR-09, #21) | Grundlagen vorhanden, Ablauf fehlt | Staff, Doctor und Admin haben nur ein Passwort; TOTP wäre ohnehin phishbar (Produktion: WebAuthn). |
 | **Einladungen und das Erteilen von TBAC-Freigaben** (#55) | nicht gebaut | Rollenwechsel, Deaktivieren und MFA-Reset sind gebaut (#18, mit Verwaltungsseite), aber Staff- und Doctor-Konten können nicht eingeladen werden und der Admin kann keine zeitlich begrenzte Freigabe von Termindaten erteilen. Im Cluster gibt es deshalb keine Ärztinnen und Ärzte; lokal kommen sie aus den Seed-Daten. |
 | **Passwort-Reset** (#61, #62) | Backend nicht gebaut, die Seiten sind gebaut | Die Seite „Passwort zurücksetzen“ (Link „Passwort vergessen?“ auf der Anmeldeseite) und das Ausstellen des Codes für Staff und Admin gibt es gegen den Vertrag und den Mock (#62); gegen das echte Backend antworten die Endpunkte bis #61 mit 404, deshalb sind Link, Tab und Knopf bis dahin ausgeblendet (`PASSWORD_RESET_ENABLED`). Ein vergessenes Passwort lässt sich bis dahin nicht zurücksetzen. |
-| **Audit-Log** (#100) | teilweise | Verweigerungen durch `MFA_REQUIRED`, TBAC und objektbezogene Prüfungen werden nicht erfasst; Admin-Ereignisse, Rollenverweigerungen und das Lesen des Logs sind umgesetzt. |
 | **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |
 

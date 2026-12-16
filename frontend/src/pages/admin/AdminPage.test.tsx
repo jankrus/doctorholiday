@@ -95,6 +95,10 @@ function setup(
       });
       return answers?.[`role:${account.id}`]?.() ?? Response.json({ ...account, role: 'ADMIN' });
     };
+    handlers[`POST /api/v1/users/${account.id}/mfa/reset`] = () => {
+      calls.push({ method: 'POST', path: `${account.email}/mfa/reset` });
+      return answers?.[`mfaReset:${account.id}`]?.() ?? new Response(null, { status: 204 });
+    };
     for (const action of ['deactivate', 'reactivate']) {
       handlers[`POST /api/v1/users/${account.id}/${action}`] = () => {
         calls.push({ method: 'POST', path: `${account.email}/${action}` });
@@ -132,6 +136,16 @@ describe('AdminPage', () => {
 
     expect(within(card('Praxis Administration')).getByText('Sie')).toBeVisible();
     expect(within(card('Sabine Wagner')).queryByText('Sie')).not.toBeInTheDocument();
+  });
+
+  it('links each account to its log entries', async () => {
+    setup();
+    await screen.findByText('Konten 1 bis 6 von 6');
+
+    expect(screen.getByRole('link', { name: 'Protokoll: Sabine Wagner' })).toHaveAttribute(
+      'href',
+      `/admin/audit?actor=${STAFF.id}`,
+    );
   });
 
   it('offers deactivation for active accounts and reactivation for deactivated ones', async () => {
@@ -425,6 +439,57 @@ describe('AdminPage', () => {
 
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(
         'Etwas ist schiefgelaufen.',
+      );
+      expect(within(dialog).queryByText('Server text.')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('MFA reset', () => {
+    const resetButton = (name: string) =>
+      screen.queryByRole('button', { name: `Zwei-Faktor zurücksetzen: ${name}` });
+
+    it('offers the reset only on other accounts with MFA', async () => {
+      setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+
+      expect(resetButton('Sabine Wagner')).toBeVisible();
+      expect(resetButton('Dr. Anna Berger')).toBeVisible();
+      // The own account: a stolen admin session must not replace the admin's second factor (BR-16).
+      expect(resetButton('Praxis Administration')).not.toBeInTheDocument();
+      // No second factor, nothing to reset.
+      expect(resetButton('Erika Mustermann')).not.toBeInTheDocument();
+    });
+
+    it('resets after the confirmation and reloads the list', async () => {
+      const { calls, queries } = setup();
+      await screen.findByText('Konten 1 bis 6 von 6');
+      const loads = queries.length;
+      await typing().click(resetButton('Sabine Wagner') as HTMLElement);
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText(/alle Anmeldungen werden beendet/)).toBeVisible();
+      await typing().click(within(dialog).getByRole('button', { name: 'Zurücksetzen' }));
+
+      await waitFor(() =>
+        expect(calls).toEqual([{ method: 'POST', path: `${STAFF.email}/mfa/reset` }]),
+      );
+      expect(await findToast()).toHaveTextContent(
+        'Der zweite Faktor wurde zurückgesetzt. Die Person ist abgemeldet.',
+      );
+      await waitFor(() => expect(queries.length).toBeGreaterThan(loads));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    });
+
+    it('explains a reset of an account without MFA', async () => {
+      setup('/admin', {
+        answers: { [`mfaReset:${STAFF.id}`]: () => apiError('MFA_NOT_ENABLED', 409) },
+      });
+      await screen.findByText('Konten 1 bis 6 von 6');
+      await typing().click(resetButton('Sabine Wagner') as HTMLElement);
+      const dialog = await screen.findByRole('alertdialog');
+      await typing().click(within(dialog).getByRole('button', { name: 'Zurücksetzen' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'Für dieses Konto ist kein zweiter Faktor eingerichtet. Bitte laden Sie die Seite neu.',
       );
       expect(within(dialog).queryByText('Server text.')).not.toBeInTheDocument();
     });
