@@ -121,8 +121,8 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 | Status | Alle 89 | davon gewählt (46) | davon nicht gewählt (43) |
 | :--- | :---: | :---: | :---: |
-| Umgesetzt | 35 | 25 | 10 |
-| Teilweise | 36 | 13 | 23 |
+| Umgesetzt | 42 | 32 | 10 |
+| Teilweise | 29 | 6 | 23 |
 | Nicht umgesetzt | 5 | 1 | 4 |
 | Akzeptiert | 13 | 7 | 6 |
 
@@ -252,7 +252,7 @@ securityContext:
 
 **Nachweis.** `backend/tests/db/test_mfa.py` und `backend/tests/test_mfa_units.py`; der Smoke-Test richtet für den ersten Admin MFA ein, bevor er die Rolle liest.
 
-**Lücken.** Die erste Einrichtung vertraut dem Passwort: Wer das Passwort eines Praxiskontos vor dessen Besitzer kennt, kann seine eigene App einrichten; Einladungen (#55) verkleinern dieses Fenster. TOTP ist in Echtzeit phishbar (Attack-Tree 1.1.2.2.1; Produktion: WebAuthn). Verliert der letzte Admin Gerät und Wiederherstellungscodes, hilft nur ein Eingriff in die Datenbank; ohne `MFA_ENCRYPTION_KEY` braucht jedes MFA-Konto einen Admin-Reset.
+**Lücken.** Die erste Einrichtung vertraut dem Passwort: Wer das Passwort eines Praxiskontos vor dessen Besitzer kennt, kann seine eigene App einrichten; Einladungen (#55) verkleinern dieses Fenster, außer beim Bootstrap-Admin (D-07) und bei der erneuten Einrichtung nach einem MFA-Reset (A25), wo das Passwort aus einem Reset-Code stammen kann (BR-25, TH-89). TOTP ist in Echtzeit phishbar (Attack-Tree 1.1.2.2.1; Produktion: WebAuthn). Verliert der letzte Admin Gerät und Wiederherstellungscodes, hilft nur ein Eingriff in die Datenbank; ohne `MFA_ENCRYPTION_KEY` braucht jedes MFA-Konto einen Admin-Reset.
 
 ### SR-10 Sicherheits-Audit-Log
 
