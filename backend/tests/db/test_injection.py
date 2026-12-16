@@ -300,22 +300,84 @@ def test_the_practice_name_is_data(
 
 
 # ---------- Identifiers in paths and in the query ----------
+#
+# Each sweep calls the operation as a role that the contract allows and sends a valid request in
+# every other respect, so that the identifier or the parameter under test is the only thing that
+# can be wrong. A baseline test proves that: a valid value is not refused for another reason.
+
+# A valid body for the operations with an identifier in the path that take one.
+VALID_BODIES: dict[tuple[str, str], dict[str, Any]] = {
+    ("POST", "/api/v1/appointments/{id}/reschedule"): {"startsAt": "2030-01-07T08:00:00Z"},
+    ("PUT", "/api/v1/doctors/{id}/working-hours"): {"entries": []},
+    ("PATCH", "/api/v1/users/{id}/role"): {"role": "STAFF"},
+}
+REQUIRED_QUERY_VALUES = {"from": "2030-01-07T00:00:00Z", "to": "2030-01-08T00:00:00Z"}
 
 
-def _id_routes(app: FastAPI) -> list[tuple[str, str]]:
-    # Routes of included routers as they are served (`app.routes` holds only wrappers for them).
-    routes = []
+def _served(app: FastAPI) -> set[tuple[str, str]]:
+    """(method, path template) of the routes as served (`app.routes` holds only wrappers)."""
+    served = set()
     for context in iter_route_contexts(app.routes):
         route = context.original_route
-        if isinstance(route, APIRoute) and "{" in route.path and route.path.startswith("/api/"):
-            for method in sorted((route.methods or set()) - {"HEAD", "OPTIONS"}):
-                routes.append((method, route.path))
-    return routes
+        if isinstance(route, APIRoute) and route.path.startswith("/api/"):
+            for method in (route.methods or set()) - {"HEAD", "OPTIONS"}:
+                served.add((method, route.path))
+    return served
 
 
-def test_there_are_routes_with_identifiers(api_app: FastAPI) -> None:
-    # The sweep below must not become empty by accident.
-    assert len(_id_routes(api_app)) >= 8
+def _first_role(operation: dict[str, Any]) -> Role:
+    return Role(next(role for role in operation["x-roles"] if role != "ANONYMOUS"))
+
+
+def _id_operations(app: FastAPI) -> list[tuple[str, str, Role]]:
+    """(method, path template, a role that may call it) of the served operations with an id."""
+    served = _served(app)
+    return [
+        (method.upper(), path, _first_role(operation))
+        for method, path, operation in contract.operations()
+        if "{" in path and (method.upper(), path) in served
+    ]
+
+
+def _call(
+    clients: dict[Role, Any], factory: Any, maker: Any, role: Role, method: str, url: str, body: Any
+) -> Response:
+    if role not in clients:
+        clients[role] = factory(maker(role))
+    return clients[role].request(method, url, **({} if body is None else {"json": body}))
+
+
+def test_the_identifier_sweep_covers_the_operations_it_should(api_app: FastAPI) -> None:
+    operations = _id_operations(api_app)
+
+    assert len(operations) >= 7
+    # Every operation with a body has a valid one, or the sweep would test the body, not the id.
+    for method, path, _ in operations:
+        if method in ("POST", "PUT", "PATCH"):
+            declared = contract.spec()["paths"][path][method.lower()].get("requestBody")
+            assert (method, path) in VALID_BODIES or declared is None, (
+                f"no valid body for {method} {path}"
+            )
+
+
+def test_a_valid_but_unknown_identifier_is_a_plain_404_in_every_sweep_route(
+    api_app: FastAPI, client_as: ClientFactory, make_committed_user: UserFactory
+) -> None:
+    """The baseline: role and body are fine and the id is a valid UUID, so only the object is gone."""
+    clients: dict[Role, Any] = {}
+    for method, template, role in _id_operations(api_app):
+        url = re.sub(r"\{[^}]+\}", str(uuid.uuid4()), template)
+        response = _call(
+            clients,
+            client_as,
+            make_committed_user,
+            role,
+            method,
+            url,
+            VALID_BODIES.get((method, template)),
+        )
+
+        assert response.status_code == 404, f"{method} {template}: {response.status_code}"
 
 
 @pytest.mark.parametrize("name", PAYLOAD_IDS)
@@ -323,35 +385,71 @@ def test_no_payload_is_a_valid_identifier_in_a_path(
     api_app: FastAPI, client_as: ClientFactory, make_committed_user: UserFactory, name: str
 ) -> None:
     payload = PAYLOADS[name]
-    admin = client_as(make_committed_user(Role.ADMIN))
+    # A payload with a slash is routed nowhere (404); every other one is not a UUID (422). Neither
+    # is a match: if a path parameter became a plain string, the answer would be a 404 (object).
+    expected = 404 if "/" in payload else 422
+    clients: dict[Role, Any] = {}
 
-    for method, template in _id_routes(api_app):
+    for method, template, role in _id_operations(api_app):
         url = re.sub(r"\{[^}]+\}", quote(payload, safe=""), template)
-        body = {"json": {}} if method in ("POST", "PUT", "PATCH") else {}
-        response = admin.request(method, url, **body)
+        response = _call(
+            clients,
+            client_as,
+            make_committed_user,
+            role,
+            method,
+            url,
+            VALID_BODIES.get((method, template)),
+        )
 
         assert_safe(response, payload)
-        assert response.status_code in (400, 403, 404, 405, 415, 422), f"{method} {template}"
+        assert response.status_code == expected, f"{method} {template}: {response.status_code}"
 
 
-def _query_parameters() -> list[tuple[str, str, Role]]:
-    """(path, parameter, a role that may call the operation) of every query parameter."""
+def _query_operations() -> list[tuple[str, Role, dict[str, str], list[str]]]:
+    """(path, a role that may call it, required parameters with valid values, every parameter)."""
     shared = contract.spec()["components"].get("parameters", {})
     found = []
     for method, path, operation in contract.operations():
-        if method != "get":
+        if method != "get" or "{" in path:
             continue
+        required: dict[str, str] = {}
+        names: list[str] = []
         for parameter in operation.get("parameters", []):
             if "$ref" in parameter:
                 parameter = shared[parameter["$ref"].split("/")[-1]]
-            if parameter.get("in") == "query":
-                roles = [r for r in operation.get("x-roles", []) if r != "ANONYMOUS"]
-                found.append((path, parameter["name"], Role(roles[0])))
+            if parameter.get("in") != "query":
+                continue
+            names.append(parameter["name"])
+            if parameter.get("required"):
+                # A new required parameter needs a valid value here, or the baseline test fails.
+                required[parameter["name"]] = REQUIRED_QUERY_VALUES[parameter["name"]]
+        if names:
+            found.append((path, _first_role(operation), required, names))
     return found
 
 
-def test_there_are_query_parameters_in_the_contract() -> None:
-    assert len(_query_parameters()) >= 8
+def test_the_query_sweep_covers_the_parameters_of_the_contract() -> None:
+    assert sum(len(names) for _, _, _, names in _query_operations()) >= 20
+
+
+def test_the_required_parameters_alone_make_a_valid_request(
+    client_as: ClientFactory, make_committed_user: UserFactory
+) -> None:
+    """The baseline: with valid values for the required parameters the answer is 200."""
+    clients: dict[Role, Any] = {}
+    for path, role, required, _ in _query_operations():
+        response = _call(
+            clients,
+            client_as,
+            make_committed_user,
+            role,
+            "GET",
+            path + "?" + "&".join(f"{k}={quote(v)}" for k, v in required.items()),
+            None,
+        )
+
+        assert response.status_code == 200, f"GET {path}: {response.status_code}"
 
 
 @pytest.mark.parametrize("name", PAYLOAD_IDS)
@@ -361,14 +459,14 @@ def test_no_payload_is_a_valid_query_value(
     payload = PAYLOADS[name]
     clients: dict[Role, Any] = {}
 
-    for template, parameter, role in _query_parameters():
-        if "{" in template:
-            continue  # the identifiers of these paths are swept above
-        # A role that may call the operation, so that the parameter is judged, not the caller.
-        if role not in clients:
-            clients[role] = client_as(make_committed_user(role))
-        response = clients[role].get(template, params={parameter: payload})
+    for path, role, required, names in _query_operations():
+        for parameter in names:
+            # The other required parameters are valid, so the one under test is the only wrong one.
+            params = {**required, parameter: payload}
+            if role not in clients:
+                clients[role] = client_as(make_committed_user(role))
+            response = clients[role].get(path, params=params)
 
-        assert_safe(response, payload)
-        # Every query parameter of the contract is typed (identifier, enumeration, date or number).
-        assert response.status_code in (400, 422), f"GET {template}?{parameter}"
+            assert_safe(response, payload)
+            # Every query parameter of the contract is typed (id, enumeration, date or number).
+            assert response.status_code == 422, f"GET {path}?{parameter}: {response.status_code}"
