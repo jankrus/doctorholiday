@@ -363,7 +363,7 @@ def test_the_identifier_sweep_covers_the_operations_it_should(api_app: FastAPI) 
 def test_a_valid_but_unknown_identifier_is_a_plain_404_in_every_sweep_route(
     api_app: FastAPI, client_as: ClientFactory, make_committed_user: UserFactory
 ) -> None:
-    """The baseline: role and body are fine and the id is a valid UUID, so only the object is gone."""
+    """The baseline: role and body are fine, the id is a valid UUID, only the object is gone."""
     clients: dict[Role, Any] = {}
     for method, template, role in _id_operations(api_app):
         url = re.sub(r"\{[^}]+\}", str(uuid.uuid4()), template)
