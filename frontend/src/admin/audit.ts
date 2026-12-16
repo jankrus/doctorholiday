@@ -54,6 +54,14 @@ const ACTIONS = Object.keys(AUDIT_ACTION_LABEL) as AuditAction[];
 const OUTCOMES = Object.keys(AUDIT_OUTCOME_LABEL) as AuditOutcome[];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * A practice day the log can be filtered by: a real `YYYY-MM-DD` from 1900 on. Years 0-99 would turn
+ * into 19xx in `Date.UTC`, and a date field reports them while a year is still being typed (0002, 0020).
+ */
+export function isAuditDay(value: string): boolean {
+  return isDateKey(value) && value >= '1900-01-01';
+}
+
 /** `from` and `to` are practice days (`YYYY-MM-DD`), both included. */
 export type AuditFilter = {
   action?: AuditAction;
@@ -76,8 +84,8 @@ export function auditFilterFromSearch(params: URLSearchParams): AuditFilter {
     action: ACTIONS.find((candidate) => candidate === action),
     outcome: OUTCOMES.find((candidate) => candidate === outcome),
     actor: UUID.test(actor) ? actor : undefined,
-    from: isDateKey(from) ? from : undefined,
-    to: isDateKey(to) ? to : undefined,
+    from: isAuditDay(from) ? from : undefined,
+    to: isAuditDay(to) ? to : undefined,
     offset: Number.isSafeInteger(offset) && offset > 0 && offset <= MAX_AUDIT_OFFSET ? offset : 0,
   };
 }

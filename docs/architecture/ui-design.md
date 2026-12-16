@@ -365,7 +365,8 @@ effort, including older people and people who are unwell. Code, comments and doc
    `ADMIN`. Filters in the query string: action, outcome, person (`actor`, set by the link from an account and
    removable) and a range of practice days (`from` and `to` both included; sent as UTC bounds, `to` as the start of
    the next day because the contract's `to` is exclusive). A range that ends before it starts is explained at the
-   field and not sent. 20 entries per page; "Weiter" stops at the contract's maximum offset of 10 000 with the hint to
+   field and not sent. A typed date counts only once it is complete (from 1900 on): a date field reports the year
+   digit by digit (0002, 0020, …), and those must not become filters; leaving a field empty removes its filter. 20 entries per page; "Weiter" stops at the contract's maximum offset of 10 000 with the hint to
    narrow the days. The log holds IDs, not names: a person and a target show as type and the last 8 characters of the
    ID ("Konto 3f9c2a1b"), the own entries as "Sie", an anonymous request as "Unbekannt".
 8. **Done, `/account` (#65)**: every role sees its e-mail address, name and role, and the state of the two-factor

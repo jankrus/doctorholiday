@@ -1,4 +1,5 @@
 import { Badge, Button, Card, Flex, IconButton, Select, Text, TextField } from '@radix-ui/themes';
+import { useState } from 'react';
 import { useLoaderData, useSearchParams, type LoaderFunctionArgs } from 'react-router';
 import {
   AUDIT_ACTION_LABEL,
@@ -9,6 +10,7 @@ import {
   auditRangeError,
   describeTarget,
   fetchAuditEvents,
+  isAuditDay,
   shortId,
   type AuditAction,
   type AuditEvent,
@@ -136,28 +138,13 @@ export function AuditPage() {
             </Select.Content>
           </Select.Root>
         </Flex>
-        <FormField label="Von">
-          {(control) => (
-            <TextField.Root
-              {...control}
-              type="date"
-              size="3"
-              value={filter.from ?? ''}
-              onChange={(event) => change({ from: event.target.value || undefined })}
-            />
-          )}
-        </FormField>
-        <FormField label="Bis" error={data.rangeError}>
-          {(control) => (
-            <TextField.Root
-              {...control}
-              type="date"
-              size="3"
-              value={filter.to ?? ''}
-              onChange={(event) => change({ to: event.target.value || undefined })}
-            />
-          )}
-        </FormField>
+        <DateFilter label="Von" value={filter.from} onCommit={(from) => change({ from })} />
+        <DateFilter
+          label="Bis"
+          value={filter.to}
+          error={data.rangeError}
+          onCommit={(to) => change({ to })}
+        />
       </Flex>
 
       {filter.actor && (
@@ -234,6 +221,54 @@ export function AuditPage() {
   );
 }
 
+/**
+ * A day of the range. While a date is typed, the field reports nothing until day, month and year are
+ * there, and then a year that grows digit by digit (0002, 0020, 0202, 2026). The field keeps what is
+ * typed and changes the query only for a complete day; leaving it empty removes the filter.
+ */
+function DateFilter({
+  label,
+  value,
+  error,
+  onCommit,
+}: {
+  label: string;
+  value: string | undefined;
+  error?: string;
+  onCommit: (day: string | undefined) => void;
+}) {
+  const [draft, setDraft] = useState(value ?? '');
+  // A new value from the query (another filter, back button) replaces the draft; set while
+  // rendering, not in an effect, which would render twice.
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    setDraft(value ?? '');
+  }
+
+  return (
+    <FormField label={label} error={error}>
+      {(control) => (
+        <TextField.Root
+          {...control}
+          type="date"
+          size="3"
+          min="1900-01-01"
+          value={draft}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDraft(next);
+            if (isAuditDay(next) && next !== value) onCommit(next);
+          }}
+          onBlur={() => {
+            if (!draft && value) onCommit(undefined);
+          }}
+        />
+      )}
+    </FormField>
+  );
+}
+
 function EventCard({ event, meId }: { event: AuditEvent; meId: string }) {
   const actor = !event.actorId
     ? 'Unbekannt'
@@ -256,11 +291,11 @@ function EventCard({ event, meId }: { event: AuditEvent; meId: string }) {
           <Text as="span" size="2" color="gray">
             {formatDateTime(event.timestamp)}
           </Text>
-          <Text as="span" size="2" color="gray">
+          <Text as="span" size="2" color="gray" title={event.actorId}>
             Durch: {actor}
           </Text>
           {target && (
-            <Text as="span" size="2" color="gray">
+            <Text as="span" size="2" color="gray" title={event.target}>
               Betrifft: {target}
             </Text>
           )}

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Role } from '../../api/client';
@@ -125,6 +125,56 @@ describe('AuditPage', () => {
     await waitFor(() => expect(router.state.location.search).toBe('?action=ROLE_CHANGED'));
     await waitFor(() => expect(queries.at(-1)?.get('action')).toBe('ROLE_CHANGED'));
     expect(queries.at(-1)?.get('offset')).toBe('0');
+  });
+
+  it('shows the full IDs as title text', async () => {
+    setup();
+    await screen.findByText('Einträge 1 bis 3 von 3');
+
+    const [, , third] = rows();
+    expect(within(third as HTMLElement).getByText(/Durch: Konto 00000011/)).toHaveAttribute(
+      'title',
+      STAFF,
+    );
+    expect(within(third as HTMLElement).getByText(/Betrifft: Konto 00000011/)).toHaveAttribute(
+      'title',
+      `user:${STAFF}`,
+    );
+  });
+
+  it('applies a typed date only once it is complete, keeping what was typed meanwhile', async () => {
+    const { router, queries } = setup();
+    await screen.findByText('Einträge 1 bis 3 von 3');
+    const from = screen.getByLabelText('Von');
+
+    // What Chrome reports while "01122026" is typed: nothing until the year has a digit, then the
+    // year grows from 0002 to 2026.
+    for (const value of ['', '0002-12-01', '0020-12-01', '0202-12-01']) {
+      fireEvent.change(from, { target: { value } });
+      expect(from).toHaveValue(value);
+    }
+    expect(router.state.location.search).toBe('');
+    fireEvent.change(from, { target: { value: '2026-12-01' } });
+
+    await waitFor(() => expect(router.state.location.search).toBe('?from=2026-12-01'));
+    await waitFor(() => expect(queries.at(-1)?.get('from')).toBe('2026-11-30T23:00:00.000Z'));
+    expect(queries.filter((query) => query.has('from'))).toHaveLength(1);
+    expect(from).toHaveValue('2026-12-01');
+  });
+
+  it('removes a date filter once the field is left empty', async () => {
+    const { router } = setup('/admin/audit?from=2026-11-10');
+    await screen.findByText('Einträge 1 bis 3 von 3');
+    const from = screen.getByLabelText('Von');
+    expect(from).toHaveValue('2026-11-10');
+
+    // An incomplete date reads as empty too, so emptiness alone does not remove the filter.
+    fireEvent.change(from, { target: { value: '' } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.state.location.search).toBe('?from=2026-11-10');
+    fireEvent.blur(from);
+
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
   it('does not send a range that ends before it starts', async () => {

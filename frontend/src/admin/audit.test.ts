@@ -54,6 +54,11 @@ describe('auditFilterFromSearch', () => {
     );
   });
 
+  it.each(['0002-12-01', '0050-01-01', '1899-12-31'])('drops a day before 1900: %s', (from) => {
+    // Years 0-99 would turn into 19xx in Date.UTC; nothing in the log is that old anyway.
+    expect(auditFilterFromSearch(new URLSearchParams({ from })).from).toBeUndefined();
+  });
+
   it.each(['-5', '20000', '1.5', 'x'])('falls back to the first page for offset %s', (offset) => {
     expect(auditFilterFromSearch(new URLSearchParams({ offset })).offset).toBe(0);
   });
