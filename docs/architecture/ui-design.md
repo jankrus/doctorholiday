@@ -289,7 +289,7 @@ after a cancellation.
 
 | Rule                                                                                                      | Reason                                                                                                                                                                                                                                                                   |
 | :-------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Styles live in CSS files using theme tokens; no `style` attributes, no CSS-in-JS.                         | Keeps a strict `style-src` CSP possible (#27).                                                                                                                                                                                                                           |
+| Styles live in CSS files using theme tokens; no `style` attributes, no CSS-in-JS.                         | Keeps a strict `style-src` CSP possible (#27). The three `<style>` elements that Radix adds at run time (scroll lock, ScrollArea, Select viewport) are allowed by a per-response nonce and two hashes, not by `'unsafe-inline'`.                                                                |
 | No external fonts, images, icons or scripts.                                                              | CSP `default-src 'self'`, no tracking by third parties, GDPR.                                                                                                                                                                                                            |
 | User-facing error texts come from a fixed local map (`api/errors.ts`), never from the server's `message`. | Server details cannot leak into the UI (ADR-004).                                                                                                                                                                                                                        |
 | Login shows one generic error for every failure.                                                          | Does not reveal whether an account exists (BR-03).                                                                                                                                                                                                                       |
@@ -354,7 +354,16 @@ effort, including older people and people who are unwell. Code, comments and doc
    never goes into a URL. A patient account offers the role change too, because the refusal
    (`ROLE_CHANGE_NOT_ALLOWED`) is the backend's decision and its message teaches the admin that practice accounts come
    from invitations. Not built: MFA reset of another account and the audit log view (both optional in #26).
-7. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+7. **Done, `/account` (#65)**: every role sees its e-mail address, name and role, and the state of the two-factor
+   sign-in ("aktiv" or "nicht eingerichtet"; practice roles are told it is mandatory and cannot be turned off).
+   **Change password** (A23) takes the current password, the new one and a repeat with the same length hint as the
+   registration; a saved change empties the fields and says that all other sessions ended (BR-15), and the errors are
+   toasts from the fixed map (`REAUTHENTICATION_FAILED` has its own text). **Delete the account** (A24) is shown to
+   patients only: it explains the consequences, asks for the password in an `AlertDialog` that shows its own error
+   (a toast would be inert behind the modal) and ends at `/login` with a notice. Linked from the account menu in the
+   header ("Mein Konto"). Not built: setting up the second factor later (a patient who declined the offer); it needs the
+   MFA endpoints of the backend (#21), and the section says so instead of offering a button that cannot work.
+8. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in

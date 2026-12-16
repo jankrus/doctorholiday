@@ -90,9 +90,9 @@ Read only from environment variables and validated at startup (`src/doctorholida
 | `LOGIN_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked e-mail or IP gets `429` |
 | `REGISTRATION_MAX_PER_IP` | no (10) | 1-1000; registrations per client IP within the window before it is locked |
 | `REGISTRATION_WINDOW_MINUTES` | no (60) | 1-1440; how long registrations are counted, and how long a locked IP gets `429` |
-| `REAUTH_MAX_FAILURES_PER_USER` | no (5) | 1-100; wrong current passwords per user at password change within the window before it is locked |
+| `REAUTH_MAX_FAILURES_PER_USER` | no (5) | 1-100; wrong passwords per user at password change and account deletion together (one counter) within the window before it is locked |
 | `REAUTH_WINDOW_MINUTES` | no (15) | 1-1440; how long wrong current passwords are counted |
-| `REAUTH_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked user gets `429` for password changes |
+| `REAUTH_LOCKOUT_MINUTES` | no (15) | 1-1440; how long a locked user gets `429` for password changes and account deletion |
 
 There is no session signing key: session tokens are random and only their SHA-256 hash is stored, and CSRF protection is an `Origin` / `Sec-Fetch-Site` check, so nothing is signed (#59). A required secret needs a documented consumer (`MFA_ENCRYPTION_KEY`: TOTP secrets, #21; `DATABASE_URL`: the database).
 
