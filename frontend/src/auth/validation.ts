@@ -44,18 +44,11 @@ export function validateRegistration(
     errors.displayName = 'Spitze Klammern (< >) sind nicht erlaubt.';
   }
 
-  if (!input.email) {
-    errors.email = 'Bitte geben Sie Ihre E-Mail-Adresse ein.';
-  } else if (input.email.length > EMAIL_MAX_LENGTH || !/^[^\s@]+@[^\s@]+$/.test(input.email)) {
-    errors.email = 'Bitte geben Sie eine gültige E-Mail-Adresse ein.';
-  }
+  const emailProblem = emailError(input.email, 'Bitte geben Sie Ihre E-Mail-Adresse ein.');
+  if (emailProblem) errors.email = emailProblem;
 
-  const length = passwordLength(input.password);
-  if (length < PASSWORD_MIN_LENGTH) {
-    errors.password = `Bitte verwenden Sie mindestens ${PASSWORD_MIN_LENGTH} Zeichen.`;
-  } else if (length > PASSWORD_MAX_LENGTH) {
-    errors.password = `Bitte verwenden Sie höchstens ${PASSWORD_MAX_LENGTH} Zeichen.`;
-  }
+  const passwordProblem = newPasswordError(input.password);
+  if (passwordProblem) errors.password = passwordProblem;
 
   if (input.confirmPassword !== input.password) {
     errors.confirmPassword = 'Die Passwörter stimmen nicht überein.';
@@ -91,6 +84,66 @@ export function validatePasswordChange(
     errors.confirmPassword = 'Die Passwörter stimmen nicht überein.';
   }
 
+  return Object.keys(errors).length > 0 ? errors : null;
+}
+
+/** Why an e-mail address cannot be sent, or `undefined`; `empty` names who the address belongs to. */
+export function emailError(email: string, empty: string): string | undefined {
+  if (!email) return empty;
+  if (email.length > EMAIL_MAX_LENGTH || !/^[^\s@]+@[^\s@]+$/.test(email)) {
+    return 'Bitte geben Sie eine gültige E-Mail-Adresse ein.';
+  }
+  return undefined;
+}
+
+/** Why a new password is refused locally (BR-01), or `undefined`. */
+export function newPasswordError(password: string): string | undefined {
+  const length = passwordLength(password);
+  if (length < PASSWORD_MIN_LENGTH) {
+    return `Bitte verwenden Sie mindestens ${PASSWORD_MIN_LENGTH} Zeichen.`;
+  }
+  if (length > PASSWORD_MAX_LENGTH) {
+    return `Bitte verwenden Sie höchstens ${PASSWORD_MAX_LENGTH} Zeichen.`;
+  }
+  return undefined;
+}
+
+// A password reset code (BR-25) has the shape of a recovery code: 10 base32 characters, `xxxxx-xxxxx`.
+const RESET_CODE = /^[a-z2-7]{5}-[a-z2-7]{5}$/;
+
+/** What a person typed or pasted, brought into the shape of the code: no blanks, lower case, with the dash. */
+export function normalizeResetCode(value: string): string {
+  const compact = value.replace(/\s+/g, '').toLowerCase();
+  return /^[a-z2-7]{10}$/.test(compact) ? `${compact.slice(0, 5)}-${compact.slice(5)}` : compact;
+}
+
+export function resetCodeError(code: string): string | undefined {
+  return RESET_CODE.test(code)
+    ? undefined
+    : 'Bitte geben Sie den Code im Format xxxxx-xxxxx ein, wie ihn die Praxis genannt hat.';
+}
+
+export type PasswordResetInput = {
+  email: string;
+  code: string;
+  password: string;
+  confirmPassword: string;
+};
+
+/** Field errors of the reset form in form order, or `null` if it may be sent. */
+export function validatePasswordReset(
+  input: PasswordResetInput,
+): FieldErrors<keyof PasswordResetInput> | null {
+  const errors: FieldErrors<keyof PasswordResetInput> = {};
+  const emailProblem = emailError(input.email, 'Bitte geben Sie Ihre E-Mail-Adresse ein.');
+  if (emailProblem) errors.email = emailProblem;
+  const codeProblem = resetCodeError(input.code);
+  if (codeProblem) errors.code = codeProblem;
+  const passwordProblem = newPasswordError(input.password);
+  if (passwordProblem) errors.password = passwordProblem;
+  if (input.confirmPassword !== input.password) {
+    errors.confirmPassword = 'Die Passwörter stimmen nicht überein.';
+  }
   return Object.keys(errors).length > 0 ? errors : null;
 }
 

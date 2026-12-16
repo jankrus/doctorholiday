@@ -363,7 +363,23 @@ effort, including older people and people who are unwell. Code, comments and doc
    (a toast would be inert behind the modal) and ends at `/login` with a notice. Linked from the account menu in the
    header ("Mein Konto"). Not built: setting up the second factor later (a patient who declined the offer); it needs the
    MFA endpoints of the backend (#21), and the section says so instead of offering a button that cannot work.
-8. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
+8. **Done, the password reset screens (#62)**: the public page `/forgot-password` ("Passwort zurücksetzen", linked
+   from the login page as "Passwort vergessen?") takes the e-mail address, the code `xxxxx-xxxxx` and a new password
+   with the hints of the registration; it brings the code into shape (blanks, capitals, a missing dash), shows one text
+   for every `400 INVALID_RESET_CODE` and never what the server wrote, handles `429`, and leads to the login page
+   without logging in. The code and the password live in the form data of one request: not in the URL, not in storage,
+   not in the action's result. A code is issued (A34) in two places, both showing it **once** (`ResetCodeNotice`: the
+   code, its expiry, a copy button, "Code ausblenden"; never in a toast): `/staff/reset-codes` for `STAFF` (an e-mail
+   field and nothing else, no patient search; a `404` says "kein passendes Patientenkonto" for an unknown address and
+   for one that is not a patient) and a dialog "Passwort-Code" on every other active account in the admin list. The
+   page's result is gone with the page; the dialog resets its fetcher once it has closed. While a code is being
+   issued the dialog cannot be closed (Escape and "Abbrechen" do nothing), and on the staff page the button is off
+   and the field read-only while a code is shown (a second submit would make the code already read out invalid).
+   The backend (#61) is not built, so the screens are checked against the contract and the mock, and the three ways
+   in (the link on the login page, the staff tab and the admin button) are switched off by
+   `PASSWORD_RESET_ENABLED` in `src/features.ts` until #61 is merged: otherwise every address would be reported as
+   "kein passendes Patientenkonto".
+9. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
    checking the brand panel.
 
 Open questions for review: wording of the brand claim and highlights, and whether the name field belongs in
