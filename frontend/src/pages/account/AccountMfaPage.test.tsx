@@ -105,6 +105,71 @@ describe('MFA setup on the account page', () => {
     expect(screen.queryByRole('list', { name: 'Wiederherstellungscodes' })).toBeNull();
   });
 
+  describe('leaving while the recovery codes are shown', () => {
+    /** The page with the ten codes, not yet saved: MFA is on, and the codes appear only now. */
+    async function showCodes() {
+      const result = setup(patient(false));
+      await startEnrolment();
+      await screen.findByLabelText('QR-Code für die Authenticator-App');
+      const user = await typeCode('123456');
+      await user.click(screen.getByRole('button', { name: 'Bestätigen und aktivieren' }));
+      await screen.findByRole('list', { name: 'Wiederherstellungscodes' });
+      return { ...result, user };
+    }
+
+    const headerLink = () =>
+      within(screen.getByRole('navigation', { name: 'Hauptnavigation' })).getByRole('link', {
+        name: /^Meine Termine/,
+      });
+
+    it('asks first when a header link is clicked, and the codes stay', async () => {
+      const { router, user } = await showCodes();
+      await user.click(headerLink());
+
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+        'Codes noch nicht gesichert',
+      );
+      expect(router.state.location.pathname).toBe('/account/mfa');
+      await user.click(screen.getByRole('button', { name: 'Hier bleiben' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(router.state.location.pathname).toBe('/account/mfa');
+      expect(screen.getByRole('list', { name: 'Wiederherstellungscodes' })).toBeInTheDocument();
+    });
+
+    it('lets the person leave on purpose', async () => {
+      const { router, user } = await showCodes();
+      await user.click(headerLink());
+      await user.click(await screen.findByRole('button', { name: 'Ohne Sichern verlassen' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/appointments'));
+      await waitFor(() =>
+        expect(screen.queryByRole('list', { name: 'Wiederherstellungscodes' })).toBeNull(),
+      );
+    });
+
+    it('does not ask once the codes are saved', async () => {
+      const { router, user } = await showCodes();
+      await user.click(screen.getByRole('checkbox'));
+      await user.click(headerLink());
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/appointments'));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it('warns before a reload or closing the tab, until the codes are saved', async () => {
+      const { user } = await showCodes();
+      const before = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(before);
+      expect(before.defaultPrevented).toBe(true);
+
+      await user.click(screen.getByRole('checkbox'));
+      const after = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(after);
+      expect(after.defaultPrevented).toBe(false);
+    });
+  });
+
   it('can be left before the start and goes back to the account', async () => {
     const { router, sent } = setup(patient(false));
     await userEvent.click(

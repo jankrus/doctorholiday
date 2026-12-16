@@ -1,9 +1,10 @@
-import { Box, Button, Card, Checkbox, Flex, Text, TextField } from '@radix-ui/themes';
-import { useState, type ReactNode } from 'react';
+import { AlertDialog, Box, Button, Card, Checkbox, Flex, Text, TextField } from '@radix-ui/themes';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Form,
   redirect,
   useActionData,
+  useBlocker,
   useFetcher,
   useLoaderData,
   useNavigate,
@@ -445,13 +446,61 @@ function downloadCodes(codes: string[]) {
 /**
  * Shown exactly once after the enrolment (BR-07). The codes live only in this component's state
  * and are gone once the user continues.
+ *
+ * Until the box is ticked, leaving the page asks first: the codes cannot be shown or made again,
+ * and MFA is already on. Inside the app (the account page) the header stays clickable, and the back
+ * button and a reload lose the codes too. The question is a dialog, not a hard block, so logging out
+ * still works.
  */
 function RecoveryCodes({ codes, next }: { codes: string[]; next: string }) {
   const navigate = useNavigate();
   const [saved, setSaved] = useState(false);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      !saved && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (saved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [saved]);
 
   return (
     <Flex direction="column" gap="6">
+      <AlertDialog.Root open={blocker.state === 'blocked'}>
+        <AlertDialog.Content maxWidth="480px">
+          <Flex direction="column" gap="4">
+            <AlertDialog.Title size="5" mb="0">
+              Codes noch nicht gesichert
+            </AlertDialog.Title>
+            <AlertDialog.Description size="3">
+              Die Wiederherstellungscodes werden nur jetzt angezeigt und lassen sich nicht noch
+              einmal abrufen. Wenn Sie die Seite verlassen, sind sie verloren.
+            </AlertDialog.Description>
+            <Flex direction={{ initial: 'column-reverse', xs: 'row' }} gap="3" justify="end">
+              <Button
+                type="button"
+                variant="soft"
+                color="gray"
+                size="3"
+                onClick={() => blocker.state === 'blocked' && blocker.proceed()}
+              >
+                Ohne Sichern verlassen
+              </Button>
+              <Button
+                type="button"
+                size="3"
+                autoFocus
+                onClick={() => blocker.state === 'blocked' && blocker.reset()}
+              >
+                Hier bleiben
+              </Button>
+            </Flex>
+          </Flex>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
+
       <PageHeader title="Wiederherstellungscodes sichern">
         Falls Sie keinen Zugriff auf Ihre App haben, melden Sie sich mit einem dieser Codes an.
         Jeder Code funktioniert nur einmal. Die Codes werden nur jetzt angezeigt.
