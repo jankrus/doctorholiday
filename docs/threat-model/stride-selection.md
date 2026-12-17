@@ -23,7 +23,7 @@ The numbers: 46 of the 89 threats belong to the selected categories and 43 to th
 
 ## 2. Selected categories
 
-For every selected category: threats, implementing issues, how to verify them, and the state today. *Merged* means the issue is closed on `main`; everything else is open or in review.
+For every selected category: threats, implementing issues, how to verify them, and the state today. *Merged* means the issue is closed on `main`; on 17 December 2026 every implementing issue of the three categories is merged.
 
 ### 2.1 Spoofing (S)
 
@@ -39,7 +39,7 @@ For every selected category: threats, implementing issues, how to verify them, a
 | TH-07 Impersonated developer | Pull request with review of another person, GitHub 2FA | [#48](https://github.com/jankrus/doctorholiday/issues/48) (merged), #31 | Ruleset `protect-main` (enforcement needs GitHub Pro on a private repository) | Partially (ruleset `protect-main` active; required status checks not set) |
 | TH-89 Caller poses as a patient to get a reset code | Identity check by the issuer (organisational, cannot be enforced in code); code shown once to the issuer, 15 minutes, single use, 5 attempts, per-IP limit, revoked by deactivation, password change and deletion, sessions ended, MFA data left untouched (a code alone will not pass MFA once #21 enforces it), issuer audited | [#61](https://github.com/jankrus/doctorholiday/issues/61), [#78](https://github.com/jankrus/doctorholiday/issues/78) | Integration tests of the code rules and the limit (`backend/tests/db/test_password_reset.py`); the check itself is not testable | Accepted (residual risk, brief §5e) |
 
-**Merged issues for this category:** [#24](https://github.com/jankrus/doctorholiday/issues/24) (auth screens in the frontend) and [#48](https://github.com/jankrus/doctorholiday/issues/48) (ruleset). The backend issues are not merged yet.
+**Merged issues for this category:** [#14](https://github.com/jankrus/doctorholiday/issues/14) (login and sessions), [#15](https://github.com/jankrus/doctorholiday/issues/15) (first admin), [#21](https://github.com/jankrus/doctorholiday/issues/21) (MFA), [#24](https://github.com/jankrus/doctorholiday/issues/24) (auth screens in the frontend), [#48](https://github.com/jankrus/doctorholiday/issues/48) (ruleset), [#55](https://github.com/jankrus/doctorholiday/issues/55) (invitations) and [#61](https://github.com/jankrus/doctorholiday/issues/61) (password reset).
 
 ### 2.2 Elevation of privilege (E)
 
@@ -54,7 +54,7 @@ For every selected category: threats, implementing issues, how to verify them, a
 | TH-40 Over-privileged CI token | Top-level `permissions: {}`, write rights per job only | #31 | Workflow lint: no job has broader permissions than listed | Implemented |
 | TH-16 Controller compromise | Traefik (maintained, [ADR-005](../architecture/adr/ADR-005-ingress-controller.md)) watches only the namespace `doctorholiday` through a namespaced Role, so it has no access to other namespaces' secrets; own namespace under Pod Security `restricted`, non-root, read-only filesystem, image pinned by digest | [#40](https://github.com/jankrus/doctorholiday/issues/40), [#41](https://github.com/jankrus/doctorholiday/issues/41) | `kubectl auth can-i` for the controller's ServiceAccount shows no cluster-wide secret access; manifest check for the security context | Implemented |
 
-**Merged issues for this category: none yet.** [#15](https://github.com/jankrus/doctorholiday/issues/15), [#16](https://github.com/jankrus/doctorholiday/issues/16) and the Kubernetes issues are open. The acceptance criterion "at least one merged implementation issue" is therefore open for this category (see [section 5](#5-open-points)).
+**Merged issues for this category:** [#15](https://github.com/jankrus/doctorholiday/issues/15) (first admin), [#16](https://github.com/jankrus/doctorholiday/issues/16) (authorisation), [#18](https://github.com/jankrus/doctorholiday/issues/18) (admin API), [#55](https://github.com/jankrus/doctorholiday/issues/55) (invitations and TBAC) and the Kubernetes issues #37 to #41. The acceptance criterion "at least one merged implementation issue" holds (see [section 5](#5-open-points)).
 
 ### 2.3 Information disclosure (I)
 
@@ -134,5 +134,5 @@ The three remaining categories are not implemented as dedicated, threat-driven c
 ## 5. Open points
 
 - **Merged implementation issues.** The acceptance criterion of #9 asks for at least one merged implementation issue per selected category. It holds for all three: Spoofing ([#14](https://github.com/jankrus/doctorholiday/issues/14), [#15](https://github.com/jankrus/doctorholiday/issues/15)), Elevation of privilege ([#16](https://github.com/jankrus/doctorholiday/issues/16), [#38](https://github.com/jankrus/doctorholiday/issues/38)) and Information disclosure ([#11](https://github.com/jankrus/doctorholiday/issues/11), [#23](https://github.com/jankrus/doctorholiday/issues/23), [#48](https://github.com/jankrus/doctorholiday/issues/48)).
-- **Counts and statuses** change with every merge. The states in section 2 were brought up to date on 2026-11-26 together with the *Status* column of [stride.md](stride.md); the authoritative mapping from requirement to threat, implementation, verification and evidence is the [traceability matrix](../report/traceability.md).
+- **Counts and statuses** change with every merge. The states in section 2 were brought up to date on 2026-12-17 together with the *Status* column of [stride.md](stride.md); the authoritative mapping from requirement to threat, implementation, verification and evidence is the [traceability matrix](../report/traceability.md).
 - **Presentation.** The justification in section 3 is the answer to the examiner's question why three categories were left out; it names the controls that exist anyway on purpose.
