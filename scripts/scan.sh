@@ -54,6 +54,7 @@ else
 fi
 
 # On Linux the tools run as the calling user, so the reports are not owned by root.
+# Used as ${user_args[@]+"${user_args[@]}"}: under set -u, bash 3.2 (macOS) fails on an empty array.
 user_args=()
 if [[ "$(uname -s)" == "Linux" ]]; then
   user_args=(--user "$(id -u):$(id -g)")
@@ -63,7 +64,7 @@ fi
 docker_run() {
   local image="$1"
   shift
-  docker run --rm "${user_args[@]}" -e HOME=/tmp --tmpfs /tmp:exec \
+  docker run --rm ${user_args[@]+"${user_args[@]}"} -e HOME=/tmp --tmpfs /tmp:exec \
     -v "$MOUNT:/src" -w /src "$image" "$@"
 }
 
@@ -219,7 +220,7 @@ image() {
   [[ "$ref" =~ @sha256:[0-9a-f]{64}$ ]] || { echo "not a reference by digest: $ref" >&2; exit 1; }
   mkdir -p "$REPORTS/gate"
   # The registry login (if any) is passed by name only, never on a command line.
-  docker run --rm "${user_args[@]}" -e HOME=/tmp --tmpfs /tmp:exec -e TRIVY_USERNAME -e TRIVY_PASSWORD     -v "$MOUNT:/src" -w /src "$TRIVY_IMAGE" image --image-src remote --scanners vuln     --no-progress --skip-version-check --ignorefile .trivyignore --exit-code 0     --format json --output "$REPORTS/gate/trivy-image-$component.json" "$ref"
+  docker run --rm ${user_args[@]+"${user_args[@]}"} -e HOME=/tmp --tmpfs /tmp:exec -e TRIVY_USERNAME -e TRIVY_PASSWORD     -v "$MOUNT:/src" -w /src "$TRIVY_IMAGE" image --image-src remote --scanners vuln     --no-progress --skip-version-check --ignorefile .trivyignore --exit-code 0     --format json --output "$REPORTS/gate/trivy-image-$component.json" "$ref"
   docker_run "$TRIVY_IMAGE" convert --format sarif     --output "$REPORTS/gate/trivy-image-$component.sarif" "$REPORTS/gate/trivy-image-$component.json"
   all="$(stats trivy-all "$REPORTS/gate/trivy-image-$component.json")"
   count="$(stats trivy "$REPORTS/gate/trivy-image-$component.json")"

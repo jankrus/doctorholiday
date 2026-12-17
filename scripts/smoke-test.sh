@@ -12,37 +12,30 @@
 #   3. a first account registers and logs in; on a fresh cluster (EXPECT_FIRST_ADMIN=1, set by the
 #      pipeline) it must have become ADMIN (#15). An admin must enrol MFA first (#21): the test
 #      checks that it is refused anything else before, enrols with a TOTP code and then reads the role
-#   4. a second account registers and logs in as PATIENT and can read doctors and its own appointments
-#   5. the patient cannot reach admin data, and logout ends the session
+#   4. a doctor to book with (#180): if the first account is the admin, it invites a doctor, the
+#      invitation is accepted, the doctor enrols MFA and sets working hours (Monday to Friday,
+#      08:00 to 17:00). Otherwise someone else is the admin (for example `make demo` ran first) and
+#      the test books with any doctor who has a free time in the next 14 days; without one it fails
+#   5. a second account registers and logs in as PATIENT and can read doctors and its own appointments
+#   6. the patient books the first free time (201), finds it among its appointments, and booking the
+#      same time again is refused (409 TIME_ALREADY_BOOKED); a doctor created in step 4 sees it
+#   7. the patient cannot reach admin data, and logout ends the session
 #
-# Not checked: setting a doctor's working hours and booking an appointment. Doctor accounts only
-# exist through invitations (#55), which are not implemented yet; the booking
-# flow is covered by the database tests of the backend (docs/report/deviations.md, D-11).
-#
-# Environment: EXPECT_FIRST_ADMIN=1 asserts the ADMIN role of the first account; CURL_OPTS adds curl
-# options. The self-signed certificate of the cluster is accepted (-k) on purpose.
+# The booking stays in the calendar of the doctor. Environment: EXPECT_FIRST_ADMIN=1 asserts the
+# ADMIN role of the first account; CURL_OPTS adds curl options. The self-signed certificate of the
+# cluster is accepted (-k) on purpose.
 set -uo pipefail
 
-base="${1:-https://doctorholiday.localhost}"
-host="${base#*://}"
-host="${host%%/*}"
-port=443
-[[ "$base" == http://* ]] && port=80
+# shellcheck source=scripts/lib/api.sh
+source "$(dirname "$0")/lib/api.sh"
+
 reports_dir="reports/smoke"
 mkdir -p "$reports_dir"
 report="$reports_dir/smoke-test-$(date -u +%Y%m%dT%H%M%SZ).txt"
 exec > >(tee "$report") 2>&1
 
-# The JSON answers of the API are read with Python. Without it every role would come back empty and
-# the test would fail with a misleading message (found in the dry run of #52), so stop here.
-if command -v python3 > /dev/null 2>&1 && python3 -c 'pass' > /dev/null 2>&1; then
-  PYTHON=python3
-elif command -v python > /dev/null 2>&1 && python -c 'pass' > /dev/null 2>&1; then
-  PYTHON=python
-else
-  echo "python3 is required to read the answers of the API (install it with the package manager of your system)." >&2
-  exit 2
-fi
+# Every request goes to this machine (the ingress of the kind cluster), whatever the host name.
+api_init "${1:-https://doctorholiday.localhost}" 127.0.0.1
 
 failures=0
 pass() { echo "PASS  $1"; }
@@ -54,50 +47,16 @@ check() { # check <description> <expected status> <actual status>
   if [[ "$3" == "$2" ]]; then pass "$1 ($3)"; else fail "$1: expected $2, got $3"; fi
 }
 
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
 # A throwaway password per run, never printed. Long and random, so the common-password check passes.
 secret="Smoke-$(openssl rand -hex 12)-Pw"
 suffix="$(openssl rand -hex 4)"
 admin_email="smoke-admin-$suffix@example.com"
+doctor_email="smoke-doctor-$suffix@example.com"
 patient_email="smoke-patient-$suffix@example.com"
-
-# api <jar> <method> <path> [json body]: prints the status code, the body goes to $tmp/body.
-api() {
-  local jar="$1" method="$2" path="$3" data="${4:-}"
-  local args=(--silent --insecure --max-time 20 --resolve "$host:$port:127.0.0.1"
-    --cookie "$tmp/$jar" --cookie-jar "$tmp/$jar" --output "$tmp/body" --dump-header "$tmp/headers"
-    --write-out '%{http_code}' --request "$method")
-  if [[ -n "$data" ]]; then args+=(--header 'Content-Type: application/json' --data "$data"); fi
-  # shellcheck disable=SC2086
-  curl "${args[@]}" ${CURL_OPTS:-} "$base$path"
-}
-
-json_field() { # json_field <dotted path>: read from $tmp/body
-  "$PYTHON" -c '
-import json, sys
-value = json.load(open(sys.argv[1], encoding="utf-8"))
-for part in sys.argv[2].split("."):
-    value = value[part]
-print(value)' "$tmp/body" "$1" 2> /dev/null
-}
-
-totp_now() { # totp_now <base32 secret>: the current RFC 6238 code (SHA-1, 6 digits, 30 s steps)
-  "$PYTHON" -c '
-import base64, hashlib, hmac, struct, sys, time
-mac = hmac.new(base64.b32decode(sys.argv[1]), struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
-offset = mac[-1] & 0x0F
-print("%06d" % ((struct.unpack(">I", mac[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000))' "$1"
-}
 
 echo "Smoke test against $base"
 
-# The ingress may need a moment to route to a pod that just became Ready: wait until the API answers
-# at all (401 without a session) before the checks start.
-for _ in $(seq 1 30); do
-  if [[ "$(api anon GET /api/v1/auth/me)" == 401 ]]; then break; fi
-  sleep 2
-done
+wait_for_api || echo "INFO  the API did not answer with 401 within a minute"
 
 # 1. frontend and unauthenticated API
 status="$(api anon GET /)"
@@ -137,12 +96,7 @@ fi
 if [[ "$state" == "MFA_ENROLLMENT_REQUIRED" ]]; then
   status="$(api admin GET /api/v1/audit-events)"
   check "admin without MFA is refused everything but the enrolment" "403 MFA_REQUIRED" "$status $(json_field error.code)"
-  status="$(api admin POST /api/v1/auth/mfa/enroll "{\"password\":\"$secret\"}")"
-  check "admin starts the MFA enrolment" 200 "$status"
-  # Never printed; $tmp is deleted on exit.
-  totp_secret="$(json_field secret)"
-  status="$(api admin POST /api/v1/auth/mfa/verify "{\"code\":\"$(totp_now "$totp_secret")\"}")"
-  check "admin confirms MFA with a TOTP code" 200 "$status"
+  enrol_mfa admin "$secret"
   status="$(api admin GET /api/v1/auth/me)"
   check "admin session is active after the enrolment" 200 "$status"
 fi
@@ -153,7 +107,16 @@ else
   echo "INFO  first account has role '$role' (EXPECT_FIRST_ADMIN is not set)"
 fi
 
-# 4. patient
+# 4. a doctor with working hours (#180): only an admin can invite one
+doctor_id=""
+if [[ "$role" == "ADMIN" ]]; then
+  create_doctor admin doctor "$doctor_email" "$secret" "Dr. Smoke Test"
+  if [[ -n "$doctor_id" ]]; then set_working_hours doctor "$doctor_id" 1 5 08:00 17:00; fi
+else
+  echo "INFO  the first account is no admin, so no doctor is created: booking with any doctor who has free times"
+fi
+
+# 5. patient
 status="$(api patient POST /api/v1/auth/register "{\"email\":\"$patient_email\",\"password\":\"$secret\"}")"
 if [[ "$status" == 2?? ]]; then pass "second account registers ($status)"; else fail "registration: got $status"; fi
 status="$(api patient POST /api/v1/auth/login "{\"email\":\"$patient_email\",\"password\":\"$secret\"}")"
@@ -167,7 +130,32 @@ check "patient lists doctors" 200 "$status"
 status="$(api patient GET /api/v1/appointments/me)"
 check "patient lists its own appointments" 200 "$status"
 
-# 5. authorisation and logout
+# 6. booking (#180): the first free time in the next 14 days, of the doctor of step 4 if there is one
+query="from=$(utc_in 60)&to=$(utc_in $((14 * 86400)))&limit=1${doctor_id:+&doctorId=$doctor_id}"
+status="$(api patient GET "/api/v1/availability?$query")"
+check "patient lists the free times" 200 "$status"
+slot="$(json_field items.0.startsAt)"
+slot_doctor="$(json_field items.0.doctor.id)"
+if [[ -z "$slot" || -z "$slot_doctor" ]]; then
+  fail "no doctor has a free time in the next 14 days (on a cluster where someone else is the admin, run make demo first)"
+else
+  booking="{\"doctorId\":\"$slot_doctor\",\"startsAt\":\"$slot\",\"reason\":\"CHECKUP\"}"
+  status="$(api patient POST /api/v1/appointments "$booking")"
+  check "patient books the free time $slot" 201 "$status"
+  appointment_id="$(json_field id)"
+  status="$(api patient GET /api/v1/appointments/me)"
+  check "patient lists its appointments" 200 "$status"
+  if [[ -n "$appointment_id" ]] && json_has_item id "$appointment_id"; then pass "the booking is among the patient's appointments"; else fail "the booking '$appointment_id' is not among the patient's appointments"; fi
+  status="$(api patient POST /api/v1/appointments "$booking")"
+  check "patient cannot book a taken time" "409 TIME_ALREADY_BOOKED" "$status $(json_field error.code)"
+  if [[ -n "$doctor_id" ]]; then
+    status="$(api doctor GET "/api/v1/appointments?doctorId=$doctor_id")"
+    check "doctor lists the appointments" 200 "$status"
+    if [[ -n "$appointment_id" ]] && json_has_item id "$appointment_id"; then pass "the doctor sees the booking"; else fail "the doctor does not see the booking '$appointment_id'"; fi
+  fi
+fi
+
+# 7. authorisation and logout
 status="$(api patient GET /api/v1/audit-events)"
 if [[ "$status" == 403 || "$status" == 404 ]]; then pass "patient cannot read the audit log ($status)"; else fail "audit log answered $status to a patient"; fi
 status="$(api patient POST /api/v1/auth/logout)"
