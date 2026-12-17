@@ -3,6 +3,7 @@
 
     python3 scripts/package.py build --team <nr> [--run <number>] [options]
     python3 scripts/package.py check dist/team-<nr>.zip [--images] [--secrets]
+    python3 scripts/package.py split dist/team-<nr>.zip [--limit-mb 95] [--max-parts 3]
 
 `build` makes dist/team-<nr>.zip from the latest signed release run:
 
@@ -24,6 +25,10 @@ evidence-sync` has brought it into `main`, otherwise (with --allow-unsynced-evid
 that no key or .env file is inside (also inside repository.zip) and, optionally, that every image
 loads (--images: docker load, same image ID, cosign verify of the digest) and that Gitleaks finds no
 secret in the extracted content (--secrets, needs docker). Exit code 1 and one line per problem.
+
+`split` distributes the content of the package over at most three normal ZIP files <stem>-teil1.zip,
+-teil2.zip, ... of at most 95 MB each, for the upload limit of Moodle (100 MB per file, three files,
+only some file types: .zip yes, .txt or .001 no); each part carries LIESMICH.txt.
 
 Standard library only.
 """
@@ -330,7 +335,149 @@ def build(args) -> int:
     problems = check_zip(target, root, images=False, secrets=False)
     for problem in problems:
         print(f"FAIL  {problem}")
+    if not problems and target.stat().st_size > PART_LIMIT:
+        print(f"note: larger than one Moodle upload ({PART_LIMIT // 1000 // 1000} MB); split it with `make package-split TEAM={args.team}`")
     return 1 if problems else 0
+
+
+# ------------------------------------------------------------------------------------ split
+
+PART_LIMIT = 95 * 1000 * 1000  # Moodle takes at most 100 MB per file; keep a margin
+MAX_PARTS = 3  # and at most three files
+README_RESERVE = 4096  # room in every part for LIESMICH.txt (about 1.5 KB) and the end of the ZIP directory
+
+SPLIT_README = """\
+{name} - Abgabe in {count} Teilen
+{line}
+
+Moodle nimmt höchstens 100 MB pro Datei und nur bestimmte Dateitypen an, das Paket
+hat {size_mb} MB. Sein Inhalt ist deshalb ordnerweise auf {count} normale ZIP-Dateien
+verteilt; jede lässt sich für sich öffnen, nichts muss zusammengefügt werden:
+
+{contents}
+
+Alle Teile in denselben Ordner entpacken ergibt genau die Struktur von {name}:
+
+  macOS / Linux:   mkdir {stem} && for f in {glob}; do unzip -o "$f" -d {stem}; done
+  Windows:         jeden Teil mit "Alle extrahieren" in denselben Ordner {stem} entpacken
+
+Prüfen: im Ordner {stem}
+
+  shasum -a 256 -c SHA256SUMS     (macOS / Linux, sha256sum -c geht auch)
+
+prüft jede Datei des Pakets gegen die Prüfsummen, die `make package` beim Bauen
+geschrieben hat. Diese Datei (LIESMICH.txt) liegt in jedem Teil und gehört nicht
+zum Paket.
+Begründung der Aufteilung: Abweichung D-15 in Dokumentation/docs/report/deviations.md.
+"""
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def split_group(name: str) -> str:
+    """The unit that stays together in one part: Image/<image>, otherwise the top-level entry."""
+    parts = name.split("/")
+    return "/".join(parts[:2]) if parts[0] == "Image" and len(parts) > 2 else parts[0]
+
+
+def describe_group(group: str, members: list[zipfile.ZipInfo]) -> str:
+    return f"{group}/" if len(members) > 1 or members[0].filename != group else group
+
+
+def split_zip(path: Path, limit: int = PART_LIMIT, max_parts: int = MAX_PARTS) -> list[Path]:
+    """Distributes the content of `path` over the fewest ZIP files <stem>-teil1.zip, -teil2.zip, ...
+
+    Moodle accepts .zip but not .txt or byte pieces like .001, so every part is a normal ZIP that opens
+    on its own. A folder of Image/ and every other top-level entry stay whole in one part; extracting
+    all parts into one folder gives the structure of the package. Each part carries LIESMICH.txt.
+    Every file is read back from the part and compared with the package. Returns the parts.
+    """
+    if not path.is_file():
+        raise PackageError(f"{path} does not exist; run `make package` first")
+    stem = path.stem
+    for old in [*path.parent.glob(f"{stem}-teil[0-9].zip"), *path.parent.glob(f"{path.name}.[0-9][0-9][0-9]"), path.with_name(f"{stem}-LIESMICH.txt")]:
+        old.unlink(missing_ok=True)  # parts of an earlier split, also of the byte split
+    size = path.stat().st_size
+    if size <= limit:
+        print(f"{path.name} has {size / 1e6:.1f} MB, at most {limit / 1e6:.0f} MB: upload it as it is, no split needed")
+        return []
+    with zipfile.ZipFile(path) as src:
+        infos = [i for i in src.infolist() if not i.is_dir()]
+        groups: dict[str, list[zipfile.ZipInfo]] = {}
+        for info in infos:
+            groups.setdefault(split_group(info.filename), []).append(info)
+
+        def weight(members):  # bytes in the part: data plus local header and directory entry
+            return sum(i.compress_size + 2 * len(i.filename.encode()) + 100 for i in members)
+
+        room = limit - README_RESERVE
+        bins: list[list[str]] = []
+        for group in sorted(groups, key=lambda g: (-weight(groups[g]), g)):  # first fit, largest first
+            w = weight(groups[group])
+            if w > room:
+                raise PackageError(f"{group} alone has {w / 1e6:.1f} MB, more than one part of {limit / 1e6:.0f} MB")
+            for b in bins:
+                if sum(weight(groups[g]) for g in b) + w <= room:
+                    b.append(group)
+                    break
+            else:
+                bins.append([group])
+        if len(bins) > max_parts:
+            raise PackageError(f"{path.name} has {size / 1e6:.1f} MB: more than {max_parts} parts of {limit / 1e6:.0f} MB")
+
+        parts = [path.with_name(f"{stem}-teil{i}.zip") for i in range(1, len(bins) + 1)]
+        contents = "\n".join(
+            f"  {p.name}: " + ", ".join(describe_group(g, groups[g]) for g in sorted(b)) for p, b in zip(parts, bins)
+        )
+        title = f"{path.name} - Abgabe in {len(bins)} Teilen"
+        readme = SPLIT_README.format(
+            name=path.name, stem=stem, count=len(bins), size_mb=f"{size / 1e6:.0f}", line="=" * len(title),
+            contents=contents, glob=f"{stem}-teil*.zip",
+        ).encode("utf-8")
+
+        expected: dict[str, str] = {}
+        for part, b in zip(parts, bins):
+            with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as dst:
+                dst.writestr(zip_entry("LIESMICH.txt", 0o644), readme)
+                for info in sorted((i for g in b for i in groups[g]), key=lambda i: i.filename):
+                    target = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+                    target.compress_type = info.compress_type
+                    target.create_system = info.create_system
+                    target.external_attr = info.external_attr
+                    target.file_size = info.file_size
+                    h = hashlib.sha256()
+                    with src.open(info) as fin, dst.open(target, "w", force_zip64=info.file_size > 0x7FFFFFFF) as fout:
+                        for block in iter(lambda: fin.read(1 << 20), b""):
+                            h.update(block)
+                            fout.write(block)
+                    expected[info.filename] = h.hexdigest()
+
+    # Read everything back: every file of the package is in exactly one part, with the same bytes.
+    found: dict[str, str] = {}
+    for part in parts:
+        if part.stat().st_size > limit:
+            raise PackageError(f"{part.name} has {part.stat().st_size / 1e6:.1f} MB, more than {limit / 1e6:.0f} MB")
+        with zipfile.ZipFile(part) as zf:
+            if zf.testzip() is not None:
+                raise PackageError(f"{part.name} is damaged")
+            for info in zf.infolist():
+                if info.filename == "LIESMICH.txt":
+                    continue
+                if info.filename in found:
+                    raise PackageError(f"{info.filename} is in more than one part")
+                found[info.filename] = hashlib.sha256(zf.read(info)).hexdigest()
+    if found != expected or set(found) != {i.filename for i in infos}:
+        raise PackageError("the parts do not hold exactly the files of the package")
+    for part, b in zip(parts, bins):
+        print(f"wrote {part.name} ({part.stat().st_size / 1e6:.1f} MB): {', '.join(sorted(b))}")
+    print(f"the parts hold all {len(found)} files of {path.name}, each byte for byte; upload {' and '.join(p.name for p in parts)}")
+    return parts
 
 
 # ------------------------------------------------------------------------------------ check
@@ -510,10 +657,17 @@ def main(argv: list[str]) -> int:
     c.add_argument("zip")
     c.add_argument("--images", action="store_true")
     c.add_argument("--secrets", action="store_true")
+    s = sub.add_parser("split")
+    s.add_argument("zip")
+    s.add_argument("--limit-mb", type=int, default=PART_LIMIT // 1000 // 1000, help="largest part in MB (10^6 bytes)")
+    s.add_argument("--max-parts", type=int, default=MAX_PARTS)
     args = parser.parse_args(argv)
     try:
         if args.command == "build":
             return build(args)
+        if args.command == "split":
+            split_zip(Path(args.zip), args.limit_mb * 1000 * 1000, args.max_parts)
+            return 0
         root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
         problems = check_zip(Path(args.zip), root, args.images, args.secrets)
         for problem in problems:

@@ -44,9 +44,20 @@ Then:
 ```sh
 make package TEAM=<nr>
 make package-check TEAM=<nr>
+make package-split TEAM=<nr>
 ```
 
 Needs git, docker, cosign (`COSIGN=<path>` if it is not on the PATH) and python3; on Windows use Git Bash. Options through `PACKAGE_ARGS`: `--run <number>` (a specific run), `--allow-unsynced-evidence` (take `/evidence/` from the `evidence` branch and add it to `repository.zip` while the sync pull request is not merged; the package then says so), `--allow-stale-pdf`, `--allow-dirty`. The package is always built from the **committed** state (`HEAD`), never from the working tree.
+
+## Uploading it to Moodle (D-15)
+
+Moodle takes at most **three files of 100 MB** each, and only some file types: `.zip` is accepted, `.txt` and byte pieces such as `.001` are not. The package built from run 336 has 158 MB: the image archives 48 and 33 MB (their layers are already compressed), `repository.zip` 73 MB, of which 68 MB are the reports of all runs in `/evidence/` that the brief asks for (§7a-v, "aller Runs"; identical reports of different runs are stored once by git, but once per file by ZIP). Leaving reports out is therefore not an option, so the package is split instead:
+
+```sh
+make package-split TEAM=<nr>
+```
+
+`scripts/package.py split` distributes the content of `dist/team-<nr>.zip` over the fewest normal ZIP files of at most 95 MB, `dist/team-<nr>-teil1.zip`, `-teil2.zip` (at most three). A folder of `Image/` and every other top-level entry stay whole in one part (first fit, largest first); the package of run 336 gives `teil1` with `repository.zip`, `Dokumentation/`, `Threat Modelling/` and `SHA256SUMS` (77 MB) and `teil2` with `Image/backend/` and `Image/frontend/` (81 MB). Every part carries `LIESMICH.txt` (German): what is in which part, how to extract all parts into one folder and how to check it with `shasum -a 256 -c SHA256SUMS`. The script reads every file back from the parts and compares it with the package: each file is in exactly one part, byte for byte. Upload only the parts. Each opens on its own, nothing has to be joined; extracted into one folder they give exactly the files of the checked `team-<nr>.zip` plus `LIESMICH.txt`. A package of at most 95 MB is not split.
 
 ## What the check verifies
 
@@ -59,7 +70,7 @@ Needs git, docker, cosign (`COSIGN=<path>` if it is not on the PATH) and python3
 - `--images`: each `.tar` loads with `docker load` and `cosign verify` with the key **from the package** accepts the reference in `image-ref.txt`;
 - `--secrets`: Gitleaks (the repository's `.gitleaks.toml`) finds nothing in the extracted package, the repository ZIP included; the image archives are skipped, their layers are scanned by Trivy in the pipeline.
 
-`make test-package` tests the structure check itself without Docker (eleven cases: a missing file, a changed file, an extra entry, a key, a `.env`, a mismatch of reference and digest, a missing report, a different public key and more).
+`make test-package` tests the structure check itself without Docker (eleven cases: a missing file, a changed file, an extra entry, a key, a `.env`, a mismatch of reference and digest, a missing report, a different public key and more) and the split (seven cases: the parts are ZIP files that together hold every file of the package byte for byte, an image folder stays in one part, the fewest parts are used, a small package stays whole, old parts are removed, more than three parts and a folder larger than a part are refused).
 
 ## Deploying the images of the package
 
@@ -75,7 +86,6 @@ The Kyverno admission check of #45 is not installed on this path either (it need
 ## Limits
 
 - **Verification of a loaded image needs the registry.** A loaded image has no registry digest, and the signature is over that digest. `cosign verify` therefore checks the reference in `image-ref.txt` against GHCR with the key of the package; `image.bundle` and `attestation.bundle` hold the signature and the SBOM attestation as evidence next to it (no transparency log, D-10).
-- **Size.** The package built from run 161 is about 104 MiB (images 44 and 31 MiB, the repository 26 MiB with the evidence). The upload limit of Moodle is not known to us.
 - The package takes the documentation PDF as committed; it does not build it.
 
 ## Test of the script (2026-12-11)
