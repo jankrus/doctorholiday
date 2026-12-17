@@ -409,7 +409,7 @@ Diese Auswertung stützt sich auf das, was im Repository und im Verlauf der Pull
 
 ### Zusammenarbeit mit KI-Agenten
 
-Wir haben KI-Assistenten (Coding-Agenten) als Unterstützung bei **Architektur, Implementierung und Dokumentation** eingesetzt. Das Projekt haben wir geleitet, und alle Entscheidungen haben wir getroffen. Dieser Abschnitt beschreibt, wofür wir die Agenten benutzt haben, wo ihre Ergebnisse nachgearbeitet werden mussten und wie wir sie geprüft haben. *[Team ergänzt: welche Werkzeuge und Modelle, und wer von uns welche Teile mit Agenten bearbeitet hat.]*
+Wir haben KI-Assistenten (Coding-Agenten) als Unterstützung bei **Architektur, Implementierung und Dokumentation** eingesetzt. Das Projekt haben wir geleitet, und alle Entscheidungen haben wir getroffen. Dieser Abschnitt beschreibt, wofür wir die Agenten benutzt haben, wo ihre Ergebnisse nachgearbeitet werden mussten und wie wir sie geprüft haben. Wir haben dafür **Claude Code** genutzt, mit den Modellen **Sonnet** und **Opus**, jeweils in der neuesten Version. Wer welche Teile bearbeitet hat, ist am [Projects Board](https://github.com/users/jankrus/projects/1/) zu sehen (Zuweisung der Issues und der Pull Requests).
 
 **Wofür wir Agenten eingesetzt haben**
 - **Architektur:** Entwürfe und Gegenvorschläge für Komponenten, Datenmodell, API-Vertrag und Threat Model (Systemmodell, STRIDE-Tabellen, Attack-Tree) und für die Entwurfsdokumente der größeren Funktionen (`docs/superpowers/`: MFA, Einladungen und TBAC, Passwort-Reset, Admin-MFA-Reset). Die Architektur selbst, den Tech-Stack und die Zonen haben wir festgelegt.
