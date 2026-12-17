@@ -64,9 +64,11 @@ booked appointment answers `409 ABSENCE_HAS_APPOINTMENTS`, overlapping ranges `4
 The practice appointment pages (`/staff/appointments`, #178, #212) use the same appointments: besides the patient's own
 ones there are appointments of a second patient (`max@example.test`), two guests and a deleted account, which only
 `?as=STAFF` and `?as=DOCTOR` see (the patient's own view never contains `patient` or `guest`). Staff book for
-`patient@example.test` or `max@example.test` by e-mail (another address answers `404`) or for a guest with an E.164
-phone number; both or neither answer `422`. Staff and doctors cancel and move until the start, without the patient's
-deadline. An admin gets `403 ACCESS_GRANT_REQUIRED` for the list (no time-limited grant in the mock).
+`patient@example.test`, `max@example.test` or any address that has signed in as a patient by e-mail (another address
+answers `404`) or for a guest with an E.164 phone number; both or neither answer `422`. A patient signed in with any
+other address books and sees their own appointments like `patient@example.test`. Staff and doctors cancel and move
+until the start, without the patient's deadline. An admin gets `403 ACCESS_GRANT_REQUIRED` for the list (no
+time-limited grant in the mock).
 
 The admin page (`/admin`, #177) has 26 accounts in the mock (the admin, a staff member, two doctors of which one is
 deactivated, 22 patients), so the filters and the paging have something to do. An invitation shows a random token once

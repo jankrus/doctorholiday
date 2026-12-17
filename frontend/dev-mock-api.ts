@@ -148,6 +148,20 @@ const PATIENTS = [
 const [ERIKA, MAX] = PATIENTS;
 const E164 = /^\+[1-9][0-9]{6,14}$/;
 
+/**
+ * The patient account of a signed-in patient. The login accepts any other address as a patient, so
+ * an address that is not in `PATIENTS` yet is added on first use: it can book, sees its own
+ * appointments, keeps one ID for the limit of five, and the practice can then book for it too.
+ */
+function patientAccount(email: string): (typeof PATIENTS)[number] {
+  let patient = PATIENTS.find((p) => p.email === email);
+  if (!patient) {
+    patient = { id: crypto.randomUUID(), deleted: false, email, displayName: email };
+    PATIENTS.push(patient);
+  }
+  return patient;
+}
+
 /** The patient's own view of an appointment: without `patient` and `guest`. */
 function ownView(appointment: MockAppointment): MockAppointment {
   const own = { ...appointment };
@@ -673,7 +687,9 @@ export function mockApi(): Plugin {
                         .trim()
                         .toLowerCase(),
                   )
-                : PATIENTS.find((p) => p.email === currentEmail);
+                : patientSession()
+                  ? patientAccount(currentEmail)
+                  : undefined;
             const party = (a: MockAppointment) =>
               guest ? a.guest?.phone === guest.phone : a.patient?.id === forPatient?.id;
             if (role !== 'STAFF' && !patientSession()) {
