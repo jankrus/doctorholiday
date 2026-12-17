@@ -30,7 +30,7 @@ The following native GitHub security features have been enabled in the repositor
 
 ## 3. Lecturer Access (§7a)
 
-The brief asks for the repository "am besten privat mit mir als Maintainer". The repository stays public (section 4, D-14). The lecturer is already a collaborator of the repository and can read the code, the CI/CD pipelines, the test reports and the evidence. If he should have exactly the role **Maintain** the brief names, it is raised in the repository settings.
+The brief asks for the repository "am besten privat mit mir als Maintainer". The repository stays public (section 4, D-14). The lecturer is already a collaborator with the role **Write** and can read the code, the CI/CD pipelines, the test reports and the evidence. On a repository of a personal GitHub account the collaborator roles are only Read, Write and Admin; GitHub refuses Maintain (HTTP 422), which exists only for organisation repositories. Write is the closest role; it is recorded as a deviation in D-14.
 
 ---
 

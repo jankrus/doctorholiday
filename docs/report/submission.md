@@ -36,7 +36,7 @@ Before the submission, once (D-09, [deviations.md](deviations.md)):
 1. The last pipeline run on `main` is green and has finished its `evidence` job.
 2. `make evidence-sync`, commit the result on a branch and merge that pull request, so `evidence/` in `main` holds the runs and `repository.zip` is complete.
 3. `make report` and commit `docs/report/documentation.pdf` if `documentation.md` changed (the package refuses a PDF older than the Markdown).
-4. The repository and the GHCR packages stay public (D-14), so no login is needed to pull the images. The instructor is already a collaborator of the repository; the brief asks for the role **Maintain**, check it in the settings (Collaborators). If the team switches to private after all: make the packages private as well and `docker login ghcr.io` first.
+4. The repository and the GHCR packages stay public (D-14), so no login is needed to pull the images. The instructor is already a collaborator with the role Write; the brief names "Maintainer", which GitHub does not offer for a repository of a personal account (D-14). If the team switches to private after all: make the packages private as well and `docker login ghcr.io` first.
 5. `git pull`, a clean working tree on `main`.
 
 Then:
