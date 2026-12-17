@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { toast } from '../../components/toastStore';
@@ -86,7 +86,8 @@ describe('register page', () => {
     const email = screen.getByLabelText('E-Mail-Adresse');
     expect(email).toHaveAccessibleDescription('Bitte geben Sie eine gültige E-Mail-Adresse ein.');
     expect(email).toHaveAttribute('aria-invalid', 'true');
-    expect(email).toHaveFocus();
+    // Focus moves in an effect after the error renders, so wait for it.
+    await waitFor(() => expect(email).toHaveFocus());
     expect(screen.getByLabelText('Passwort')).toHaveAccessibleDescription(
       'Bitte verwenden Sie mindestens 12 Zeichen.',
     );
