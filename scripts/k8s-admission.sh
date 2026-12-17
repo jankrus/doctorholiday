@@ -84,9 +84,10 @@ sed "s|POSTGRES_IMAGE|$postgres_image|" infrastructure/admission/allowed-images.
 
 # The key goes into a YAML block scalar, indented like the `data:` line expects.
 key_block="$(sed 's/^/            /' infrastructure/signing/cosign.pub)"
-awk -v key="$key_block" -v pull="$pull_secret_block" '
-  /data: PUBLIC_KEY/ { sub(/PUBLIC_KEY/, "|"); print; print key; next }
-  /# PULL_SECRET/ { if (pull != "") print pull; next }
+# Passed through the environment, not `awk -v`: BSD awk (macOS) refuses a newline in a -v value.
+KEY_BLOCK="$key_block" PULL_BLOCK="$pull_secret_block" awk '
+  /data: PUBLIC_KEY/ { sub(/PUBLIC_KEY/, "|"); print; print ENVIRON["KEY_BLOCK"]; next }
+  /# PULL_SECRET/ { if (ENVIRON["PULL_BLOCK"] != "") print ENVIRON["PULL_BLOCK"]; next }
   { print }
 ' infrastructure/admission/verify-images.yaml | apply_policy
 
