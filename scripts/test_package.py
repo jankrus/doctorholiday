@@ -6,7 +6,9 @@
 Builds a minimal, valid package in memory and checks that `check_zip` accepts it and rejects each
 kind of damage: a missing file, a changed file, an extra top-level entry, a key or .env file (also
 inside repository.zip), a reference that does not match its digest, a repository without evidence.
-Does not need Docker, cosign or the network. Standard library only.
+Also tests `split_zip`: the parts join to the very same file, the fewest parts are used, a small
+package stays whole and more than the allowed parts are refused. Does not need Docker, cosign or
+the network. Standard library only.
 """
 
 import hashlib
@@ -142,6 +144,46 @@ class PackageCheckTest(unittest.TestCase):
     def test_a_different_public_key_is_found(self):
         found = self.problems(members(add={"Image/backend/cosign.pub": b"OTHER KEY\n"}))
         self.assertTrue(any("differs from infrastructure/signing/cosign.pub" in p for p in found), found)
+
+
+class PackageSplitTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.zip = self.dir / "team-1.zip"
+
+    def test_the_parts_join_to_the_same_file(self):
+        data = bytes(range(256)) * 10  # 2560 bytes, limit 1000: three parts
+        self.zip.write_bytes(data)
+        parts = package.split_zip(self.zip, limit=1000, max_parts=3)
+        self.assertEqual([p.name for p in parts], ["team-1.zip.001", "team-1.zip.002", "team-1.zip.003"])
+        self.assertTrue(all(p.stat().st_size <= 1000 for p in parts))
+        self.assertEqual(b"".join(p.read_bytes() for p in parts), data)
+        readme = (self.dir / "team-1-LIESMICH.txt").read_text(encoding="utf-8")
+        self.assertIn(hashlib.sha256(data).hexdigest() + "  team-1.zip", readme)
+        self.assertIn("copy /b team-1.zip.001+team-1.zip.002+team-1.zip.003 team-1.zip", readme)
+
+    def test_the_fewest_parts_are_used(self):
+        self.zip.write_bytes(b"x" * 1500)
+        self.assertEqual(len(package.split_zip(self.zip, limit=1000, max_parts=3)), 2)
+
+    def test_a_small_package_is_not_split(self):
+        self.zip.write_bytes(b"x" * 1000)
+        self.assertEqual(package.split_zip(self.zip, limit=1000, max_parts=3), [])
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["team-1.zip"])
+
+    def test_parts_of_an_earlier_split_are_removed(self):
+        self.zip.write_bytes(b"x" * 2500)
+        package.split_zip(self.zip, limit=1000, max_parts=3)
+        self.zip.write_bytes(b"x" * 1500)
+        package.split_zip(self.zip, limit=1000, max_parts=3)
+        self.assertFalse((self.dir / "team-1.zip.003").exists())
+
+    def test_too_many_parts_are_refused(self):
+        self.zip.write_bytes(b"x" * 3001)
+        with self.assertRaises(package.PackageError):
+            package.split_zip(self.zip, limit=1000, max_parts=3)
 
 
 if __name__ == "__main__":

@@ -70,6 +70,10 @@ Brief §7a says: "Repository am besten privat mit mir als Maintainer". That is a
 - **Instructor access:** the instructor is already a collaborator of the repository with the role **Write**, so he can read the code, the pipeline, the reports and the evidence and push. The brief names the role "Maintainer". On a repository of a personal GitHub account the collaborator roles are only Read, Write and Admin; GitHub refuses Maintain (HTTP 422), which exists only for organisation repositories. Write is the closest sensible role; Admin would also give him the settings and the right to delete the repository. The path for private packages exists (pull secret of the application namespace, `GHCR_USER` and `GHCR_TOKEN`, a pull secret for Kyverno in #201); a run with a really private package was not recorded (#196).
 - **Production would need:** a private repository, private packages with a pull secret, and a plan with enough Actions minutes and enforced rulesets.
 
+## D-15: `team-<nr>.zip` is uploaded in parts (brief §7b)
+
+The brief asks for one ZIP file. Moodle takes at most three files of 100 MB each, and the package of run 327 has 155 MB: the two image archives (48 and 33 MB, already compressed layers) and `repository.zip` (70 MB, 65 MB of it the reports of all runs in `/evidence/`, which §7a-v requires). Dropping reports would break §7a-v, and leaving the repository or an image out would break §7b. **The ZIP is therefore cut byte for byte into at most three parts of at most 95 MB** (`make package-split`, `team-<nr>.zip.001`, `.002`), with `team-<nr>-LIESMICH.txt` giving the commands to join them and the SHA-256 of the package and of each part ([submission.md](submission.md#uploading-it-to-moodle-d-15)). Consequence: the reader joins the parts first (`cat`, `copy /b`, or 7-Zip, Keka or WinRAR on the `.001` file); the result is the very ZIP that `make package-check` checked, with the structure of §7b unchanged.
+
 ## Scanner exceptions (#33)
 
 Findings are never hidden silently. Every ignore entry lives in one of the files below, with a justification, and is listed here. Anything not listed is scanned and counted.

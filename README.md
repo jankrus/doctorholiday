@@ -106,7 +106,7 @@ Lokale Entwicklung ohne Cluster (Datenbank, Backend und Frontend aus dem Quellco
 | `make db-up`, `db-down`, `db-reset`, `test-db` | lokale Datenbank für die Entwicklung |
 | `make evidence RUN_ID=<id>` | lädt die Berichte eines Pipeline-Laufs nach `evidence/` (braucht `gh`) |
 | `make evidence-sync` | kopiert den Branch `evidence` nach `evidence/` für die Abgabe |
-| `make package TEAM=<nr>` | baut `dist/team-<nr>.zip` aus dem letzten signierten Pipeline-Lauf; `make package-check TEAM=<nr>` prüft Aufbau, Prüfsummen, lädt die Images und sucht Geheimnisse ([submission.md](docs/report/submission.md)) |
+| `make package TEAM=<nr>` | baut `dist/team-<nr>.zip` aus dem letzten signierten Pipeline-Lauf; `make package-check TEAM=<nr>` prüft Aufbau, Prüfsummen, lädt die Images und sucht Geheimnisse; `make package-split TEAM=<nr>` teilt es für Moodle in Teile von höchstens 95 MB ([submission.md](docs/report/submission.md)) |
 
 ## Tests und Scanner lokal ausführen
 
