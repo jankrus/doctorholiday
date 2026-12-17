@@ -1,0 +1,52 @@
+{
+  "passed": false,
+  "run": "49033172994",
+  "sha": "9e52da2eff87f537fef4b61cc77803aa86679bc5",
+  "rules": [
+    {
+      "rule": "jobs",
+      "description": "every job the gate depends on succeeded",
+      "passed": false,
+      "violations": [
+        {
+          "message": "job 'build' did not succeed (result: skipped)"
+        },
+        {
+          "message": "job 'sign' did not succeed (result: skipped)"
+        }
+      ]
+    },
+    {
+      "rule": "secrets",
+      "description": "Gitleaks found no secret in the history",
+      "passed": true,
+      "violations": []
+    },
+    {
+      "rule": "vulnerabilities",
+      "description": "no HIGH/CRITICAL or CVSS >= 7.0 finding",
+      "passed": false,
+      "violations": [
+        {
+          "message": "reports/gate/trivy-image-frontend.json is missing or empty"
+        },
+        {
+          "message": "reports/gate/trivy-image-backend.json is missing or empty"
+        }
+      ]
+    },
+    {
+      "rule": "signatures",
+      "description": "every image has a valid signature and SBOM attestation",
+      "passed": false,
+      "violations": [
+        {
+          "message": "frontend: no image reference (reports/images/frontend/image-ref.txt)"
+        },
+        {
+          "message": "backend: no image reference (reports/images/backend/image-ref.txt)"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,358 @@
+{
+  "buildx.build.provenance": {
+    "builder": {
+      "id": ""
+    },
+    "buildType": "https://mobyproject.org/buildkit@v1",
+    "materials": [
+      {
+        "uri": "pkg:docker/docker/dockerfile@1",
+        "digest": {
+          "sha256": "572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
+        }
+      },
+      {
+        "uri": "pkg:docker/node@22.24-alpine?digest=sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498\u0026platform=linux%2Famd64",
+        "digest": {
+          "sha256": "2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498"
+        }
+      },
+      {
+        "uri": "pkg:docker/nginxinc/nginx-unprivileged@alpine?digest=sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e\u0026platform=linux%2Famd64",
+        "digest": {
+          "sha256": "b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e"
+        }
+      }
+    ],
+    "invocation": {
+      "configSource": {
+        "entryPoint": "Dockerfile"
+      },
+      "parameters": {
+        "frontend": "gateway.v0",
+        "args": {
+          "build-arg:REVISION": "b5ae338be969f0ceb542ce02d3fc54b9783eaf9e",
+          "build-arg:SOURCE_DATE_EPOCH": "1797507470",
+          "build-arg:VERSION": "0.1.0",
+          "cmdline": "docker/dockerfile:1",
+          "source": "docker/dockerfile:1"
+        },
+        "locals": [
+          {
+            "name": "context"
+          },
+          {
+            "name": "dockerfile"
+          }
+        ],
+        "root": {
+          "configSource": {
+            "path": "Dockerfile"
+          },
+          "request": {
+            "args": {
+              "build-arg:REVISION": "b5ae338be969f0ceb542ce02d3fc54b9783eaf9e",
+              "build-arg:SOURCE_DATE_EPOCH": "1797507470",
+              "build-arg:VERSION": "0.1.0",
+              "vcs:localdir:context": "frontend",
+              "vcs:localdir:dockerfile": "frontend",
+              "vcs:revision": "b5ae338be969f0ceb542ce02d3fc54b9783eaf9e",
+              "vcs:source": "https://github.com/jankrus/doctorholiday"
+            }
+          }
+        },
+        "compatibilityVersion": 30
+      },
+      "environment": {
+        "github_actor": "noahdbecker",
+        "github_actor_id": "67647238",
+        "github_event_name": "push",
+        "github_event_payload": {
+          "after": "b5ae338be969f0ceb542ce02d3fc54b9783eaf9e",
+          "base_ref": null,
+          "before": "6de45450f4b6841cba24fbd72e6b6796ab880531",
+          "commits": [
+            {
+              "author": {
+                "email": "felixschulz201205@gmail.com",
+                "name": "Don_Frechus",
+                "username": "schfel"
+              },
+              "committer": {
+                "email": "felixschulz201205@gmail.com",
+                "name": "Don_Frechus",
+                "username": "schfel"
+              },
+              "distinct": false,
+              "id": "b7a4a060a59b892afe8a96c60d22908581bb017a",
+              "message": "feat(frontend): dev mock for the practice appointment pages (#212)\n\nThe mock answers GET /appointments (A12) for staff and doctors, lets\nstaff book for a known patient by e-mail or a guest, and lets staff and\ndoctors cancel and reschedule until the start. Every appointment has a\npatient or a guest; the patient's own view leaves both out.",
+              "timestamp": "2026-12-15T17:32:01+01:00",
+              "tree_id": "133742af2b4cc169bef51a6132575aeb07f71c2e",
+              "url": "https://github.com/jankrus/doctorholiday/commit/b7a4a060a59b892afe8a96c60d22908581bb017a"
+            },
+            {
+              "author": {
+                "email": "felixschulz201205@gmail.com",
+                "name": "Don_Frechus",
+                "username": "schfel"
+              },
+              "committer": {
+                "email": "felixschulz201205@gmail.com",
+                "name": "Don_Frechus",
+                "username": "schfel"
+              },
+              "distinct": false,
+              "id": "fc36483f7e3b8a0248c882b30d5605088e842e54",
+              "message": "Merge remote-tracking branch 'origin/main' into feat/212-mock-staff-appointments",
+              "timestamp": "2026-12-16T17:09:21+01:00",
+              "tree_id": "7fdd4aa5930058e7d737d7ae0755ce4403696038",
+              "url": "https://github.com/jankrus/doctorholiday/commit/fc36483f7e3b8a0248c882b30d5605088e842e54"
+            },
+            {
+              "author": {
+                "email": "felixschulz201205@gmail.com",
+                "name": "Don_Frechus",
+                "username": "schfel"
+              },
+              "committer": {
+                "email": "felixschulz201205@gmail.com",
+                "name": "Don_Frechus",
+                "username": "schfel"
+              },
+              "distinct": false,
+              "id": "7e495c3e56a1a444669aea69f54b9e5f3be21e8b",
+              "message": "fix(frontend): mock lets every signed-in patient book (#212)\n\nThe login of the mock accepts any address as a patient, but booking only\nfound the two seeded PATIENTS and answered 404 for any other address. A\npatient session now gets a patient account for its address on first use,\nwith one stable ID, so it books, sees its own appointments, the limit of\nfive applies, and the practice can book for that address afterwards.",
+              "timestamp": "2026-12-17T12:15:42+01:00",
+              "tree_id": "93f7527da2e6567f711a7e1a6e8859c379fef3e5",
+              "url": "https://github.com/jankrus/doctorholiday/commit/7e495c3e56a1a444669aea69f54b9e5f3be21e8b"
+            },
+            {
+              "author": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "committer": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "distinct": false,
+              "id": "c70cc2a341012602829e356b22c5cf694dc61168",
+              "message": "docs(frontend): staff book for an address once it has booked as a patient (#212)\n\nThe mock creates the patient account on that address's first booking, not\nat sign-in, so a patient who only signed in still answers 404 for staff.",
+              "timestamp": "2026-12-17T12:32:00+01:00",
+              "tree_id": "e0c11385df2407cdef56b1306621e7d762eeb3fb",
+              "url": "https://github.com/jankrus/doctorholiday/commit/c70cc2a341012602829e356b22c5cf694dc61168"
+            },
+            {
+              "author": {
+                "email": "67647238+noahdbecker@users.noreply.github.com",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "committer": {
+                "email": "noreply@github.com",
+                "name": "GitHub",
+                "username": "web-flow"
+              },
+              "distinct": true,
+              "id": "b5ae338be969f0ceb542ce02d3fc54b9783eaf9e",
+              "message": "Merge pull request #218 from jankrus/feat/212-mock-staff-appointments\n\nfeat(frontend): dev mock for the practice appointment pages (#212)",
+              "timestamp": "2026-12-17T12:37:50+01:00",
+              "tree_id": "71f1a29f438c520dd40144114246c2262dbf01f8",
+              "url": "https://github.com/jankrus/doctorholiday/commit/b5ae338be969f0ceb542ce02d3fc54b9783eaf9e"
+            }
+          ],
+          "compare": "https://github.com/jankrus/doctorholiday/compare/6de45450f4b6...b5ae338be969",
+          "created": false,
+          "deleted": false,
+          "forced": false,
+          "head_commit": {
+            "author": {
+              "email": "67647238+noahdbecker@users.noreply.github.com",
+              "name": "Noah",
+              "username": "noahdbecker"
+            },
+            "committer": {
+              "email": "noreply@github.com",
+              "name": "GitHub",
+              "username": "web-flow"
+            },
+            "distinct": true,
+            "id": "b5ae338be969f0ceb542ce02d3fc54b9783eaf9e",
+            "message": "Merge pull request #218 from jankrus/feat/212-mock-staff-appointments\n\nfeat(frontend): dev mock for the practice appointment pages (#212)",
+            "timestamp": "2026-12-17T12:37:50+01:00",
+            "tree_id": "71f1a29f438c520dd40144114246c2262dbf01f8",
+            "url": "https://github.com/jankrus/doctorholiday/commit/b5ae338be969f0ceb542ce02d3fc54b9783eaf9e"
+          },
+          "pusher": {
+            "email": "67647238+noahdbecker@users.noreply.github.com",
+            "name": "noahdbecker"
+          },
+          "ref": "refs/heads/main",
+          "repository": {
+            "allow_forking": true,
+            "archive_url": "https://api.github.com/repos/jankrus/doctorholiday/{archive_format}{/ref}",
+            "archived": false,
+            "assignees_url": "https://api.github.com/repos/jankrus/doctorholiday/assignees{/user}",
+            "blobs_url": "https://api.github.com/repos/jankrus/doctorholiday/git/blobs{/sha}",
+            "branches_url": "https://api.github.com/repos/jankrus/doctorholiday/branches{/branch}",
+            "clone_url": "https://github.com/jankrus/doctorholiday.git",
+            "collaborators_url": "https://api.github.com/repos/jankrus/doctorholiday/collaborators{/collaborator}",
+            "comments_url": "https://api.github.com/repos/jankrus/doctorholiday/comments{/number}",
+            "commits_url": "https://api.github.com/repos/jankrus/doctorholiday/commits{/sha}",
+            "compare_url": "https://api.github.com/repos/jankrus/doctorholiday/compare/{base}...{head}",
+            "contents_url": "https://api.github.com/repos/jankrus/doctorholiday/contents/{+path}",
+            "contributors_url": "https://api.github.com/repos/jankrus/doctorholiday/contributors",
+            "created_at": 1790947833,
+            "default_branch": "main",
+            "deployments_url": "https://api.github.com/repos/jankrus/doctorholiday/deployments",
+            "description": "Doctor Holiday: Ein sicheres Terminbuchungssystem für eine Arztpraxis. Entwickelt mit Fokus auf Security by Design, DevSecOps (SBOM, SAST, Code Signing) und einem sicheren Deployment auf einem lokalen Kubernetes-Cluster.",
+            "disabled": false,
+            "downloads_url": "https://api.github.com/repos/jankrus/doctorholiday/downloads",
+            "events_url": "https://api.github.com/repos/jankrus/doctorholiday/events",
+            "fork": false,
+            "forks": 0,
+            "forks_count": 0,
+            "forks_url": "https://api.github.com/repos/jankrus/doctorholiday/forks",
+            "full_name": "jankrus/doctorholiday",
+            "git_commits_url": "https://api.github.com/repos/jankrus/doctorholiday/git/commits{/sha}",
+            "git_refs_url": "https://api.github.com/repos/jankrus/doctorholiday/git/refs{/sha}",
+            "git_tags_url": "https://api.github.com/repos/jankrus/doctorholiday/git/tags{/sha}",
+            "git_url": "git://github.com/jankrus/doctorholiday.git",
+            "has_discussions": false,
+            "has_downloads": true,
+            "has_issues": true,
+            "has_pages": false,
+            "has_projects": true,
+            "has_pull_requests": true,
+            "has_wiki": true,
+            "homepage": null,
+            "hooks_url": "https://api.github.com/repos/jankrus/doctorholiday/hooks",
+            "html_url": "https://github.com/jankrus/doctorholiday",
+            "id": 1401785715,
+            "is_template": false,
+            "issue_comment_url": "https://api.github.com/repos/jankrus/doctorholiday/issues/comments{/number}",
+            "issue_events_url": "https://api.github.com/repos/jankrus/doctorholiday/issues/events{/number}",
+            "issues_url": "https://api.github.com/repos/jankrus/doctorholiday/issues{/number}",
+            "keys_url": "https://api.github.com/repos/jankrus/doctorholiday/keys{/key_id}",
+            "labels_url": "https://api.github.com/repos/jankrus/doctorholiday/labels{/name}",
+            "language": "Python",
+            "languages_url": "https://api.github.com/repos/jankrus/doctorholiday/languages",
+            "license": null,
+            "master_branch": "main",
+            "merges_url": "https://api.github.com/repos/jankrus/doctorholiday/merges",
+            "milestones_url": "https://api.github.com/repos/jankrus/doctorholiday/milestones{/number}",
+            "mirror_url": null,
+            "name": "doctorholiday",
+            "node_id": "R_kgDOU42Ncw",
+            "notifications_url": "https://api.github.com/repos/jankrus/doctorholiday/notifications{?since,all,participating}",
+            "open_issues": 6,
+            "open_issues_count": 6,
+            "owner": {
+              "avatar_url": "https://avatars.githubusercontent.com/u/194785705?v=4",
+              "email": "jan.kruske.19.11@gmail.com",
+              "events_url": "https://api.github.com/users/jankrus/events{/privacy}",
+              "followers_url": "https://api.github.com/users/jankrus/followers",
+              "following_url": "https://api.github.com/users/jankrus/following{/other_user}",
+              "gists_url": "https://api.github.com/users/jankrus/gists{/gist_id}",
+              "gravatar_id": "",
+              "html_url": "https://github.com/jankrus",
+              "id": 194785705,
+              "login": "jankrus",
+              "name": "jankrus",
+              "node_id": "U_kgDOC5wxqQ",
+              "organizations_url": "https://api.github.com/users/jankrus/orgs",
+              "received_events_url": "https://api.github.com/users/jankrus/received_events",
+              "repos_url": "https://api.github.com/users/jankrus/repos",
+              "site_admin": false,
+              "starred_url": "https://api.github.com/users/jankrus/starred{/owner}{/repo}",
+              "subscriptions_url": "https://api.github.com/users/jankrus/subscriptions",
+              "type": "User",
+              "url": "https://api.github.com/users/jankrus",
+              "user_view_type": "public"
+            },
+            "private": false,
+            "pull_request_creation_policy": "all",
+            "pulls_url": "https://api.github.com/repos/jankrus/doctorholiday/pulls{/number}",
+            "pushed_at": 1797507471,
+            "releases_url": "https://api.github.com/repos/jankrus/doctorholiday/releases{/id}",
+            "size": 20994,
+            "ssh_url": "git@github.com:jankrus/doctorholiday.git",
+            "stargazers": 1,
+            "stargazers_count": 1,
+            "stargazers_url": "https://api.github.com/repos/jankrus/doctorholiday/stargazers",
+            "statuses_url": "https://api.github.com/repos/jankrus/doctorholiday/statuses/{sha}",
+            "subscribers_url": "https://api.github.com/repos/jankrus/doctorholiday/subscribers",
+            "subscription_url": "https://api.github.com/repos/jankrus/doctorholiday/subscription",
+            "svn_url": "https://github.com/jankrus/doctorholiday",
+            "tags_url": "https://api.github.com/repos/jankrus/doctorholiday/tags",
+            "teams_url": "https://api.github.com/repos/jankrus/doctorholiday/teams",
+            "topics": [],
+            "trees_url": "https://api.github.com/repos/jankrus/doctorholiday/git/trees{/sha}",
+            "updated_at": "2026-11-11T16:05:52Z",
+            "url": "https://api.github.com/repos/jankrus/doctorholiday",
+            "visibility": "public",
+            "watchers": 1,
+            "watchers_count": 1,
+            "web_commit_signoff_required": false
+          },
+          "sender": {
+            "avatar_url": "https://avatars.githubusercontent.com/u/67647238?v=4",
+            "events_url": "https://api.github.com/users/noahdbecker/events{/privacy}",
+            "followers_url": "https://api.github.com/users/noahdbecker/followers",
+            "following_url": "https://api.github.com/users/noahdbecker/following{/other_user}",
+            "gists_url": "https://api.github.com/users/noahdbecker/gists{/gist_id}",
+            "gravatar_id": "",
+            "html_url": "https://github.com/noahdbecker",
+            "id": 67647238,
+            "login": "noahdbecker",
+            "node_id": "MDQ6VXNlcjY3NjQ3MjM4",
+            "organizations_url": "https://api.github.com/users/noahdbecker/orgs",
+            "received_events_url": "https://api.github.com/users/noahdbecker/received_events",
+            "repos_url": "https://api.github.com/users/noahdbecker/repos",
+            "site_admin": false,
+            "starred_url": "https://api.github.com/users/noahdbecker/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/noahdbecker/subscriptions",
+            "type": "User",
+            "url": "https://api.github.com/users/noahdbecker",
+            "user_view_type": "public"
+          }
+        },
+        "github_job": "build",
+        "github_ref": "refs/heads/main",
+        "github_ref_name": "main",
+        "github_ref_protected": "true",
+        "github_ref_type": "branch",
+        "github_repository": "jankrus/doctorholiday",
+        "github_repository_id": "1401785715",
+        "github_repository_owner": "jankrus",
+        "github_repository_owner_id": "194785705",
+        "github_run_attempt": "1",
+        "github_run_id": "50043946592",
+        "github_run_number": "304",
+        "github_runner_arch": "X64",
+        "github_runner_environment": "github-hosted",
+        "github_runner_image_os": "ubuntu24",
+        "github_runner_image_version": "20261129.29.1",
+        "github_runner_name": "GitHub Actions 1000003307",
+        "github_runner_os": "Linux",
+        "github_runner_tracking_id": "github_a593bc2b-5600-4db1-9b08-7796d21bc125",
+        "github_server_url": "https://github.com",
+        "github_triggering_actor": "noahdbecker",
+        "github_workflow": "ci-cd",
+        "github_workflow_ref": "jankrus/doctorholiday/.github/workflows/ci-cd.yml@refs/heads/main",
+        "github_workflow_sha": "b5ae338be969f0ceb542ce02d3fc54b9783eaf9e",
+        "platform": "linux/amd64"
+      }
+    }
+  },
+  "buildx.build.ref": "doctorholiday-builder/doctorholiday-builder0/saxe93rch4m95psirph84whmy",
+  "containerimage.descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:822113b71cbfe2df14a9a1490e0022b0d080b8f16783e85ef04960d4c728aa8d",
+    "size": 856
+  },
+  "containerimage.digest": "sha256:822113b71cbfe2df14a9a1490e0022b0d080b8f16783e85ef04960d4c728aa8d",
+  "image.name": "ghcr.io/jankrus/doctorholiday-frontend:0.1.0,ghcr.io/jankrus/doctorholiday-frontend:0.1.0-b5ae338"
+}
