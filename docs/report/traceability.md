@@ -2,7 +2,7 @@
 
 Issue [#47](https://github.com/jankrus/doctorholiday/issues/47). Where is each security requirement and each selected threat mitigation implemented, and how is it proven? One table links every requirement (SR) to its control, the code or configuration, the test or scan, and the evidence. A second table does the same for the threats of the three implemented STRIDE categories, and a third for the Kubernetes items of brief §4.
 
-- **State:** 2026-11-26, `main` after the CI/CD block (runs 95 to 107). The status of each row is what the code does today. The *Status* column of [stride.md](../threat-model/stride.md) was brought up to date with this matrix, and the check script verifies that both agree for the selected threats.
+- **State:** 2026-12-17, `main` after the merge of the invitations, the password reset and the CSP; the pipeline runs up to number 311. The status of each row is what the code does today. The *Status* column of [stride.md](../threat-model/stride.md) was brought up to date with this matrix, and the check script verifies that both agree for the selected threats.
 - **Sources:** requirements [security-requirements.md](../architecture/security-requirements.md) (SR-01 to SR-11), threats [stride.md](../threat-model/stride.md) and the selection in [stride-selection.md](../threat-model/stride-selection.md), deviations [deviations.md](deviations.md).
 - **Status:** *Implemented* (control in place, verified), *Partial* (in place with the named gap), *Planned* (open issue), *Accepted* (risk accepted with a reason in the threat model).
 - **Implementation and verification** name files as `path::symbol`: the file exists and contains the symbol (function, class or test name). Line numbers are avoided on purpose, they rot.
@@ -146,7 +146,7 @@ The 46 threats of the three implemented categories Spoofing, Elevation of privil
 | TH-85 | T, I, D | Wrong or malicious cluster setup applied locally | SR-08, SR-07 | C-08.1, C-08.3 | Implemented | Upstream manifests are applied only after a SHA-256 check (`scripts/k8s-apply-pinned.sh`). |
 | TH-86 | T, I, D | Generated secrets leak through the shell or files | SR-05 | C-05.2 | Partial | Secrets are generated into a private temporary directory; Windows line ending fixed in #119. |
 | TH-87 | T, I, D | Probes abused or too verbose | SR-04 | C-04.2 | Implemented | Probes answer a minimal body and are logged quietly. |
-| TH-88 | T, I, D | Logs forged, lost or leaking | SR-04, SR-10 | C-04.2, C-10.2 | Partial | Structured log with redaction; the audit log is partial (C-10.x). |
+| TH-88 | T, I, D | Logs forged, lost or leaking | SR-04, SR-10 | C-04.2, C-10.1, C-10.2 | Implemented | Structured log with redaction; append-only audit table with the events of all endpoints and every authorisation denial. |
 
 | Status | Threats |
 | :--- | :---: |

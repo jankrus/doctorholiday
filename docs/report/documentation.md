@@ -2,7 +2,7 @@
 
 Prüfungsleistung „Security by Design“ (STG-TINF24F), Aufgabenstellung §5. Diese Dokumentation fasst Ziel, Architektur, Threat Modeling, Sicherheitsfeatures, bewusst unsichere Teile, den Deployment-Prozess und die Lessons Learned zusammen. Sie verweist für die Einzelheiten auf die Dokumente im Repository, statt sie zu kopieren; wo etwas belegt wird, steht die Fundstelle dabei (Datei, Test oder Pipeline-Lauf).
 
-- **Stand:** 2026-11-26, Branch `main`, Pipeline-Läufe bis Nr. 107.
+- **Stand:** 2026-12-17, Branch `main`.
 - **Repository:** <https://github.com/jankrus/doctorholiday>, Planung: [Kanban-Board](https://github.com/users/jankrus/projects/1/).
 - **Aufbau:** die Kapitel a bis g folgen der Reihenfolge von §5 der Aufgabenstellung. Das PDF ([documentation.pdf](documentation.pdf)) entsteht aus dieser Datei mit `make report`.
 - **Belege:** Die Evidence jedes Pipeline-Laufs liegt unter `evidence/<image>/<typ>/<lauf>-<sha>-<datei>` auf dem Branch `evidence` und wird vor der Abgabe nach `main` übernommen (Abweichung [D-09](deviations.md)). Beispiele in dieser Dokumentation stammen aus Lauf 95 ([Link](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), Präfix `00095-d01d074`).
@@ -121,9 +121,9 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 | Status | Alle 89 | davon gewählt (46) | davon nicht gewählt (43) |
 | :--- | :---: | :---: | :---: |
-| Umgesetzt | 42 | 32 | 10 |
-| Teilweise | 29 | 6 | 23 |
-| Nicht umgesetzt | 4 | 0 | 4 |
+| Umgesetzt | 48 | 33 | 15 |
+| Teilweise | 25 | 5 | 20 |
+| Nicht umgesetzt | 2 | 0 | 2 |
 | Akzeptiert | 14 | 8 | 6 |
 
 ### Attack-Tree
@@ -260,7 +260,7 @@ securityContext:
 
 **Nachweis.** `test_audit_events`, `test_failed_login_for_unknown_email_is_audited_without_the_email`, `test_password_change_is_audited`.
 
-**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, jede Berechtigungsverweigerung (`ACCESS_DENIED`: Rolle, `MFA_REQUIRED`, TBAC und das `404` objektbezogener Prüfungen, wobei fremde und unbekannte IDs unterschieden werden, #100) und die Lese-Schnittstelle für Admins sind umgesetzt. Die Ereignisse von MFA und Passwort-Reset sind umgesetzt; es fehlen die der noch nicht gebauten Einladungen.
+**Lücken.** Die Tabelle ist nur anfügbar und das ist getestet (`test_application_role_is_refused`); Ereignisse der Admin-Funktionen, jede Berechtigungsverweigerung (`ACCESS_DENIED`: Rolle, `MFA_REQUIRED`, TBAC und das `404` objektbezogener Prüfungen, wobei fremde und unbekannte IDs unterschieden werden, #100) und die Lese-Schnittstelle für Admins sind umgesetzt. Die Ereignisse von MFA, Passwort-Reset und Einladungen sind umgesetzt.
 
 ### SR-11 HTTP-Härtung gegen Browser-Angriffe
 
@@ -377,7 +377,7 @@ Einzelheiten und der Vergleich mit einem selbst gehosteten Runner: [deployment.m
 
 ## g. Lessons Learned
 
-Diese Auswertung stützt sich auf das, was im Repository und im Verlauf der Pull Requests nachvollziehbar ist. Die Abschnitte zu Threat Modeling, Lieferkette, Kubernetes und Arbeitsweise sind ein erster Entwurf aus diesen Belegen; das Team ergänzt sie um die eigenen Erfahrungen.
+Diese Auswertung stützt sich auf das, was im Repository und im Verlauf der Pull Requests nachvollziehbar ist. 
 
 ### Threat Modeling
 
