@@ -1,0 +1,585 @@
+﻿2026-12-17T12:36:28.2299808Z Current runner version: '2.338.2'
+2026-12-17T12:36:28.2329057Z ##[group]Runner Image Provisioner
+2026-12-17T12:36:28.2330156Z Hosted Compute Agent
+2026-12-17T12:36:28.2330973Z Version: 20261111.635
+2026-12-17T12:36:28.2331735Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-17T12:36:28.2332689Z Build Date: 2026-11-11T01:49:01Z
+2026-12-17T12:36:28.2333751Z Worker ID: {be88a780-9f47-45ce-ba79-eae85c090956}
+2026-12-17T12:36:28.2334631Z Region: eastus
+2026-12-17T12:36:28.2335304Z Cloud: Azure
+2026-12-17T12:36:28.2336012Z ##[endgroup]
+2026-12-17T12:36:28.2337716Z ##[group]Operating System
+2026-12-17T12:36:28.2338500Z Ubuntu
+2026-12-17T12:36:28.2339112Z 24.04.5
+2026-12-17T12:36:28.2339797Z LTS
+2026-12-17T12:36:28.2340396Z ##[endgroup]
+2026-12-17T12:36:28.2341096Z ##[group]Runner Image
+2026-12-17T12:36:28.2341808Z Image: ubuntu-24.04
+2026-12-17T12:36:28.2342555Z Version: 20261129.29.1
+2026-12-17T12:36:28.2344426Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-17T12:36:28.2346106Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-17T12:36:28.2347218Z ##[endgroup]
+2026-12-17T12:36:28.2348638Z ##[group]GITHUB_TOKEN Permissions
+2026-12-17T12:36:28.2352624Z Contents: read
+2026-12-17T12:36:28.2353991Z Metadata: read
+2026-12-17T12:36:28.2354936Z Packages: write
+2026-12-17T12:36:28.2355855Z ##[endgroup]
+2026-12-17T12:36:28.2358635Z Secret source: Actions
+2026-12-17T12:36:28.2359871Z Cache mode: write
+2026-12-17T12:36:28.2360667Z Prepare workflow directory
+2026-12-17T12:36:28.2789394Z Prepare all required actions
+2026-12-17T12:36:28.2843334Z Getting action download info
+2026-12-17T12:36:28.6068216Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-17T12:36:28.8282232Z Download action repository 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333' (SHA:9000827ccba6bdab643e8b6fd33ac0654aef8333)
+2026-12-17T12:36:29.0442719Z Download action repository 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab' (SHA:881c63bd87e38389154debd8331404ce7ca8a3ab)
+2026-12-17T12:36:29.1292495Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-17T12:36:29.4133205Z Complete job name: sign (backend)
+2026-12-17T12:36:29.5116723Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-17T12:36:29.5118212Z with:
+2026-12-17T12:36:29.5118933Z   persist-credentials: false
+2026-12-17T12:36:29.5119758Z   repository: jankrus/doctorholiday
+2026-12-17T12:36:29.5124805Z   token: ***
+2026-12-17T12:36:29.5125576Z   ssh-strict: true
+2026-12-17T12:36:29.5126279Z   ssh-user: git
+2026-12-17T12:36:29.5126987Z   clean: true
+2026-12-17T12:36:29.5127701Z   sparse-checkout-cone-mode: true
+2026-12-17T12:36:29.5128555Z   fetch-depth: 1
+2026-12-17T12:36:29.5129255Z   fetch-tags: false
+2026-12-17T12:36:29.5130012Z   show-progress: true
+2026-12-17T12:36:29.5130824Z   lfs: false
+2026-12-17T12:36:29.5131533Z   submodules: false
+2026-12-17T12:36:29.5132235Z   set-safe-directory: true
+2026-12-17T12:36:29.5133363Z   allow-unsafe-pr-checkout: false
+2026-12-17T12:36:29.5134488Z ##[endgroup]
+2026-12-17T12:36:29.8061795Z Syncing repository: jankrus/doctorholiday
+2026-12-17T12:36:29.8067223Z ##[group]Getting Git version info
+2026-12-17T12:36:29.8070292Z Working directory is '/home/runner/work/doctorholiday/doctorholiday'
+2026-12-17T12:36:29.8075221Z [command]/usr/bin/git version
+2026-12-17T12:36:29.8130334Z git version 2.56.1
+2026-12-17T12:36:29.8158014Z ##[endgroup]
+2026-12-17T12:36:29.8175775Z Temporarily overriding HOME='/home/runner/work/_temp/2ce41c69-2d74-4f70-8985-b17f4fa3d4ec' before making global git config changes
+2026-12-17T12:36:29.8180358Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T12:36:29.8186316Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/doctorholiday/doctorholiday
+2026-12-17T12:36:29.8244850Z Deleting the contents of '/home/runner/work/doctorholiday/doctorholiday'
+2026-12-17T12:36:29.8249405Z ##[group]Determining repository object format
+2026-12-17T12:36:29.8253327Z ##[endgroup]
+2026-12-17T12:36:29.8256001Z ##[group]Initializing the repository
+2026-12-17T12:36:29.8258961Z [command]/usr/bin/git init /home/runner/work/doctorholiday/doctorholiday
+2026-12-17T12:36:29.8409546Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-17T12:36:29.8413909Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-17T12:36:29.8417702Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-17T12:36:29.8420815Z hint: call:
+2026-12-17T12:36:29.8422525Z hint:
+2026-12-17T12:36:29.8424879Z hint: 	git config --global init.defaultBranch <name>
+2026-12-17T12:36:29.8427193Z hint:
+2026-12-17T12:36:29.8430355Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-17T12:36:29.8436227Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-17T12:36:29.8439253Z hint:
+2026-12-17T12:36:29.8441803Z hint: 	git branch -m <name>
+2026-12-17T12:36:29.8444146Z hint:
+2026-12-17T12:36:29.8446612Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-17T12:36:29.8452323Z Initialized empty Git repository in /home/runner/work/doctorholiday/doctorholiday/.git/
+2026-12-17T12:36:29.8461810Z [command]/usr/bin/git remote add origin https://github.com/jankrus/doctorholiday
+2026-12-17T12:36:29.8525592Z ##[endgroup]
+2026-12-17T12:36:29.8529183Z ##[group]Disabling automatic garbage collection
+2026-12-17T12:36:29.8533631Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-17T12:36:29.8578675Z ##[endgroup]
+2026-12-17T12:36:29.8582549Z ##[group]Setting up auth
+2026-12-17T12:36:29.8585156Z Removing SSH command configuration
+2026-12-17T12:36:29.8588390Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T12:36:29.8634302Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T12:36:29.9014751Z Removing HTTP extra header
+2026-12-17T12:36:29.9027612Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T12:36:29.9071692Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T12:36:29.9298284Z Removing includeIf entries pointing to credentials config files
+2026-12-17T12:36:29.9302633Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T12:36:29.9350785Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T12:36:29.9569600Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-17T12:36:29.9611996Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git.path /home/runner/work/_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config
+2026-12-17T12:36:29.9654143Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config
+2026-12-17T12:36:29.9697115Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config
+2026-12-17T12:36:29.9739627Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config
+2026-12-17T12:36:29.9778880Z ##[endgroup]
+2026-12-17T12:36:29.9781946Z ##[group]Fetching the repository
+2026-12-17T12:36:29.9787664Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +a36a14a07fe44e70d53e0f2f0e4ee3e3210ce99f:refs/remotes/origin/main
+2026-12-17T12:36:30.3257522Z From https://github.com/jankrus/doctorholiday
+2026-12-17T12:36:30.3261323Z  * [new ref]         a36a14a07fe44e70d53e0f2f0e4ee3e3210ce99f -> origin/main
+2026-12-17T12:36:30.3268447Z [command]/usr/bin/git branch --list --remote origin/main
+2026-12-17T12:36:30.3307593Z   origin/main
+2026-12-17T12:36:30.3317968Z [command]/usr/bin/git rev-parse refs/remotes/origin/main
+2026-12-17T12:36:30.3346041Z a36a14a07fe44e70d53e0f2f0e4ee3e3210ce99f
+2026-12-17T12:36:30.3352110Z ##[endgroup]
+2026-12-17T12:36:30.3356408Z ##[group]Determining the checkout info
+2026-12-17T12:36:30.3360140Z ##[endgroup]
+2026-12-17T12:36:30.3362025Z [command]/usr/bin/git sparse-checkout disable
+2026-12-17T12:36:30.3430229Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-17T12:36:30.3475608Z ##[group]Checking out the ref
+2026-12-17T12:36:30.3479029Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-17T12:36:30.3956506Z Switched to a new branch 'main'
+2026-12-17T12:36:30.3959139Z branch 'main' set up to track 'origin/main'.
+2026-12-17T12:36:30.3969036Z ##[endgroup]
+2026-12-17T12:36:30.4016881Z [command]/usr/bin/git log -1 --format=%H
+2026-12-17T12:36:30.4050299Z a36a14a07fe44e70d53e0f2f0e4ee3e3210ce99f
+2026-12-17T12:36:30.4059564Z ##[group]Removing auth
+2026-12-17T12:36:30.4061136Z Removing SSH command configuration
+2026-12-17T12:36:30.4063768Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T12:36:30.4099474Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T12:36:30.4315391Z Removing HTTP extra header
+2026-12-17T12:36:30.4318749Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T12:36:30.4361224Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T12:36:30.4595846Z Removing includeIf entries pointing to credentials config files
+2026-12-17T12:36:30.4599265Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T12:36:30.4635764Z includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git.path
+2026-12-17T12:36:30.4639652Z includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git/worktrees/*.path
+2026-12-17T12:36:30.4643121Z includeif.gitdir:/github/workspace/.git.path
+2026-12-17T12:36:30.4645411Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-17T12:36:30.4650071Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git.path
+2026-12-17T12:36:30.4678196Z /home/runner/work/_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config
+2026-12-17T12:36:30.4689234Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-e2fcca3f\-b84c\-44d1\-ad21\-8396234cdb42\.config
+2026-12-17T12:36:30.4734286Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git/worktrees/*.path
+2026-12-17T12:36:30.4763027Z /home/runner/work/_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config
+2026-12-17T12:36:30.4774490Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-e2fcca3f\-b84c\-44d1\-ad21\-8396234cdb42\.config
+2026-12-17T12:36:30.4818522Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-17T12:36:30.4847394Z /github/runner_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config
+2026-12-17T12:36:30.4855734Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-e2fcca3f\-b84c\-44d1\-ad21\-8396234cdb42\.config
+2026-12-17T12:36:30.4894454Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-17T12:36:30.4921131Z /github/runner_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config
+2026-12-17T12:36:30.4931749Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-e2fcca3f\-b84c\-44d1\-ad21\-8396234cdb42\.config
+2026-12-17T12:36:30.5000408Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T12:36:30.5224579Z Removing credentials config '/home/runner/work/_temp/git-credentials-e2fcca3f-b84c-44d1-ad21-8396234cdb42.config'
+2026-12-17T12:36:30.5243901Z ##[endgroup]
+2026-12-17T12:36:30.5608493Z ##[group]Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+2026-12-17T12:36:30.5610429Z with:
+2026-12-17T12:36:30.5611512Z   name: image-backend
+2026-12-17T12:36:30.5612881Z   path: reports-in/image-backend
+2026-12-17T12:36:30.5614216Z   merge-multiple: false
+2026-12-17T12:36:30.5615513Z   repository: jankrus/doctorholiday
+2026-12-17T12:36:30.5616869Z   run-id: 50053435011
+2026-12-17T12:36:30.5618067Z   skip-decompress: false
+2026-12-17T12:36:30.5619289Z   digest-mismatch: error
+2026-12-17T12:36:30.5620607Z ##[endgroup]
+2026-12-17T12:36:30.7165316Z Downloading single artifact
+2026-12-17T12:36:30.8383904Z Preparing to download the following artifacts:
+2026-12-17T12:36:30.8387649Z - image-backend (ID: 17117690378, Size: 4695, Expected Digest: sha256:ffd46cb0819c98db9f88db404218948695191e4cbdb090651001dd4408e907f1)
+2026-12-17T12:36:31.0720745Z Redirecting to blob download url: https://productionresultssa11.blob.core.windows.net/actions-results/70cf44f9-d499-8965-8f30-d7b393766152/workflow-job-run-683877c1-5df5-533b-a1d8-aecf8457a34e/artifacts/b153194b4cd8359feabef5b0729436aad7e4ef3b8501401512397d83c19f69a3.zip
+2026-12-17T12:36:31.0726933Z Starting download of artifact to: /home/runner/work/doctorholiday/doctorholiday/reports-in/image-backend
+2026-12-17T12:36:31.1150648Z (node:2441) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-12-17T12:36:31.1154925Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-17T12:36:31.1221949Z SHA256 digest of downloaded artifact is ffd46cb0819c98db9f88db404218948695191e4cbdb090651001dd4408e907f1
+2026-12-17T12:36:31.1225425Z Artifact download completed successfully.
+2026-12-17T12:36:31.1227328Z Total of 1 artifact(s) downloaded
+2026-12-17T12:36:31.1228944Z Download artifact has finished successfully
+2026-12-17T12:36:31.1465898Z ##[group]Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+2026-12-17T12:36:31.1467773Z with:
+2026-12-17T12:36:31.1468909Z   name: sbom
+2026-12-17T12:36:31.1470041Z   path: reports-in/sbom
+2026-12-17T12:36:31.1471298Z   merge-multiple: false
+2026-12-17T12:36:31.1472603Z   repository: jankrus/doctorholiday
+2026-12-17T12:36:31.1474149Z   run-id: 50053435011
+2026-12-17T12:36:31.1475340Z   skip-decompress: false
+2026-12-17T12:36:31.1476614Z   digest-mismatch: error
+2026-12-17T12:36:31.1477829Z ##[endgroup]
+2026-12-17T12:36:31.2886629Z Downloading single artifact
+2026-12-17T12:36:31.4081195Z Preparing to download the following artifacts:
+2026-12-17T12:36:31.4085813Z - sbom (ID: 17115464415, Size: 19443, Expected Digest: sha256:912526851c6a8507892f206adad1d1e31cdc09ec74ea9613595bcd23cbdf65dd)
+2026-12-17T12:36:31.6124122Z Redirecting to blob download url: https://productionresultssa11.blob.core.windows.net/actions-results/70cf44f9-d499-8965-8f30-d7b393766152/workflow-job-run-b853792d-17b4-57e3-b937-ff0fa9105a98/artifacts/98f3ae1ef67113d8140d4f6cb8d2830070e21ea48f091be519659846c771a374.zip
+2026-12-17T12:36:31.6130017Z Starting download of artifact to: /home/runner/work/doctorholiday/doctorholiday/reports-in/sbom
+2026-12-17T12:36:31.6527736Z (node:2453) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-12-17T12:36:31.6533560Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-17T12:36:31.6608519Z SHA256 digest of downloaded artifact is 912526851c6a8507892f206adad1d1e31cdc09ec74ea9613595bcd23cbdf65dd
+2026-12-17T12:36:31.6611869Z Artifact download completed successfully.
+2026-12-17T12:36:31.6614478Z Total of 1 artifact(s) downloaded
+2026-12-17T12:36:31.6616738Z Download artifact has finished successfully
+2026-12-17T12:36:31.6815476Z ##[group]Run mkdir -p "reports/images" "reports/sbom"
+2026-12-17T12:36:31.6817370Z mkdir -p "reports/images" "reports/sbom"
+2026-12-17T12:36:31.6819419Z cp -r "reports-in/image-$IMAGE" "reports/images/$IMAGE"
+2026-12-17T12:36:31.6821287Z cp reports-in/sbom/* reports/sbom/
+2026-12-17T12:36:31.6863522Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-17T12:36:31.6865260Z env:
+2026-12-17T12:36:31.6866416Z   IMAGE: backend
+2026-12-17T12:36:31.6867588Z ##[endgroup]
+2026-12-17T12:36:31.7478208Z ##[group]Run sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+2026-12-17T12:36:31.7480080Z with:
+2026-12-17T12:36:31.7481246Z   cosign-release: v3.1.4
+2026-12-17T12:36:31.7482512Z   install-dir: $HOME/.cosign
+2026-12-17T12:36:31.7484030Z   use-sudo: false
+2026-12-17T12:36:31.7485207Z   curl-retries: 6
+2026-12-17T12:36:31.7486416Z ##[endgroup]
+2026-12-17T12:36:31.7566550Z ##[start-action display=Run #!/bin/bash;id=__sigstore_cosign-installer.__run]
+2026-12-17T12:36:31.7630202Z ##[group]Run #!/bin/bash
+2026-12-17T12:36:31.7632480Z #!/bin/bash
+2026-12-17T12:36:31.7634142Z # Substitute environment variables in install-dir input
+2026-12-17T12:36:31.7636023Z install_dir=$(envsubst <<<"${input_install_dir}")
+2026-12-17T12:36:31.7637553Z 
+2026-12-17T12:36:31.7638755Z # cosign install script
+2026-12-17T12:36:31.7640108Z shopt -s expand_aliases
+2026-12-17T12:36:31.7641641Z if [ -z "$NO_COLOR" ]; then
+2026-12-17T12:36:31.7644054Z   alias log_info="echo -e \"\033[1;32mINFO\033[0m:\""
+2026-12-17T12:36:31.7645909Z   alias log_error="echo -e \"\033[1;31mERROR\033[0m:\""
+2026-12-17T12:36:31.7647452Z else
+2026-12-17T12:36:31.7648644Z   alias log_info="echo \"INFO:\""
+2026-12-17T12:36:31.7650154Z   alias log_error="echo \"ERROR:\""
+2026-12-17T12:36:31.7651590Z fi
+2026-12-17T12:36:31.7653339Z set -e
+2026-12-17T12:36:31.7654478Z 
+2026-12-17T12:36:31.7655757Z CURL_RETRIES="${input_curl_retries:-6}"
+2026-12-17T12:36:31.7657644Z # Retry options shared by every release download below. GitHub's release
+2026-12-17T12:36:31.7659842Z # CDN intermittently returns transient HTTP 504s that can persist for
+2026-12-17T12:36:31.7662002Z # ~15-20s, outlasting curl's default exponential backoff (~7s across 3
+2026-12-17T12:36:31.7664240Z # retries). A fixed 5s delay with --retry-all-errors rides out those
+2026-12-17T12:36:31.7666393Z # windows, while --retry-max-time 120 keeps a failing download bounded.
+2026-12-17T12:36:31.7668884Z CURL_RETRY_OPTS=(--retry "${CURL_RETRIES}" --retry-delay 5 --retry-all-errors --retry-max-time 120)
+2026-12-17T12:36:31.7670954Z 
+2026-12-17T12:36:31.7672157Z # This function helps compare versions.
+2026-12-17T12:36:31.7674136Z # Returns 0 if version1 >= version2, 1 otherwise.
+2026-12-17T12:36:31.7675864Z # Usage: is_version_ge "3.0.0" "$version_num"
+2026-12-17T12:36:31.7677407Z is_version_ge() {
+2026-12-17T12:36:31.7678878Z     [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n1)" == "$1" ]
+2026-12-17T12:36:31.7680460Z }
+2026-12-17T12:36:31.7681623Z 
+2026-12-17T12:36:31.7683278Z # Check for unsupported old versions (anything below v2.0.0)
+2026-12-17T12:36:31.7685138Z if [[ "${input_cosign_release}" != "main" ]]; then
+2026-12-17T12:36:31.7687009Z   # Extract version without 'v' prefix for comparison
+2026-12-17T12:36:31.7688711Z   version_num="${input_cosign_release}"
+2026-12-17T12:36:31.7690204Z   version_num="${version_num#v}"
+2026-12-17T12:36:31.7691572Z 
+2026-12-17T12:36:31.7693028Z   # Check if version is less than v2.0.0
+2026-12-17T12:36:31.7694763Z   if ! is_version_ge "2.0.0" "$version_num"; then
+2026-12-17T12:36:31.7696623Z     log_error "cosign versions below v2.0.0 are no longer supported."
+2026-12-17T12:36:31.7698672Z     log_error "Requested version: ${input_cosign_release}"
+2026-12-17T12:36:31.7700618Z     log_error "Please use cosign v2.6.0 or later."
+2026-12-17T12:36:31.7702891Z     log_error "See https://github.com/sigstore/cosign/releases for available versions."
+2026-12-17T12:36:31.7704957Z     exit 1
+2026-12-17T12:36:31.7706193Z   fi
+2026-12-17T12:36:31.7707297Z fi
+2026-12-17T12:36:31.7708635Z 
+2026-12-17T12:36:31.7709846Z mkdir -p "${install_dir}"
+2026-12-17T12:36:31.7711244Z 
+2026-12-17T12:36:31.7712538Z if [[ "${input_cosign_release}" == "main" ]]; then
+2026-12-17T12:36:31.7714540Z   log_info "installing cosign via 'go install' from its main version"
+2026-12-17T12:36:31.7716383Z   GOBIN=$(go env GOPATH)/bin
+2026-12-17T12:36:31.7718053Z   go install github.com/sigstore/cosign/v3/cmd/cosign@main
+2026-12-17T12:36:31.7719853Z   ln -s "$GOBIN/cosign" "${install_dir}/cosign"
+2026-12-17T12:36:31.7721353Z   exit 0
+2026-12-17T12:36:31.7722510Z fi
+2026-12-17T12:36:31.7723663Z 
+2026-12-17T12:36:31.7724932Z shaprog() {
+2026-12-17T12:36:31.7726177Z   case ${runner_os} in
+2026-12-17T12:36:31.7727515Z     Linux|linux)
+2026-12-17T12:36:31.7728819Z       sha256sum "$1" | cut -d' ' -f1
+2026-12-17T12:36:31.7730251Z       ;;
+2026-12-17T12:36:31.7731453Z     macOS|macos)
+2026-12-17T12:36:31.7732933Z       shasum -a256 "$1" | cut -d' ' -f1
+2026-12-17T12:36:31.7734523Z       ;;
+2026-12-17T12:36:31.7735714Z     Windows|windows)
+2026-12-17T12:36:31.7737821Z       powershell -command "(Get-FileHash \"$1\" -Algorithm SHA256 | Select-Object -ExpandProperty Hash).ToLower()"
+2026-12-17T12:36:31.7740066Z       ;;
+2026-12-17T12:36:31.7741250Z     *)
+2026-12-17T12:36:31.7742530Z       log_error "unsupported OS ${runner_os}"
+2026-12-17T12:36:31.7744236Z       exit 1
+2026-12-17T12:36:31.7745443Z       ;;
+2026-12-17T12:36:31.7746584Z   esac
+2026-12-17T12:36:31.7747703Z }
+2026-12-17T12:36:31.7748780Z 
+2026-12-17T12:36:31.7750620Z ## curl -sL https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign_checksums.txt |\
+2026-12-17T12:36:31.7753619Z ##   gawk 'match($2,/^cosign-([[:alnum:]]+)-([[:alnum:]]+)(\.[[:alnum:]]+)?$/,a){printf "bootstrap_%s_%s_sha=\"%s\"\n",a[1],a[2],$1}' |\
+2026-12-17T12:36:31.7755807Z ##   LANG=C sort
+2026-12-17T12:36:31.7757101Z bootstrap_version='v3.1.5'
+2026-12-17T12:36:31.7759215Z bootstrap_darwin_amd64_sha="8b6133ebdaf1e5c50df1eb4602d242a0581b63bbcf5fff3883148781cba71403"
+2026-12-17T12:36:31.7762186Z bootstrap_darwin_arm64_sha="35cfceffe68448019f75bcbb2c470045ee2f4264cf5ad6d564f08f327f97d13f"
+2026-12-17T12:36:31.7765081Z bootstrap_linux_amd64_sha="912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6"
+2026-12-17T12:36:31.7767808Z bootstrap_linux_arm64_sha="516893301e9ec0f2594edfcf8f943ec3b3ba96f3aad2b507eff2b71e644e5fca"
+2026-12-17T12:36:31.7770564Z bootstrap_linux_arm_sha="08ac78271c2429db7d428153908c6d4fda2dde1b6cf800be46c635daead22a33"
+2026-12-17T12:36:31.7773620Z bootstrap_linux_ppc64le_sha="1569f72f4da463dd309c75230d2f7c38e11ce860dd318fc0633b29d90106ba5e"
+2026-12-17T12:36:31.7776430Z bootstrap_linux_riscv64_sha="55afccf3f7a9633aff5f9f76f0bb13e5e74dbc7e80b8d82f5c8fed7388ee352e"
+2026-12-17T12:36:31.7779160Z bootstrap_linux_s390x_sha="b3a3dcb42862037a5c81f641232d5ba99e349ed83e48a5b52142792f019431ac"
+2026-12-17T12:36:31.7781959Z bootstrap_windows_amd64_sha="b7716eaca8d592869feeffbcb4f826963f2feba3c5e72a03019fe024059ad1fc"
+2026-12-17T12:36:31.7784351Z 
+2026-12-17T12:36:31.7785499Z cosign_executable_name=cosign
+2026-12-17T12:36:31.7787051Z bootstrap_executable_name=cosign-bootstrap
+2026-12-17T12:36:31.7788565Z 
+2026-12-17T12:36:31.7789715Z trap "popd >/dev/null" EXIT
+2026-12-17T12:36:31.7791033Z 
+2026-12-17T12:36:31.7792257Z pushd "${install_dir}" > /dev/null
+2026-12-17T12:36:31.7793707Z 
+2026-12-17T12:36:31.7794841Z case ${runner_os} in
+2026-12-17T12:36:31.7796097Z   Linux|linux)
+2026-12-17T12:36:31.7797549Z     case ${runner_arch} in
+2026-12-17T12:36:31.7798879Z       X64|amd64)
+2026-12-17T12:36:31.7800263Z         bootstrap_filename='cosign-linux-amd64'
+2026-12-17T12:36:31.7801989Z         bootstrap_sha=${bootstrap_linux_amd64_sha}
+2026-12-17T12:36:31.7803848Z         desired_cosign_filename='cosign-linux-amd64'
+2026-12-17T12:36:31.7805434Z         ;;
+2026-12-17T12:36:31.7806580Z 
+2026-12-17T12:36:31.7807741Z       ARM|arm)
+2026-12-17T12:36:31.7809095Z         bootstrap_filename='cosign-linux-arm'
+2026-12-17T12:36:31.7810733Z         bootstrap_sha=${bootstrap_linux_arm_sha}
+2026-12-17T12:36:31.7812416Z         desired_cosign_filename='cosign-linux-arm'
+2026-12-17T12:36:31.7814265Z         ;;
+2026-12-17T12:36:31.7815401Z 
+2026-12-17T12:36:31.7816531Z       ARM64|arm64)
+2026-12-17T12:36:31.7818019Z         bootstrap_filename='cosign-linux-arm64'
+2026-12-17T12:36:31.7819756Z         bootstrap_sha=${bootstrap_linux_arm64_sha}
+2026-12-17T12:36:31.7821449Z         desired_cosign_filename='cosign-linux-arm64'
+2026-12-17T12:36:31.7823192Z         ;;
+2026-12-17T12:36:31.7824420Z 
+2026-12-17T12:36:31.7825476Z       *)
+2026-12-17T12:36:31.7826871Z         log_error "unsupported architecture ${runner_arch}"
+2026-12-17T12:36:31.7828483Z         exit 1
+2026-12-17T12:36:31.7829719Z         ;;
+2026-12-17T12:36:31.7830846Z     esac
+2026-12-17T12:36:31.7831969Z     ;;
+2026-12-17T12:36:31.7833260Z 
+2026-12-17T12:36:31.7834388Z   macOS|macos)
+2026-12-17T12:36:31.7835610Z     case ${runner_arch} in
+2026-12-17T12:36:31.7836996Z       X64|amd64)
+2026-12-17T12:36:31.7838547Z         bootstrap_filename='cosign-darwin-amd64'
+2026-12-17T12:36:31.7840232Z         bootstrap_sha=${bootstrap_darwin_amd64_sha}
+2026-12-17T12:36:31.7841989Z         desired_cosign_filename='cosign-darwin-amd64'
+2026-12-17T12:36:31.7843659Z         ;;
+2026-12-17T12:36:31.7844850Z 
+2026-12-17T12:36:31.7845920Z       ARM64|arm64)
+2026-12-17T12:36:31.7847345Z         bootstrap_filename='cosign-darwin-arm64'
+2026-12-17T12:36:31.7849089Z         bootstrap_sha=${bootstrap_darwin_arm64_sha}
+2026-12-17T12:36:31.7850981Z         desired_cosign_filename='cosign-darwin-arm64'
+2026-12-17T12:36:31.7852491Z         ;;
+2026-12-17T12:36:31.7853758Z 
+2026-12-17T12:36:31.7854821Z       *)
+2026-12-17T12:36:31.7856242Z         log_error "unsupported architecture ${runner_arch}"
+2026-12-17T12:36:31.7857810Z         exit 1
+2026-12-17T12:36:31.7859081Z         ;;
+2026-12-17T12:36:31.7860218Z     esac
+2026-12-17T12:36:31.7861327Z     ;;
+2026-12-17T12:36:31.7862455Z 
+2026-12-17T12:36:31.7863854Z   Windows|windows)
+2026-12-17T12:36:31.7865165Z     case ${runner_arch} in
+2026-12-17T12:36:31.7866480Z       X64|amd64)
+2026-12-17T12:36:31.7867962Z         bootstrap_filename='cosign-windows-amd64.exe'
+2026-12-17T12:36:31.7869726Z         bootstrap_sha=${bootstrap_windows_amd64_sha}
+2026-12-17T12:36:31.7871505Z         desired_cosign_filename='cosign-windows-amd64.exe'
+2026-12-17T12:36:31.7873403Z         cosign_executable_name=cosign.exe
+2026-12-17T12:36:31.7875168Z         bootstrap_executable_name=cosign-bootstrap.exe
+2026-12-17T12:36:31.7876688Z         ;;
+2026-12-17T12:36:31.7877961Z       *)
+2026-12-17T12:36:31.7879361Z         log_error "unsupported architecture ${runner_arch}"
+2026-12-17T12:36:31.7881009Z         exit 1
+2026-12-17T12:36:31.7882180Z         ;;
+2026-12-17T12:36:31.7883427Z     esac
+2026-12-17T12:36:31.7884608Z     ;;
+2026-12-17T12:36:31.7885828Z   *)
+2026-12-17T12:36:31.7887067Z     log_error "unsupported os ${runner_os}"
+2026-12-17T12:36:31.7888527Z     exit 1
+2026-12-17T12:36:31.7889714Z     ;;
+2026-12-17T12:36:31.7890815Z esac
+2026-12-17T12:36:31.7891912Z 
+2026-12-17T12:36:31.7893072Z SUDO=
+2026-12-17T12:36:31.7894638Z if [[ "${input_use_sudo}" == "true" ]] && command -v sudo >/dev/null; then
+2026-12-17T12:36:31.7896296Z   SUDO=sudo
+2026-12-17T12:36:31.7897503Z fi
+2026-12-17T12:36:31.7898561Z 
+2026-12-17T12:36:31.7899918Z expected_bootstrap_version_digest=${bootstrap_sha}
+2026-12-17T12:36:31.7903590Z log_info "Downloading bootstrap version '${bootstrap_version}' of cosign to verify version to be installed...\n      https://github.com/sigstore/cosign/releases/download/${bootstrap_version}/${bootstrap_filename}"
+2026-12-17T12:36:31.7908403Z $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSL "https://github.com/sigstore/cosign/releases/download/${bootstrap_version}/${bootstrap_filename}" -o "${bootstrap_executable_name}"
+2026-12-17T12:36:31.7911480Z shaBootstrap=$(shaprog "${bootstrap_executable_name}")
+2026-12-17T12:36:31.7913749Z if [[ "$shaBootstrap" != "${expected_bootstrap_version_digest}" ]]; then
+2026-12-17T12:36:31.7915961Z   log_error "Unable to validate cosign version: '${input_cosign_release}'"
+2026-12-17T12:36:31.7917713Z   exit 1
+2026-12-17T12:36:31.7918837Z fi
+2026-12-17T12:36:31.7920089Z $SUDO chmod +x "${bootstrap_executable_name}"
+2026-12-17T12:36:31.7921625Z 
+2026-12-17T12:36:31.7923212Z # If the bootstrap and specified `cosign` releases are the same, we're done.
+2026-12-17T12:36:31.7925344Z if [[ "${input_cosign_release}" == "${bootstrap_version}" ]]; then
+2026-12-17T12:36:31.7927806Z   log_info "bootstrap version successfully verified and matches requested version so nothing else to do"
+2026-12-17T12:36:31.7930437Z   $SUDO mv "${bootstrap_executable_name}" "${cosign_executable_name}"
+2026-12-17T12:36:31.7932513Z   exit 0
+2026-12-17T12:36:31.7933980Z fi
+2026-12-17T12:36:31.7935116Z 
+2026-12-17T12:36:31.7936440Z semver='^v([0-9]+\.){0,2}(\*|[0-9]+)(-?r?c?)(\.[0-9]+)$'
+2026-12-17T12:36:31.7938360Z if [[ "${input_cosign_release}" =~ $semver ]]; then
+2026-12-17T12:36:31.7940254Z   log_info "Custom cosign version '${input_cosign_release}' requested"
+2026-12-17T12:36:31.7941977Z else
+2026-12-17T12:36:31.7943832Z   log_error "Unable to validate requested cosign version: '${input_cosign_release}'"
+2026-12-17T12:36:31.7945711Z   exit 1
+2026-12-17T12:36:31.7946833Z fi
+2026-12-17T12:36:31.7947973Z 
+2026-12-17T12:36:31.7949088Z # Download custom cosign
+2026-12-17T12:36:31.7952263Z log_info "Downloading platform-specific version '${input_cosign_release}' of cosign...\n      https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${desired_cosign_filename}"
+2026-12-17T12:36:31.7957417Z $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSL "https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${desired_cosign_filename}" -o "cosign_${input_cosign_release}"
+2026-12-17T12:36:31.7960578Z shaCustom=$(shaprog "cosign_${input_cosign_release}");
+2026-12-17T12:36:31.7962153Z 
+2026-12-17T12:36:31.7963450Z # same hash means it is the same release
+2026-12-17T12:36:31.7965120Z if [[ "$shaCustom" != "$shaBootstrap" ]]; then
+2026-12-17T12:36:31.7968179Z   log_info "Downloading cosign public key '${input_cosign_release}' of cosign...\n    https://raw.githubusercontent.com/sigstore/cosign/${input_cosign_release}/release/release-cosign.pub"
+2026-12-17T12:36:31.7972276Z   RELEASE_COSIGN_PUB_KEY=https://raw.githubusercontent.com/sigstore/cosign/${input_cosign_release}/release/release-cosign.pub
+2026-12-17T12:36:31.7975387Z   RELEASE_COSIGN_PUB_KEY_SHA='f4cea466e5e887a45da5031757fa1d32655d83420639dc1758749b744179f126'
+2026-12-17T12:36:31.7977392Z 
+2026-12-17T12:36:31.7978787Z   log_info "Verifying public key matches expected value"
+2026-12-17T12:36:31.7980880Z   $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSL "$RELEASE_COSIGN_PUB_KEY" -o public.key
+2026-12-17T12:36:31.7982968Z   sha_fetched_key=$(shaprog public.key)
+2026-12-17T12:36:31.7984749Z   if [[ "$sha_fetched_key" != "$RELEASE_COSIGN_PUB_KEY_SHA" ]]; then
+2026-12-17T12:36:31.7986855Z     log_error "Fetched public key does not match expected digest, exiting"
+2026-12-17T12:36:31.7988595Z     exit 1
+2026-12-17T12:36:31.7989790Z   fi
+2026-12-17T12:36:31.7990895Z 
+2026-12-17T12:36:31.7992123Z   if is_version_ge "3.0.1" "$version_num"; then
+2026-12-17T12:36:31.7994276Z     # we're trying to get something greater than or equal to v3.0.1
+2026-12-17T12:36:31.7996287Z     keyless_signature_file=${desired_cosign_filename}.sigstore.json
+2026-12-17T12:36:31.7999997Z     log_info "Downloading keyless verification bundle for platform-specific '${input_cosign_release}' of cosign...\n      https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${keyless_signature_file}"
+2026-12-17T12:36:31.8004788Z     $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSLO "https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${keyless_signature_file}"
+2026-12-17T12:36:31.8007349Z 
+2026-12-17T12:36:31.8009057Z     log_info "Using bootstrap cosign to verify keyless signature of desired cosign version"
+2026-12-17T12:36:31.8013488Z     "./${bootstrap_executable_name}" verify-blob --certificate-identity=keyless@projectsigstore.iam.gserviceaccount.com --certificate-oidc-issuer=https://accounts.google.com --bundle "${keyless_signature_file}" "cosign_${input_cosign_release}"
+2026-12-17T12:36:31.8017254Z 
+2026-12-17T12:36:31.8018561Z     if is_version_ge "3.0.3" "$version_num"; then
+2026-12-17T12:36:31.8020402Z       # we're trying to get something greater than or equal to v3.0.3
+2026-12-17T12:36:31.8022482Z       kms_signature_file=${desired_cosign_filename}-kms.sigstore.json
+2026-12-17T12:36:31.8026277Z       log_info "Downloading KMS verification bundle for platform-specific '${input_cosign_release}' of cosign...\n      https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${kms_signature_file}"
+2026-12-17T12:36:31.8030712Z       $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSLO "https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${kms_signature_file}"
+2026-12-17T12:36:31.8033512Z 
+2026-12-17T12:36:31.8035199Z       log_info "Using bootstrap cosign to verify signature of desired cosign version"
+2026-12-17T12:36:31.8038008Z       "./${bootstrap_executable_name}" verify-blob --key public.key --bundle "${kms_signature_file}" "cosign_${input_cosign_release}"
+2026-12-17T12:36:31.8040321Z     fi
+2026-12-17T12:36:31.8041449Z   else
+2026-12-17T12:36:31.8042915Z     signature_file=${desired_cosign_filename}.sig
+2026-12-17T12:36:31.8046413Z     log_info "Downloading detached signature for platform-specific '${input_cosign_release}' of cosign...\n      https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${signature_file}"
+2026-12-17T12:36:31.8050682Z     $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSLO "https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${signature_file}"
+2026-12-17T12:36:31.8053172Z 
+2026-12-17T12:36:31.8054792Z     log_info "Using bootstrap cosign to verify signature of desired cosign version"
+2026-12-17T12:36:31.8057672Z     "./${bootstrap_executable_name}" verify-blob --key public.key --signature "${signature_file}" "cosign_${input_cosign_release}"
+2026-12-17T12:36:31.8059949Z   fi
+2026-12-17T12:36:31.8061080Z 
+2026-12-17T12:36:31.8062495Z   $SUDO mv "cosign_${input_cosign_release}" "${cosign_executable_name}"
+2026-12-17T12:36:31.8064438Z   $SUDO chmod +x "${cosign_executable_name}"
+2026-12-17T12:36:31.8066496Z   # best-effort: on Windows the just-run bootstrap binary may still be locked briefly
+2026-12-17T12:36:31.8069220Z   $SUDO rm -f "${bootstrap_executable_name}" || log_info "Unable to remove ${bootstrap_executable_name}, leaving it in place"
+2026-12-17T12:36:31.8071670Z   log_info "Installation complete!"
+2026-12-17T12:36:31.8073336Z fi
+2026-12-17T12:36:31.8108572Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-17T12:36:31.8110211Z env:
+2026-12-17T12:36:31.8111343Z   input_cosign_release: v3.1.4
+2026-12-17T12:36:31.8112729Z   input_install_dir: $HOME/.cosign
+2026-12-17T12:36:31.8114169Z   input_use_sudo: false
+2026-12-17T12:36:31.8115401Z   input_curl_retries: 6
+2026-12-17T12:36:31.8116548Z   runner_arch: X64
+2026-12-17T12:36:31.8117732Z   runner_os: Linux
+2026-12-17T12:36:31.8118845Z ##[endgroup]
+2026-12-17T12:36:31.8246342Z INFO: Downloading bootstrap version 'v3.1.5' of cosign to verify version to be installed...
+2026-12-17T12:36:31.8249094Z       https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign-linux-amd64
+2026-12-17T12:36:32.3289754Z INFO: Custom cosign version 'v3.1.4' requested
+2026-12-17T12:36:32.3290941Z INFO: Downloading platform-specific version 'v3.1.4' of cosign...
+2026-12-17T12:36:32.3292596Z       https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64
+2026-12-17T12:36:33.2780630Z INFO: Downloading cosign public key 'v3.1.4' of cosign...
+2026-12-17T12:36:33.2781894Z     https://raw.githubusercontent.com/sigstore/cosign/v3.1.4/release/release-cosign.pub
+2026-12-17T12:36:33.2783114Z INFO: Verifying public key matches expected value
+2026-12-17T12:36:33.3200183Z INFO: Downloading keyless verification bundle for platform-specific 'v3.1.4' of cosign...
+2026-12-17T12:36:33.3201421Z       https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64.sigstore.json
+2026-12-17T12:36:33.4020783Z INFO: Using bootstrap cosign to verify keyless signature of desired cosign version
+2026-12-17T12:36:33.9789813Z Verified OK
+2026-12-17T12:36:33.9883065Z INFO: Downloading KMS verification bundle for platform-specific 'v3.1.4' of cosign...
+2026-12-17T12:36:33.9884487Z       https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64-kms.sigstore.json
+2026-12-17T12:36:34.1070539Z INFO: Using bootstrap cosign to verify signature of desired cosign version
+2026-12-17T12:36:34.5611036Z Verified OK
+2026-12-17T12:36:34.5873002Z INFO: Installation complete!
+2026-12-17T12:36:34.5889831Z ##[end-action id=__sigstore_cosign-installer.__run;outcome=success;conclusion=success;duration_ms=2832]
+2026-12-17T12:36:34.5897945Z ##[start-action display=Run envsubst <<<"${input_install_dir}" >> "$GITHUB_PATH";id=__sigstore_cosign-installer.__run_2]
+2026-12-17T12:36:34.5957158Z ##[group]Run envsubst <<<"${input_install_dir}" >> "$GITHUB_PATH"
+2026-12-17T12:36:34.5957906Z envsubst <<<"${input_install_dir}" >> "$GITHUB_PATH"
+2026-12-17T12:36:34.5987910Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-17T12:36:34.5988608Z env:
+2026-12-17T12:36:34.5989062Z   input_install_dir: $HOME/.cosign
+2026-12-17T12:36:34.5989822Z ##[endgroup]
+2026-12-17T12:36:34.6066393Z ##[end-action id=__sigstore_cosign-installer.__run_2;outcome=success;conclusion=success;duration_ms=16]
+2026-12-17T12:36:34.6072191Z ##[start-action display=Run $install_dir = $ExecutionContext.InvokeCommand.ExpandString("${env:input_install_dir}");id=__sigstore_cosign-installer.__run_3]
+2026-12-17T12:36:34.6081396Z ##[end-action id=__sigstore_cosign-installer.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-17T12:36:34.6138307Z ##[group]Run echo "$GITHUB_TOKEN" | cosign login ghcr.io --username "$ACTOR" --password-stdin
+2026-12-17T12:36:34.6139231Z echo "$GITHUB_TOKEN" | cosign login ghcr.io --username "$ACTOR" --password-stdin
+2026-12-17T12:36:34.6171805Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-17T12:36:34.6172431Z env:
+2026-12-17T12:36:34.6175888Z   GITHUB_TOKEN: ***
+2026-12-17T12:36:34.6176362Z   ACTOR: noahdbecker
+2026-12-17T12:36:34.6176839Z ##[endgroup]
+2026-12-17T12:36:34.6514618Z 
+2026-12-17T12:36:34.6516010Z WARNING! Your credentials are stored unencrypted in '/home/runner/.docker/config.json'.
+2026-12-17T12:36:34.6516848Z Configure a credential helper to remove this warning. See
+2026-12-17T12:36:34.6517594Z https://docs.docker.com/go/credential-store/
+2026-12-17T12:36:34.6517914Z 
+2026-12-17T12:36:34.6518700Z logged in via /home/runner/.docker/config.json
+2026-12-17T12:36:34.6589660Z ##[group]Run scripts/sign-image.sh "$IMAGE"
+2026-12-17T12:36:34.6590282Z scripts/sign-image.sh "$IMAGE"
+2026-12-17T12:36:34.6620115Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-17T12:36:34.6620723Z env:
+2026-12-17T12:36:34.6621132Z   IMAGE: backend
+2026-12-17T12:36:34.6624510Z   COSIGN_PRIVATE_KEY: ***
+2026-12-17T12:36:34.6625161Z   COSIGN_PASSWORD: ***
+2026-12-17T12:36:34.6625593Z ##[endgroup]
+2026-12-17T12:36:34.6766539Z Signing ghcr.io/jankrus/doctorholiday-backend@sha256:754b84edeaa686eca29ec4c22229896fbf2b15a41d144be67613f9a5157fe43c
+2026-12-17T12:36:35.1948747Z Signing artifact...
+2026-12-17T12:36:35.1950529Z Wrote bundle to file reports/signing/backend/signature-backend.bundle
+2026-12-17T12:36:35.1951836Z Pushing signature to: ghcr.io/jankrus/doctorholiday-backend
+2026-12-17T12:36:39.1790125Z Attesting the SBOM reports/sbom/sbom-backend-0.1.0-a36a14a.cdx.json
+2026-12-17T12:36:39.2054526Z Using payload from: reports/sbom/sbom-backend-0.1.0-a36a14a.cdx.json
+2026-12-17T12:36:39.3889699Z Signing artifact...
+2026-12-17T12:36:39.3900129Z Wrote bundle to file reports/signing/backend/attestation-backend.bundle
+2026-12-17T12:36:45.7163653Z Signed and attested ghcr.io/jankrus/doctorholiday-backend@sha256:754b84edeaa686eca29ec4c22229896fbf2b15a41d144be67613f9a5157fe43c
+2026-12-17T12:36:45.7219615Z ##[group]Run scripts/verify-image.sh "$IMAGE"
+2026-12-17T12:36:45.7220376Z scripts/verify-image.sh "$IMAGE"
+2026-12-17T12:36:45.7249951Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-17T12:36:45.7251239Z env:
+2026-12-17T12:36:45.7251716Z   IMAGE: backend
+2026-12-17T12:36:45.7252127Z ##[endgroup]
+2026-12-17T12:36:45.7397296Z Verifying the signature of ghcr.io/jankrus/doctorholiday-backend@sha256:754b84edeaa686eca29ec4c22229896fbf2b15a41d144be67613f9a5157fe43c
+2026-12-17T12:36:45.7662134Z WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+2026-12-17T12:36:48.3665782Z 
+2026-12-17T12:36:48.3667222Z Verification for ghcr.io/jankrus/doctorholiday-backend@sha256:754b84edeaa686eca29ec4c22229896fbf2b15a41d144be67613f9a5157fe43c --
+2026-12-17T12:36:48.3668595Z The following checks were performed on each of these signatures:
+2026-12-17T12:36:48.3669370Z   - The cosign claims were validated
+2026-12-17T12:36:48.3669956Z   - Existence of the claims in the transparency log was verified offline
+2026-12-17T12:36:48.3670673Z   - The signatures were verified against the specified public key
+2026-12-17T12:36:48.3704212Z Verifying the SBOM attestation of ghcr.io/jankrus/doctorholiday-backend@sha256:754b84edeaa686eca29ec4c22229896fbf2b15a41d144be67613f9a5157fe43c
+2026-12-17T12:36:48.3970854Z WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the attestation.
+2026-12-17T12:36:50.5123001Z 
+2026-12-17T12:36:50.5125024Z Verification for ghcr.io/jankrus/doctorholiday-backend@sha256:754b84edeaa686eca29ec4c22229896fbf2b15a41d144be67613f9a5157fe43c --
+2026-12-17T12:36:50.5126244Z The following checks were performed on each of these signatures:
+2026-12-17T12:36:50.5126861Z   - The cosign claims were validated
+2026-12-17T12:36:50.5127448Z   - Existence of the claims in the transparency log was verified offline
+2026-12-17T12:36:50.5128182Z   - The signatures were verified against the specified public key
+2026-12-17T12:36:52.6931270Z OK: signature and SBOM attestation of ghcr.io/jankrus/doctorholiday-backend@sha256:754b84edeaa686eca29ec4c22229896fbf2b15a41d144be67613f9a5157fe43c verified with infrastructure/signing/cosign.pub
+2026-12-17T12:36:52.7192953Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-17T12:36:52.7193691Z with:
+2026-12-17T12:36:52.7194048Z   name: signing-backend
+2026-12-17T12:36:52.7194451Z   path: reports/signing/backend/
+2026-12-17T12:36:52.7194920Z   if-no-files-found: warn
+2026-12-17T12:36:52.7195338Z   retention-days: 90
+2026-12-17T12:36:52.7195735Z   compression-level: 6
+2026-12-17T12:36:52.7196140Z   overwrite: false
+2026-12-17T12:36:52.7196526Z   include-hidden-files: false
+2026-12-17T12:36:52.7197111Z   archive: true
+2026-12-17T12:36:52.7197504Z ##[endgroup]
+2026-12-17T12:36:52.8728555Z With the provided path, there will be 6 files uploaded
+2026-12-17T12:36:52.8735777Z Artifact name is valid!
+2026-12-17T12:36:52.8736334Z Root directory input is valid!
+2026-12-17T12:36:53.0810173Z Uploading artifact: signing-backend.zip
+2026-12-17T12:36:53.0848937Z Beginning upload of artifact content to blob storage
+2026-12-17T12:36:53.2107135Z Uploaded bytes 26117
+2026-12-17T12:36:53.2257233Z Finished uploading artifact content to blob storage!
+2026-12-17T12:36:53.2258227Z SHA256 digest of uploaded artifact is f3d7afe0a902cec4b48df06f83e5c7ff9753c219c06a3f0e6b602b1656efc80e
+2026-12-17T12:36:53.2259049Z Finalizing artifact upload
+2026-12-17T12:36:53.6098520Z Artifact signing-backend successfully finalized. Artifact ID 17117275744
+2026-12-17T12:36:53.6099379Z Artifact signing-backend has been successfully uploaded! Final size is 26117 bytes. Artifact ID is 17117275744
+2026-12-17T12:36:53.6103708Z Artifact download URL: https://github.com/jankrus/doctorholiday/actions/runs/50053435011/artifacts/17117275744
+2026-12-17T12:36:53.6311980Z Post job cleanup.
+2026-12-17T12:36:53.7210862Z [command]/usr/bin/git version
+2026-12-17T12:36:53.7268422Z git version 2.56.1
+2026-12-17T12:36:53.7314441Z Temporarily overriding HOME='/home/runner/work/_temp/c5552925-a063-482f-9741-1f5c2675abe9' before making global git config changes
+2026-12-17T12:36:53.7315640Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T12:36:53.7316521Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/doctorholiday/doctorholiday
+2026-12-17T12:36:53.7348776Z Removing SSH command configuration
+2026-12-17T12:36:53.7356957Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T12:36:53.7397461Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T12:36:53.7658002Z Removing HTTP extra header
+2026-12-17T12:36:53.7665612Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T12:36:53.7705358Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T12:36:53.7949964Z Removing includeIf entries pointing to credentials config files
+2026-12-17T12:36:53.7957851Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T12:36:53.7998007Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T12:36:53.8471815Z Cleaning up orphan processes
