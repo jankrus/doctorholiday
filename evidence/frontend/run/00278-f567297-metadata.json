@@ -1,0 +1,358 @@
+{
+  "buildx.build.provenance": {
+    "builder": {
+      "id": ""
+    },
+    "buildType": "https://mobyproject.org/buildkit@v1",
+    "materials": [
+      {
+        "uri": "pkg:docker/docker/dockerfile@1",
+        "digest": {
+          "sha256": "572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183"
+        }
+      },
+      {
+        "uri": "pkg:docker/node@22.24-alpine?digest=sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498\u0026platform=linux%2Famd64",
+        "digest": {
+          "sha256": "2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498"
+        }
+      },
+      {
+        "uri": "pkg:docker/nginxinc/nginx-unprivileged@alpine?digest=sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e\u0026platform=linux%2Famd64",
+        "digest": {
+          "sha256": "b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e"
+        }
+      }
+    ],
+    "invocation": {
+      "configSource": {
+        "entryPoint": "Dockerfile"
+      },
+      "parameters": {
+        "frontend": "gateway.v0",
+        "args": {
+          "build-arg:REVISION": "f5672977b5add52add3907fd4baf0b72fa37dcbc",
+          "build-arg:SOURCE_DATE_EPOCH": "1797427753",
+          "build-arg:VERSION": "0.1.0",
+          "cmdline": "docker/dockerfile:1",
+          "source": "docker/dockerfile:1"
+        },
+        "locals": [
+          {
+            "name": "context"
+          },
+          {
+            "name": "dockerfile"
+          }
+        ],
+        "root": {
+          "configSource": {
+            "path": "Dockerfile"
+          },
+          "request": {
+            "args": {
+              "build-arg:REVISION": "f5672977b5add52add3907fd4baf0b72fa37dcbc",
+              "build-arg:SOURCE_DATE_EPOCH": "1797427753",
+              "build-arg:VERSION": "0.1.0",
+              "vcs:localdir:context": "frontend",
+              "vcs:localdir:dockerfile": "frontend",
+              "vcs:revision": "f5672977b5add52add3907fd4baf0b72fa37dcbc",
+              "vcs:source": "https://github.com/jankrus/doctorholiday"
+            }
+          }
+        },
+        "compatibilityVersion": 30
+      },
+      "environment": {
+        "github_actor": "noahdbecker",
+        "github_actor_id": "67647238",
+        "github_event_name": "push",
+        "github_event_payload": {
+          "after": "f5672977b5add52add3907fd4baf0b72fa37dcbc",
+          "base_ref": null,
+          "before": "920524019da3b9cb38f09c3005231f62107a69ad",
+          "commits": [
+            {
+              "author": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "committer": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "distinct": false,
+              "id": "c9a0df251ab50dd358c78f48abcb2692889c6f1a",
+              "message": "feat(k8s): run the guest-data cleanup daily as a CronJob (#99)\n\nBR-24 erases guest name and phone 30 days after the appointment; the job\nof #17 existed but nothing ran it in the cluster.\n\n- CronJob guest-cleanup: 03:00 Europe/Berlin, backend image via the\n  Kustomize images entry, concurrencyPolicy Forbid, a 23 h starting\n  deadline so a run missed while the local cluster was off still happens\n  that day, backoffLimit 3, activeDeadlineSeconds 300, history 3/3.\n- Same security context as the backend, own ServiceAccount without\n  token, only DATABASE_URL (secretKeyRef) and LOG_LEVEL (configMapKeyRef).\n- NetworkPolicies: the job's pods reach PostgreSQL (and DNS) only.\n- Registry overlay adds the GHCR pull secret to the CronJob too.\n- Docs: k8s and backend README, architecture, secrets, traceability,\n  report.",
+              "timestamp": "2026-12-15T16:36:30+01:00",
+              "tree_id": "df3f2390d827a1efced3bb876a0b050540488b60",
+              "url": "https://github.com/jankrus/doctorholiday/commit/c9a0df251ab50dd358c78f48abcb2692889c6f1a"
+            },
+            {
+              "author": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "committer": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "distinct": false,
+              "id": "37363a679bae9244fd25afe09fafbbdf04b0a065",
+              "message": "test(k8s): run the guest-cleanup CronJob once in `make verify` (#99)\n\nThe CronJob has no pod between its daily runs, so neither the pipeline nor\n`make verify` exercised its command, its environment or its NetworkPolicies.\n\nscripts/test-netpol.sh now\n- starts a probe pod with the guest-cleanup label: backend:8080 and the\n  internet must be blocked, postgres:5432 must work;\n- creates the Job guest-cleanup-verify from the CronJob and fails unless it\n  completes and logs its result line. The Job is kept, so the deploy job's\n  pod security check sees its pod;\n- waits until probe pods of an earlier run are gone and gives the probes a\n  1 s grace period, so a check never runs in a pod that is being torn down.\n\nDocs: registry mode needs a GHCR token that outlives the cluster, since every\ndaily run is admitted (Kyverno) and possibly pulled with it; how to renew it.",
+              "timestamp": "2026-12-15T17:19:21+01:00",
+              "tree_id": "435363161b6526519b5fea70f006dc3a12faeb60",
+              "url": "https://github.com/jankrus/doctorholiday/commit/37363a679bae9244fd25afe09fafbbdf04b0a065"
+            },
+            {
+              "author": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "committer": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "distinct": false,
+              "id": "e63df3dc8fac133b0584b1577da58b4eada918b2",
+              "message": "Merge remote-tracking branch 'origin/main' into feat/99-guest-cleanup-cronjob\n\n# Conflicts:\n#\tscripts/README.md",
+              "timestamp": "2026-12-16T08:26:53+01:00",
+              "tree_id": "e76854345e07f4ca9324b8f2c702883cb99917b3",
+              "url": "https://github.com/jankrus/doctorholiday/commit/e63df3dc8fac133b0584b1577da58b4eada918b2"
+            },
+            {
+              "author": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "committer": {
+                "email": "becker@noah-becker.de",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "distinct": false,
+              "id": "6a3aa402476c506546d426fd60b5da49c6a685e8",
+              "message": "Merge origin/main into feat/99-guest-cleanup-cronjob\n\nResolve backend/README.md: keep main's audit bullets (#100 now audits\nall denials) and this branch's guest-cleanup bullet (CronJob, #99).\n\nCo-Authored-By: Claude Opus 5.5 \u003cnoreply@anthropic.com\u003e",
+              "timestamp": "2026-12-16T12:17:45+01:00",
+              "tree_id": "ee2fab2fa6008018e07f8423f664bc794215a96e",
+              "url": "https://github.com/jankrus/doctorholiday/commit/6a3aa402476c506546d426fd60b5da49c6a685e8"
+            },
+            {
+              "author": {
+                "email": "67647238+noahdbecker@users.noreply.github.com",
+                "name": "Noah",
+                "username": "noahdbecker"
+              },
+              "committer": {
+                "email": "noreply@github.com",
+                "name": "GitHub",
+                "username": "web-flow"
+              },
+              "distinct": true,
+              "id": "f5672977b5add52add3907fd4baf0b72fa37dcbc",
+              "message": "Merge pull request #209 from jankrus/feat/99-guest-cleanup-cronjob\n\nfeat(k8s): run the guest-data cleanup daily as a CronJob (#99)",
+              "timestamp": "2026-12-16T14:29:13+01:00",
+              "tree_id": "a90e731ff8619365bca2ba7345e5f258a5e9d76b",
+              "url": "https://github.com/jankrus/doctorholiday/commit/f5672977b5add52add3907fd4baf0b72fa37dcbc"
+            }
+          ],
+          "compare": "https://github.com/jankrus/doctorholiday/compare/920524019da3...f5672977b5ad",
+          "created": false,
+          "deleted": false,
+          "forced": false,
+          "head_commit": {
+            "author": {
+              "email": "67647238+noahdbecker@users.noreply.github.com",
+              "name": "Noah",
+              "username": "noahdbecker"
+            },
+            "committer": {
+              "email": "noreply@github.com",
+              "name": "GitHub",
+              "username": "web-flow"
+            },
+            "distinct": true,
+            "id": "f5672977b5add52add3907fd4baf0b72fa37dcbc",
+            "message": "Merge pull request #209 from jankrus/feat/99-guest-cleanup-cronjob\n\nfeat(k8s): run the guest-data cleanup daily as a CronJob (#99)",
+            "timestamp": "2026-12-16T14:29:13+01:00",
+            "tree_id": "a90e731ff8619365bca2ba7345e5f258a5e9d76b",
+            "url": "https://github.com/jankrus/doctorholiday/commit/f5672977b5add52add3907fd4baf0b72fa37dcbc"
+          },
+          "pusher": {
+            "email": "67647238+noahdbecker@users.noreply.github.com",
+            "name": "noahdbecker"
+          },
+          "ref": "refs/heads/main",
+          "repository": {
+            "allow_forking": true,
+            "archive_url": "https://api.github.com/repos/jankrus/doctorholiday/{archive_format}{/ref}",
+            "archived": false,
+            "assignees_url": "https://api.github.com/repos/jankrus/doctorholiday/assignees{/user}",
+            "blobs_url": "https://api.github.com/repos/jankrus/doctorholiday/git/blobs{/sha}",
+            "branches_url": "https://api.github.com/repos/jankrus/doctorholiday/branches{/branch}",
+            "clone_url": "https://github.com/jankrus/doctorholiday.git",
+            "collaborators_url": "https://api.github.com/repos/jankrus/doctorholiday/collaborators{/collaborator}",
+            "comments_url": "https://api.github.com/repos/jankrus/doctorholiday/comments{/number}",
+            "commits_url": "https://api.github.com/repos/jankrus/doctorholiday/commits{/sha}",
+            "compare_url": "https://api.github.com/repos/jankrus/doctorholiday/compare/{base}...{head}",
+            "contents_url": "https://api.github.com/repos/jankrus/doctorholiday/contents/{+path}",
+            "contributors_url": "https://api.github.com/repos/jankrus/doctorholiday/contributors",
+            "created_at": 1790947833,
+            "default_branch": "main",
+            "deployments_url": "https://api.github.com/repos/jankrus/doctorholiday/deployments",
+            "description": "Doctor Holiday: Ein sicheres Terminbuchungssystem für eine Arztpraxis. Entwickelt mit Fokus auf Security by Design, DevSecOps (SBOM, SAST, Code Signing) und einem sicheren Deployment auf einem lokalen Kubernetes-Cluster.",
+            "disabled": false,
+            "downloads_url": "https://api.github.com/repos/jankrus/doctorholiday/downloads",
+            "events_url": "https://api.github.com/repos/jankrus/doctorholiday/events",
+            "fork": false,
+            "forks": 0,
+            "forks_count": 0,
+            "forks_url": "https://api.github.com/repos/jankrus/doctorholiday/forks",
+            "full_name": "jankrus/doctorholiday",
+            "git_commits_url": "https://api.github.com/repos/jankrus/doctorholiday/git/commits{/sha}",
+            "git_refs_url": "https://api.github.com/repos/jankrus/doctorholiday/git/refs{/sha}",
+            "git_tags_url": "https://api.github.com/repos/jankrus/doctorholiday/git/tags{/sha}",
+            "git_url": "git://github.com/jankrus/doctorholiday.git",
+            "has_discussions": false,
+            "has_downloads": true,
+            "has_issues": true,
+            "has_pages": false,
+            "has_projects": true,
+            "has_pull_requests": true,
+            "has_wiki": true,
+            "homepage": null,
+            "hooks_url": "https://api.github.com/repos/jankrus/doctorholiday/hooks",
+            "html_url": "https://github.com/jankrus/doctorholiday",
+            "id": 1401785715,
+            "is_template": false,
+            "issue_comment_url": "https://api.github.com/repos/jankrus/doctorholiday/issues/comments{/number}",
+            "issue_events_url": "https://api.github.com/repos/jankrus/doctorholiday/issues/events{/number}",
+            "issues_url": "https://api.github.com/repos/jankrus/doctorholiday/issues{/number}",
+            "keys_url": "https://api.github.com/repos/jankrus/doctorholiday/keys{/key_id}",
+            "labels_url": "https://api.github.com/repos/jankrus/doctorholiday/labels{/name}",
+            "language": "Python",
+            "languages_url": "https://api.github.com/repos/jankrus/doctorholiday/languages",
+            "license": null,
+            "master_branch": "main",
+            "merges_url": "https://api.github.com/repos/jankrus/doctorholiday/merges",
+            "milestones_url": "https://api.github.com/repos/jankrus/doctorholiday/milestones{/number}",
+            "mirror_url": null,
+            "name": "doctorholiday",
+            "node_id": "R_kgDOU42Ncw",
+            "notifications_url": "https://api.github.com/repos/jankrus/doctorholiday/notifications{?since,all,participating}",
+            "open_issues": 22,
+            "open_issues_count": 22,
+            "owner": {
+              "avatar_url": "https://avatars.githubusercontent.com/u/194785705?v=4",
+              "email": "jan.kruske.19.11@gmail.com",
+              "events_url": "https://api.github.com/users/jankrus/events{/privacy}",
+              "followers_url": "https://api.github.com/users/jankrus/followers",
+              "following_url": "https://api.github.com/users/jankrus/following{/other_user}",
+              "gists_url": "https://api.github.com/users/jankrus/gists{/gist_id}",
+              "gravatar_id": "",
+              "html_url": "https://github.com/jankrus",
+              "id": 194785705,
+              "login": "jankrus",
+              "name": "jankrus",
+              "node_id": "U_kgDOC5wxqQ",
+              "organizations_url": "https://api.github.com/users/jankrus/orgs",
+              "received_events_url": "https://api.github.com/users/jankrus/received_events",
+              "repos_url": "https://api.github.com/users/jankrus/repos",
+              "site_admin": false,
+              "starred_url": "https://api.github.com/users/jankrus/starred{/owner}{/repo}",
+              "subscriptions_url": "https://api.github.com/users/jankrus/subscriptions",
+              "type": "User",
+              "url": "https://api.github.com/users/jankrus",
+              "user_view_type": "public"
+            },
+            "private": false,
+            "pull_request_creation_policy": "all",
+            "pulls_url": "https://api.github.com/repos/jankrus/doctorholiday/pulls{/number}",
+            "pushed_at": 1797427754,
+            "releases_url": "https://api.github.com/repos/jankrus/doctorholiday/releases{/id}",
+            "size": 15941,
+            "ssh_url": "git@github.com:jankrus/doctorholiday.git",
+            "stargazers": 1,
+            "stargazers_count": 1,
+            "stargazers_url": "https://api.github.com/repos/jankrus/doctorholiday/stargazers",
+            "statuses_url": "https://api.github.com/repos/jankrus/doctorholiday/statuses/{sha}",
+            "subscribers_url": "https://api.github.com/repos/jankrus/doctorholiday/subscribers",
+            "subscription_url": "https://api.github.com/repos/jankrus/doctorholiday/subscription",
+            "svn_url": "https://github.com/jankrus/doctorholiday",
+            "tags_url": "https://api.github.com/repos/jankrus/doctorholiday/tags",
+            "teams_url": "https://api.github.com/repos/jankrus/doctorholiday/teams",
+            "topics": [],
+            "trees_url": "https://api.github.com/repos/jankrus/doctorholiday/git/trees{/sha}",
+            "updated_at": "2026-11-11T16:05:52Z",
+            "url": "https://api.github.com/repos/jankrus/doctorholiday",
+            "visibility": "public",
+            "watchers": 1,
+            "watchers_count": 1,
+            "web_commit_signoff_required": false
+          },
+          "sender": {
+            "avatar_url": "https://avatars.githubusercontent.com/u/67647238?v=4",
+            "events_url": "https://api.github.com/users/noahdbecker/events{/privacy}",
+            "followers_url": "https://api.github.com/users/noahdbecker/followers",
+            "following_url": "https://api.github.com/users/noahdbecker/following{/other_user}",
+            "gists_url": "https://api.github.com/users/noahdbecker/gists{/gist_id}",
+            "gravatar_id": "",
+            "html_url": "https://github.com/noahdbecker",
+            "id": 67647238,
+            "login": "noahdbecker",
+            "node_id": "MDQ6VXNlcjY3NjQ3MjM4",
+            "organizations_url": "https://api.github.com/users/noahdbecker/orgs",
+            "received_events_url": "https://api.github.com/users/noahdbecker/received_events",
+            "repos_url": "https://api.github.com/users/noahdbecker/repos",
+            "site_admin": false,
+            "starred_url": "https://api.github.com/users/noahdbecker/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/noahdbecker/subscriptions",
+            "type": "User",
+            "url": "https://api.github.com/users/noahdbecker",
+            "user_view_type": "public"
+          }
+        },
+        "github_job": "build",
+        "github_ref": "refs/heads/main",
+        "github_ref_name": "main",
+        "github_ref_protected": "true",
+        "github_ref_type": "branch",
+        "github_repository": "jankrus/doctorholiday",
+        "github_repository_id": "1401785715",
+        "github_repository_owner": "jankrus",
+        "github_repository_owner_id": "194785705",
+        "github_run_attempt": "1",
+        "github_run_id": "49808020808",
+        "github_run_number": "278",
+        "github_runner_arch": "X64",
+        "github_runner_environment": "github-hosted",
+        "github_runner_image_os": "ubuntu24",
+        "github_runner_image_version": "20261129.29.1",
+        "github_runner_name": "GitHub Actions 1000003026",
+        "github_runner_os": "Linux",
+        "github_runner_tracking_id": "github_b2e6a60e-0f0a-45e4-a188-4ff2b49a637b",
+        "github_server_url": "https://github.com",
+        "github_triggering_actor": "noahdbecker",
+        "github_workflow": "ci-cd",
+        "github_workflow_ref": "jankrus/doctorholiday/.github/workflows/ci-cd.yml@refs/heads/main",
+        "github_workflow_sha": "f5672977b5add52add3907fd4baf0b72fa37dcbc",
+        "platform": "linux/amd64"
+      }
+    }
+  },
+  "buildx.build.ref": "doctorholiday-builder/doctorholiday-builder0/7m74n9ghrr6enhr79ea62msi7",
+  "containerimage.descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:ba0e6eef951dc624eebcaacfc989ebcbd45fdb87df1ce26a310786eef1831296",
+    "size": 856
+  },
+  "containerimage.digest": "sha256:ba0e6eef951dc624eebcaacfc989ebcbd45fdb87df1ce26a310786eef1831296",
+  "image.name": "ghcr.io/jankrus/doctorholiday-frontend:0.1.0,ghcr.io/jankrus/doctorholiday-frontend:0.1.0-f567297"
+}

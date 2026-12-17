@@ -1,0 +1,988 @@
+﻿2026-12-16T13:34:00.8309563Z Current runner version: '2.338.2'
+2026-12-16T13:34:00.8334957Z ##[group]Runner Image Provisioner
+2026-12-16T13:34:00.8336351Z Hosted Compute Agent
+2026-12-16T13:34:00.8336985Z Version: 20261111.635
+2026-12-16T13:34:00.8337789Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-16T13:34:00.8338608Z Build Date: 2026-11-11T01:49:01Z
+2026-12-16T13:34:00.8339338Z Worker ID: {95ab566c-2b71-49b6-aefc-57839856727d}
+2026-12-16T13:34:00.8340081Z Region: westus2
+2026-12-16T13:34:00.8340664Z Cloud: Azure
+2026-12-16T13:34:00.8341180Z ##[endgroup]
+2026-12-16T13:34:00.8342766Z ##[group]Operating System
+2026-12-16T13:34:00.8343408Z Ubuntu
+2026-12-16T13:34:00.8343980Z 24.04.5
+2026-12-16T13:34:00.8344537Z LTS
+2026-12-16T13:34:00.8345372Z ##[endgroup]
+2026-12-16T13:34:00.8346014Z ##[group]Runner Image
+2026-12-16T13:34:00.8346665Z Image: ubuntu-24.04
+2026-12-16T13:34:00.8347258Z Version: 20261129.29.1
+2026-12-16T13:34:00.8348589Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-16T13:34:00.8350156Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-16T13:34:00.8351145Z ##[endgroup]
+2026-12-16T13:34:00.8352350Z ##[group]GITHUB_TOKEN Permissions
+2026-12-16T13:34:00.8354578Z Contents: read
+2026-12-16T13:34:00.8355486Z Metadata: read
+2026-12-16T13:34:00.8356083Z Packages: read
+2026-12-16T13:34:00.8356643Z ##[endgroup]
+2026-12-16T13:34:00.8358787Z Secret source: Actions
+2026-12-16T13:34:00.8359780Z Cache mode: write
+2026-12-16T13:34:00.8360553Z Prepare workflow directory
+2026-12-16T13:34:00.8836709Z Prepare all required actions
+2026-12-16T13:34:00.8885233Z Getting action download info
+2026-12-16T13:34:01.3971094Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-16T13:34:01.5309707Z Download action repository 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333' (SHA:9000827ccba6bdab643e8b6fd33ac0654aef8333)
+2026-12-16T13:34:01.7847577Z Download action repository 'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab' (SHA:881c63bd87e38389154debd8331404ce7ca8a3ab)
+2026-12-16T13:34:01.9340281Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-16T13:34:02.2051048Z Complete job name: deploy
+2026-12-16T13:34:02.3127204Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-16T13:34:02.3128952Z with:
+2026-12-16T13:34:02.3129483Z   persist-credentials: false
+2026-12-16T13:34:02.3130161Z   repository: jankrus/doctorholiday
+2026-12-16T13:34:02.3138896Z   token: ***
+2026-12-16T13:34:02.3139390Z   ssh-strict: true
+2026-12-16T13:34:02.3139937Z   ssh-user: git
+2026-12-16T13:34:02.3140423Z   clean: true
+2026-12-16T13:34:02.3140947Z   sparse-checkout-cone-mode: true
+2026-12-16T13:34:02.3141609Z   fetch-depth: 1
+2026-12-16T13:34:02.3142108Z   fetch-tags: false
+2026-12-16T13:34:02.3142669Z   show-progress: true
+2026-12-16T13:34:02.3143193Z   lfs: false
+2026-12-16T13:34:02.3143664Z   submodules: false
+2026-12-16T13:34:02.3144200Z   set-safe-directory: true
+2026-12-16T13:34:02.3144838Z   allow-unsafe-pr-checkout: false
+2026-12-16T13:34:02.3145950Z ##[endgroup]
+2026-12-16T13:34:02.6627179Z Syncing repository: jankrus/doctorholiday
+2026-12-16T13:34:02.6629584Z ##[group]Getting Git version info
+2026-12-16T13:34:02.6630679Z Working directory is '/home/runner/work/doctorholiday/doctorholiday'
+2026-12-16T13:34:02.6633326Z [command]/usr/bin/git version
+2026-12-16T13:34:02.6766077Z git version 2.56.1
+2026-12-16T13:34:02.6788418Z ##[endgroup]
+2026-12-16T13:34:02.6798861Z Temporarily overriding HOME='/home/runner/work/_temp/e5e79491-a609-4724-9dcd-45cbc54c6f44' before making global git config changes
+2026-12-16T13:34:02.6802633Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-16T13:34:02.6806034Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/doctorholiday/doctorholiday
+2026-12-16T13:34:02.6864162Z Deleting the contents of '/home/runner/work/doctorholiday/doctorholiday'
+2026-12-16T13:34:02.6868165Z ##[group]Determining repository object format
+2026-12-16T13:34:02.6870238Z ##[endgroup]
+2026-12-16T13:34:02.6871883Z ##[group]Initializing the repository
+2026-12-16T13:34:02.6874490Z [command]/usr/bin/git init /home/runner/work/doctorholiday/doctorholiday
+2026-12-16T13:34:02.7009913Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-16T13:34:02.7012499Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-16T13:34:02.7014934Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-16T13:34:02.7018354Z hint: call:
+2026-12-16T13:34:02.7019495Z hint:
+2026-12-16T13:34:02.7020925Z hint: 	git config --global init.defaultBranch <name>
+2026-12-16T13:34:02.7022685Z hint:
+2026-12-16T13:34:02.7024351Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-16T13:34:02.7027220Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-16T13:34:02.7029103Z hint:
+2026-12-16T13:34:02.7029901Z hint: 	git branch -m <name>
+2026-12-16T13:34:02.7030836Z hint:
+2026-12-16T13:34:02.7032249Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-16T13:34:02.7037904Z Initialized empty Git repository in /home/runner/work/doctorholiday/doctorholiday/.git/
+2026-12-16T13:34:02.7042157Z [command]/usr/bin/git remote add origin https://github.com/jankrus/doctorholiday
+2026-12-16T13:34:02.7110540Z ##[endgroup]
+2026-12-16T13:34:02.7112480Z ##[group]Disabling automatic garbage collection
+2026-12-16T13:34:02.7117887Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-16T13:34:02.7188861Z ##[endgroup]
+2026-12-16T13:34:02.7190771Z ##[group]Setting up auth
+2026-12-16T13:34:02.7192096Z Removing SSH command configuration
+2026-12-16T13:34:02.7195573Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-16T13:34:02.7243007Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-16T13:34:02.7700391Z Removing HTTP extra header
+2026-12-16T13:34:02.7707274Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-16T13:34:02.7755943Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-16T13:34:02.7998445Z Removing includeIf entries pointing to credentials config files
+2026-12-16T13:34:02.8003471Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-16T13:34:02.8057480Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-16T13:34:02.8307522Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-16T13:34:02.8358369Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git.path /home/runner/work/_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config
+2026-12-16T13:34:02.8401381Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config
+2026-12-16T13:34:02.8445673Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config
+2026-12-16T13:34:02.8489111Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config
+2026-12-16T13:34:02.8531735Z ##[endgroup]
+2026-12-16T13:34:02.8532630Z ##[group]Fetching the repository
+2026-12-16T13:34:02.8541723Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +920524019da3b9cb38f09c3005231f62107a69ad:refs/remotes/origin/main
+2026-12-16T13:34:03.3648510Z From https://github.com/jankrus/doctorholiday
+2026-12-16T13:34:03.3649995Z  * [new ref]         920524019da3b9cb38f09c3005231f62107a69ad -> origin/main
+2026-12-16T13:34:03.3658763Z [command]/usr/bin/git branch --list --remote origin/main
+2026-12-16T13:34:03.3708163Z   origin/main
+2026-12-16T13:34:03.3719200Z [command]/usr/bin/git rev-parse refs/remotes/origin/main
+2026-12-16T13:34:03.3756362Z 920524019da3b9cb38f09c3005231f62107a69ad
+2026-12-16T13:34:03.3762365Z ##[endgroup]
+2026-12-16T13:34:03.3763790Z ##[group]Determining the checkout info
+2026-12-16T13:34:03.3765904Z ##[endgroup]
+2026-12-16T13:34:03.3767225Z [command]/usr/bin/git sparse-checkout disable
+2026-12-16T13:34:03.3842763Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-16T13:34:03.3888616Z ##[group]Checking out the ref
+2026-12-16T13:34:03.3891496Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-16T13:34:03.4308301Z Switched to a new branch 'main'
+2026-12-16T13:34:03.4317835Z branch 'main' set up to track 'origin/main'.
+2026-12-16T13:34:03.4325956Z ##[endgroup]
+2026-12-16T13:34:03.4380040Z [command]/usr/bin/git log -1 --format=%H
+2026-12-16T13:34:03.4418059Z 920524019da3b9cb38f09c3005231f62107a69ad
+2026-12-16T13:34:03.4433195Z ##[group]Removing auth
+2026-12-16T13:34:03.4434401Z Removing SSH command configuration
+2026-12-16T13:34:03.4437125Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-16T13:34:03.4485500Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-16T13:34:03.4731646Z Removing HTTP extra header
+2026-12-16T13:34:03.4735494Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-16T13:34:03.4784303Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-16T13:34:03.5026974Z Removing includeIf entries pointing to credentials config files
+2026-12-16T13:34:03.5031706Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-16T13:34:03.5076781Z includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git.path
+2026-12-16T13:34:03.5080250Z includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git/worktrees/*.path
+2026-12-16T13:34:03.5083396Z includeif.gitdir:/github/workspace/.git.path
+2026-12-16T13:34:03.5085612Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-16T13:34:03.5089800Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git.path
+2026-12-16T13:34:03.5123043Z /home/runner/work/_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config
+2026-12-16T13:34:03.5142302Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-b9a72e6f\-c1de\-4251\-9142\-604efd3428a4\.config
+2026-12-16T13:34:03.5191763Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git/worktrees/*.path
+2026-12-16T13:34:03.5227468Z /home/runner/work/_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config
+2026-12-16T13:34:03.5237620Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/doctorholiday/doctorholiday/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-b9a72e6f\-c1de\-4251\-9142\-604efd3428a4\.config
+2026-12-16T13:34:03.5295773Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-16T13:34:03.5333099Z /github/runner_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config
+2026-12-16T13:34:03.5342511Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-b9a72e6f\-c1de\-4251\-9142\-604efd3428a4\.config
+2026-12-16T13:34:03.5399245Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-16T13:34:03.5435858Z /github/runner_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config
+2026-12-16T13:34:03.5446901Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-b9a72e6f\-c1de\-4251\-9142\-604efd3428a4\.config
+2026-12-16T13:34:03.5495415Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-16T13:34:03.5760842Z Removing credentials config '/home/runner/work/_temp/git-credentials-b9a72e6f-c1de-4251-9142-604efd3428a4.config'
+2026-12-16T13:34:03.5771735Z ##[endgroup]
+2026-12-16T13:34:03.6073452Z ##[group]Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+2026-12-16T13:34:03.6075215Z with:
+2026-12-16T13:34:03.6076089Z   name: image-backend
+2026-12-16T13:34:03.6077096Z   path: reports/images/backend
+2026-12-16T13:34:03.6078153Z   merge-multiple: false
+2026-12-16T13:34:03.6079153Z   repository: jankrus/doctorholiday
+2026-12-16T13:34:03.6080249Z   run-id: 49807965329
+2026-12-16T13:34:03.6081199Z   skip-decompress: false
+2026-12-16T13:34:03.6082195Z   digest-mismatch: error
+2026-12-16T13:34:03.6083160Z ##[endgroup]
+2026-12-16T13:34:03.7575527Z Downloading single artifact
+2026-12-16T13:34:04.0618390Z Preparing to download the following artifacts:
+2026-12-16T13:34:04.0622711Z - image-backend (ID: 17004857983, Size: 7084, Expected Digest: sha256:ab832c5e2d5f6bf0aafb7592bb6fd847c4f513617961a070c0e59c22d4453f3a)
+2026-12-16T13:34:04.6159874Z Redirecting to blob download url: https://productionresultssa30.blob.core.windows.net/actions-results/903517e0-f9f1-819a-a94c-aeabe233d734/workflow-job-run-e2ee95b9-b723-5587-8cea-8a77355d5080/artifacts/b153194b4cd8359feabef5b0729436aad7e4ef3b8501401512397d83c19f69a3.zip
+2026-12-16T13:34:04.6167948Z Starting download of artifact to: /home/runner/work/doctorholiday/doctorholiday/reports/images/backend
+2026-12-16T13:34:04.9097109Z (node:2840) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-12-16T13:34:04.9103117Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-16T13:34:04.9183216Z SHA256 digest of downloaded artifact is ab832c5e2d5f6bf0aafb7592bb6fd847c4f513617961a070c0e59c22d4453f3a
+2026-12-16T13:34:04.9187500Z Artifact download completed successfully.
+2026-12-16T13:34:04.9190037Z Total of 1 artifact(s) downloaded
+2026-12-16T13:34:04.9192623Z Download artifact has finished successfully
+2026-12-16T13:34:04.9452368Z ##[group]Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+2026-12-16T13:34:04.9453935Z with:
+2026-12-16T13:34:04.9454851Z   name: image-frontend
+2026-12-16T13:34:04.9456022Z   path: reports/images/frontend
+2026-12-16T13:34:04.9457059Z   merge-multiple: false
+2026-12-16T13:34:04.9458059Z   repository: jankrus/doctorholiday
+2026-12-16T13:34:04.9459103Z   run-id: 49807965329
+2026-12-16T13:34:04.9460038Z   skip-decompress: false
+2026-12-16T13:34:04.9461022Z   digest-mismatch: error
+2026-12-16T13:34:04.9462024Z ##[endgroup]
+2026-12-16T13:34:05.0864157Z Downloading single artifact
+2026-12-16T13:34:05.3783483Z Preparing to download the following artifacts:
+2026-12-16T13:34:05.3786392Z - image-frontend (ID: 17006560367, Size: 7084, Expected Digest: sha256:9791c2943b4e66f2516f6dd9c8cd43c6dbbd2d8e8ec28845515cc3d8e9a10938)
+2026-12-16T13:34:05.9118205Z Redirecting to blob download url: https://productionresultssa30.blob.core.windows.net/actions-results/903517e0-f9f1-819a-a94c-aeabe233d734/workflow-job-run-ab7899d2-cc38-5896-9570-be6386ce8722/artifacts/2ea25d67a45ff70f16c866ed9a29cbb4b2452ea33d0f567456605e9e9a4d49aa.zip
+2026-12-16T13:34:05.9120272Z Starting download of artifact to: /home/runner/work/doctorholiday/doctorholiday/reports/images/frontend
+2026-12-16T13:34:06.1968501Z (node:2852) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-12-16T13:34:06.1970443Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-16T13:34:06.2045918Z SHA256 digest of downloaded artifact is 9791c2943b4e66f2516f6dd9c8cd43c6dbbd2d8e8ec28845515cc3d8e9a10938
+2026-12-16T13:34:06.2047144Z Artifact download completed successfully.
+2026-12-16T13:34:06.2048047Z Total of 1 artifact(s) downloaded
+2026-12-16T13:34:06.2050878Z Download artifact has finished successfully
+2026-12-16T13:34:06.2382014Z ##[group]Run sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+2026-12-16T13:34:06.2382483Z with:
+2026-12-16T13:34:06.2382691Z   cosign-release: v3.1.4
+2026-12-16T13:34:06.2382940Z   install-dir: $HOME/.cosign
+2026-12-16T13:34:06.2406628Z   use-sudo: false
+2026-12-16T13:34:06.2406923Z   curl-retries: 6
+2026-12-16T13:34:06.2407155Z ##[endgroup]
+2026-12-16T13:34:06.2473022Z ##[start-action display=Run #!/bin/bash;id=__sigstore_cosign-installer.__run]
+2026-12-16T13:34:06.2512074Z ##[group]Run #!/bin/bash
+2026-12-16T13:34:06.2512822Z #!/bin/bash
+2026-12-16T13:34:06.2513168Z # Substitute environment variables in install-dir input
+2026-12-16T13:34:06.2513607Z install_dir=$(envsubst <<<"${input_install_dir}")
+2026-12-16T13:34:06.2513947Z 
+2026-12-16T13:34:06.2514154Z # cosign install script
+2026-12-16T13:34:06.2514438Z shopt -s expand_aliases
+2026-12-16T13:34:06.2514731Z if [ -z "$NO_COLOR" ]; then
+2026-12-16T13:34:06.2515307Z   alias log_info="echo -e \"\033[1;32mINFO\033[0m:\""
+2026-12-16T13:34:06.2515703Z   alias log_error="echo -e \"\033[1;31mERROR\033[0m:\""
+2026-12-16T13:34:06.2516032Z else
+2026-12-16T13:34:06.2516275Z   alias log_info="echo \"INFO:\""
+2026-12-16T13:34:06.2516614Z   alias log_error="echo \"ERROR:\""
+2026-12-16T13:34:06.2516887Z fi
+2026-12-16T13:34:06.2517079Z set -e
+2026-12-16T13:34:06.2517279Z 
+2026-12-16T13:34:06.2517506Z CURL_RETRIES="${input_curl_retries:-6}"
+2026-12-16T13:34:06.2517933Z # Retry options shared by every release download below. GitHub's release
+2026-12-16T13:34:06.2518465Z # CDN intermittently returns transient HTTP 504s that can persist for
+2026-12-16T13:34:06.2518975Z # ~15-20s, outlasting curl's default exponential backoff (~7s across 3
+2026-12-16T13:34:06.2519496Z # retries). A fixed 5s delay with --retry-all-errors rides out those
+2026-12-16T13:34:06.2519991Z # windows, while --retry-max-time 120 keeps a failing download bounded.
+2026-12-16T13:34:06.2520604Z CURL_RETRY_OPTS=(--retry "${CURL_RETRIES}" --retry-delay 5 --retry-all-errors --retry-max-time 120)
+2026-12-16T13:34:06.2521081Z 
+2026-12-16T13:34:06.2521305Z # This function helps compare versions.
+2026-12-16T13:34:06.2521657Z # Returns 0 if version1 >= version2, 1 otherwise.
+2026-12-16T13:34:06.2522010Z # Usage: is_version_ge "3.0.0" "$version_num"
+2026-12-16T13:34:06.2522316Z is_version_ge() {
+2026-12-16T13:34:06.2522623Z     [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n1)" == "$1" ]
+2026-12-16T13:34:06.2522950Z }
+2026-12-16T13:34:06.2523138Z 
+2026-12-16T13:34:06.2523414Z # Check for unsupported old versions (anything below v2.0.0)
+2026-12-16T13:34:06.2524047Z if [[ "${input_cosign_release}" != "main" ]]; then
+2026-12-16T13:34:06.2524435Z   # Extract version without 'v' prefix for comparison
+2026-12-16T13:34:06.2524794Z   version_num="${input_cosign_release}"
+2026-12-16T13:34:06.2525358Z   version_num="${version_num#v}"
+2026-12-16T13:34:06.2525635Z 
+2026-12-16T13:34:06.2525860Z   # Check if version is less than v2.0.0
+2026-12-16T13:34:06.2526218Z   if ! is_version_ge "2.0.0" "$version_num"; then
+2026-12-16T13:34:06.2526637Z     log_error "cosign versions below v2.0.0 are no longer supported."
+2026-12-16T13:34:06.2527102Z     log_error "Requested version: ${input_cosign_release}"
+2026-12-16T13:34:06.2527499Z     log_error "Please use cosign v2.6.0 or later."
+2026-12-16T13:34:06.2528027Z     log_error "See https://github.com/sigstore/cosign/releases for available versions."
+2026-12-16T13:34:06.2528491Z     exit 1
+2026-12-16T13:34:06.2528700Z   fi
+2026-12-16T13:34:06.2528893Z fi
+2026-12-16T13:34:06.2529262Z 
+2026-12-16T13:34:06.2529482Z mkdir -p "${install_dir}"
+2026-12-16T13:34:06.2529738Z 
+2026-12-16T13:34:06.2529979Z if [[ "${input_cosign_release}" == "main" ]]; then
+2026-12-16T13:34:06.2530419Z   log_info "installing cosign via 'go install' from its main version"
+2026-12-16T13:34:06.2530851Z   GOBIN=$(go env GOPATH)/bin
+2026-12-16T13:34:06.2531241Z   go install github.com/sigstore/cosign/v3/cmd/cosign@main
+2026-12-16T13:34:06.2531632Z   ln -s "$GOBIN/cosign" "${install_dir}/cosign"
+2026-12-16T13:34:06.2531939Z   exit 0
+2026-12-16T13:34:06.2532173Z fi
+2026-12-16T13:34:06.2532357Z 
+2026-12-16T13:34:06.2532547Z shaprog() {
+2026-12-16T13:34:06.2532772Z   case ${runner_os} in
+2026-12-16T13:34:06.2533021Z     Linux|linux)
+2026-12-16T13:34:06.2533285Z       sha256sum "$1" | cut -d' ' -f1
+2026-12-16T13:34:06.2533557Z       ;;
+2026-12-16T13:34:06.2533768Z     macOS|macos)
+2026-12-16T13:34:06.2534010Z       shasum -a256 "$1" | cut -d' ' -f1
+2026-12-16T13:34:06.2534279Z       ;;
+2026-12-16T13:34:06.2534480Z     Windows|windows)
+2026-12-16T13:34:06.2535190Z       powershell -command "(Get-FileHash \"$1\" -Algorithm SHA256 | Select-Object -ExpandProperty Hash).ToLower()"
+2026-12-16T13:34:06.2535728Z       ;;
+2026-12-16T13:34:06.2535915Z     *)
+2026-12-16T13:34:06.2536159Z       log_error "unsupported OS ${runner_os}"
+2026-12-16T13:34:06.2536460Z       exit 1
+2026-12-16T13:34:06.2536666Z       ;;
+2026-12-16T13:34:06.2536853Z   esac
+2026-12-16T13:34:06.2537044Z }
+2026-12-16T13:34:06.2537221Z 
+2026-12-16T13:34:06.2537627Z ## curl -sL https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign_checksums.txt |\
+2026-12-16T13:34:06.2538362Z ##   gawk 'match($2,/^cosign-([[:alnum:]]+)-([[:alnum:]]+)(\.[[:alnum:]]+)?$/,a){printf "bootstrap_%s_%s_sha=\"%s\"\n",a[1],a[2],$1}' |\
+2026-12-16T13:34:06.2538878Z ##   LANG=C sort
+2026-12-16T13:34:06.2539116Z bootstrap_version='v3.1.5'
+2026-12-16T13:34:06.2539611Z bootstrap_darwin_amd64_sha="8b6133ebdaf1e5c50df1eb4602d242a0581b63bbcf5fff3883148781cba71403"
+2026-12-16T13:34:06.2540318Z bootstrap_darwin_arm64_sha="35cfceffe68448019f75bcbb2c470045ee2f4264cf5ad6d564f08f327f97d13f"
+2026-12-16T13:34:06.2541013Z bootstrap_linux_amd64_sha="912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6"
+2026-12-16T13:34:06.2541694Z bootstrap_linux_arm64_sha="516893301e9ec0f2594edfcf8f943ec3b3ba96f3aad2b507eff2b71e644e5fca"
+2026-12-16T13:34:06.2542365Z bootstrap_linux_arm_sha="08ac78271c2429db7d428153908c6d4fda2dde1b6cf800be46c635daead22a33"
+2026-12-16T13:34:06.2543185Z bootstrap_linux_ppc64le_sha="1569f72f4da463dd309c75230d2f7c38e11ce860dd318fc0633b29d90106ba5e"
+2026-12-16T13:34:06.2543895Z bootstrap_linux_riscv64_sha="55afccf3f7a9633aff5f9f76f0bb13e5e74dbc7e80b8d82f5c8fed7388ee352e"
+2026-12-16T13:34:06.2544570Z bootstrap_linux_s390x_sha="b3a3dcb42862037a5c81f641232d5ba99e349ed83e48a5b52142792f019431ac"
+2026-12-16T13:34:06.2545469Z bootstrap_windows_amd64_sha="b7716eaca8d592869feeffbcb4f826963f2feba3c5e72a03019fe024059ad1fc"
+2026-12-16T13:34:06.2545952Z 
+2026-12-16T13:34:06.2546161Z cosign_executable_name=cosign
+2026-12-16T13:34:06.2546480Z bootstrap_executable_name=cosign-bootstrap
+2026-12-16T13:34:06.2546776Z 
+2026-12-16T13:34:06.2546979Z trap "popd >/dev/null" EXIT
+2026-12-16T13:34:06.2547243Z 
+2026-12-16T13:34:06.2547464Z pushd "${install_dir}" > /dev/null
+2026-12-16T13:34:06.2547733Z 
+2026-12-16T13:34:06.2547920Z case ${runner_os} in
+2026-12-16T13:34:06.2548172Z   Linux|linux)
+2026-12-16T13:34:06.2548551Z     case ${runner_arch} in
+2026-12-16T13:34:06.2548813Z       X64|amd64)
+2026-12-16T13:34:06.2549094Z         bootstrap_filename='cosign-linux-amd64'
+2026-12-16T13:34:06.2549455Z         bootstrap_sha=${bootstrap_linux_amd64_sha}
+2026-12-16T13:34:06.2549826Z         desired_cosign_filename='cosign-linux-amd64'
+2026-12-16T13:34:06.2550141Z         ;;
+2026-12-16T13:34:06.2550342Z 
+2026-12-16T13:34:06.2550533Z       ARM|arm)
+2026-12-16T13:34:06.2550792Z         bootstrap_filename='cosign-linux-arm'
+2026-12-16T13:34:06.2551139Z         bootstrap_sha=${bootstrap_linux_arm_sha}
+2026-12-16T13:34:06.2551491Z         desired_cosign_filename='cosign-linux-arm'
+2026-12-16T13:34:06.2551790Z         ;;
+2026-12-16T13:34:06.2551991Z 
+2026-12-16T13:34:06.2552178Z       ARM64|arm64)
+2026-12-16T13:34:06.2552456Z         bootstrap_filename='cosign-linux-arm64'
+2026-12-16T13:34:06.2552818Z         bootstrap_sha=${bootstrap_linux_arm64_sha}
+2026-12-16T13:34:06.2553181Z         desired_cosign_filename='cosign-linux-arm64'
+2026-12-16T13:34:06.2553498Z         ;;
+2026-12-16T13:34:06.2553828Z 
+2026-12-16T13:34:06.2554010Z       *)
+2026-12-16T13:34:06.2554294Z         log_error "unsupported architecture ${runner_arch}"
+2026-12-16T13:34:06.2554622Z         exit 1
+2026-12-16T13:34:06.2554843Z         ;;
+2026-12-16T13:34:06.2555224Z     esac
+2026-12-16T13:34:06.2555422Z     ;;
+2026-12-16T13:34:06.2555619Z 
+2026-12-16T13:34:06.2555803Z   macOS|macos)
+2026-12-16T13:34:06.2556031Z     case ${runner_arch} in
+2026-12-16T13:34:06.2556285Z       X64|amd64)
+2026-12-16T13:34:06.2556587Z         bootstrap_filename='cosign-darwin-amd64'
+2026-12-16T13:34:06.2556957Z         bootstrap_sha=${bootstrap_darwin_amd64_sha}
+2026-12-16T13:34:06.2557330Z         desired_cosign_filename='cosign-darwin-amd64'
+2026-12-16T13:34:06.2557637Z         ;;
+2026-12-16T13:34:06.2557838Z 
+2026-12-16T13:34:06.2558022Z       ARM64|arm64)
+2026-12-16T13:34:06.2558298Z         bootstrap_filename='cosign-darwin-arm64'
+2026-12-16T13:34:06.2558645Z         bootstrap_sha=${bootstrap_darwin_arm64_sha}
+2026-12-16T13:34:06.2559005Z         desired_cosign_filename='cosign-darwin-arm64'
+2026-12-16T13:34:06.2559319Z         ;;
+2026-12-16T13:34:06.2559510Z 
+2026-12-16T13:34:06.2559683Z       *)
+2026-12-16T13:34:06.2559959Z         log_error "unsupported architecture ${runner_arch}"
+2026-12-16T13:34:06.2560289Z         exit 1
+2026-12-16T13:34:06.2560501Z         ;;
+2026-12-16T13:34:06.2560696Z     esac
+2026-12-16T13:34:06.2561025Z     ;;
+2026-12-16T13:34:06.2561228Z 
+2026-12-16T13:34:06.2561426Z   Windows|windows)
+2026-12-16T13:34:06.2561675Z     case ${runner_arch} in
+2026-12-16T13:34:06.2561938Z       X64|amd64)
+2026-12-16T13:34:06.2562229Z         bootstrap_filename='cosign-windows-amd64.exe'
+2026-12-16T13:34:06.2562615Z         bootstrap_sha=${bootstrap_windows_amd64_sha}
+2026-12-16T13:34:06.2563005Z         desired_cosign_filename='cosign-windows-amd64.exe'
+2026-12-16T13:34:06.2563373Z         cosign_executable_name=cosign.exe
+2026-12-16T13:34:06.2563731Z         bootstrap_executable_name=cosign-bootstrap.exe
+2026-12-16T13:34:06.2564048Z         ;;
+2026-12-16T13:34:06.2564255Z       *)
+2026-12-16T13:34:06.2564529Z         log_error "unsupported architecture ${runner_arch}"
+2026-12-16T13:34:06.2564863Z         exit 1
+2026-12-16T13:34:06.2565305Z         ;;
+2026-12-16T13:34:06.2565531Z     esac
+2026-12-16T13:34:06.2565731Z     ;;
+2026-12-16T13:34:06.2566048Z   *)
+2026-12-16T13:34:06.2566292Z     log_error "unsupported os ${runner_os}"
+2026-12-16T13:34:06.2566593Z     exit 1
+2026-12-16T13:34:06.2566789Z     ;;
+2026-12-16T13:34:06.2566981Z esac
+2026-12-16T13:34:06.2567169Z 
+2026-12-16T13:34:06.2567343Z SUDO=
+2026-12-16T13:34:06.2567653Z if [[ "${input_use_sudo}" == "true" ]] && command -v sudo >/dev/null; then
+2026-12-16T13:34:06.2568026Z   SUDO=sudo
+2026-12-16T13:34:06.2568226Z fi
+2026-12-16T13:34:06.2568412Z 
+2026-12-16T13:34:06.2568666Z expected_bootstrap_version_digest=${bootstrap_sha}
+2026-12-16T13:34:06.2569601Z log_info "Downloading bootstrap version '${bootstrap_version}' of cosign to verify version to be installed...\n      https://github.com/sigstore/cosign/releases/download/${bootstrap_version}/${bootstrap_filename}"
+2026-12-16T13:34:06.2570918Z $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSL "https://github.com/sigstore/cosign/releases/download/${bootstrap_version}/${bootstrap_filename}" -o "${bootstrap_executable_name}"
+2026-12-16T13:34:06.2571718Z shaBootstrap=$(shaprog "${bootstrap_executable_name}")
+2026-12-16T13:34:06.2572171Z if [[ "$shaBootstrap" != "${expected_bootstrap_version_digest}" ]]; then
+2026-12-16T13:34:06.2572675Z   log_error "Unable to validate cosign version: '${input_cosign_release}'"
+2026-12-16T13:34:06.2573065Z   exit 1
+2026-12-16T13:34:06.2573257Z fi
+2026-12-16T13:34:06.2573511Z $SUDO chmod +x "${bootstrap_executable_name}"
+2026-12-16T13:34:06.2573812Z 
+2026-12-16T13:34:06.2574125Z # If the bootstrap and specified `cosign` releases are the same, we're done.
+2026-12-16T13:34:06.2574626Z if [[ "${input_cosign_release}" == "${bootstrap_version}" ]]; then
+2026-12-16T13:34:06.2575443Z   log_info "bootstrap version successfully verified and matches requested version so nothing else to do"
+2026-12-16T13:34:06.2576076Z   $SUDO mv "${bootstrap_executable_name}" "${cosign_executable_name}"
+2026-12-16T13:34:06.2576449Z   exit 0
+2026-12-16T13:34:06.2576647Z fi
+2026-12-16T13:34:06.2576829Z 
+2026-12-16T13:34:06.2577085Z semver='^v([0-9]+\.){0,2}(\*|[0-9]+)(-?r?c?)(\.[0-9]+)$'
+2026-12-16T13:34:06.2577463Z if [[ "${input_cosign_release}" =~ $semver ]]; then
+2026-12-16T13:34:06.2577898Z   log_info "Custom cosign version '${input_cosign_release}' requested"
+2026-12-16T13:34:06.2578270Z else
+2026-12-16T13:34:06.2578630Z   log_error "Unable to validate requested cosign version: '${input_cosign_release}'"
+2026-12-16T13:34:06.2579064Z   exit 1
+2026-12-16T13:34:06.2579257Z fi
+2026-12-16T13:34:06.2579442Z 
+2026-12-16T13:34:06.2579638Z # Download custom cosign
+2026-12-16T13:34:06.2580592Z log_info "Downloading platform-specific version '${input_cosign_release}' of cosign...\n      https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${desired_cosign_filename}"
+2026-12-16T13:34:06.2581888Z $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSL "https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${desired_cosign_filename}" -o "cosign_${input_cosign_release}"
+2026-12-16T13:34:06.2582709Z shaCustom=$(shaprog "cosign_${input_cosign_release}");
+2026-12-16T13:34:06.2583046Z 
+2026-12-16T13:34:06.2583259Z # same hash means it is the same release
+2026-12-16T13:34:06.2583596Z if [[ "$shaCustom" != "$shaBootstrap" ]]; then
+2026-12-16T13:34:06.2584411Z   log_info "Downloading cosign public key '${input_cosign_release}' of cosign...\n    https://raw.githubusercontent.com/sigstore/cosign/${input_cosign_release}/release/release-cosign.pub"
+2026-12-16T13:34:06.2585843Z   RELEASE_COSIGN_PUB_KEY=https://raw.githubusercontent.com/sigstore/cosign/${input_cosign_release}/release/release-cosign.pub
+2026-12-16T13:34:06.2586652Z   RELEASE_COSIGN_PUB_KEY_SHA='f4cea466e5e887a45da5031757fa1d32655d83420639dc1758749b744179f126'
+2026-12-16T13:34:06.2587115Z 
+2026-12-16T13:34:06.2587384Z   log_info "Verifying public key matches expected value"
+2026-12-16T13:34:06.2587861Z   $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSL "$RELEASE_COSIGN_PUB_KEY" -o public.key
+2026-12-16T13:34:06.2588307Z   sha_fetched_key=$(shaprog public.key)
+2026-12-16T13:34:06.2588690Z   if [[ "$sha_fetched_key" != "$RELEASE_COSIGN_PUB_KEY_SHA" ]]; then
+2026-12-16T13:34:06.2589168Z     log_error "Fetched public key does not match expected digest, exiting"
+2026-12-16T13:34:06.2589559Z     exit 1
+2026-12-16T13:34:06.2589761Z   fi
+2026-12-16T13:34:06.2589950Z 
+2026-12-16T13:34:06.2590186Z   if is_version_ge "3.0.1" "$version_num"; then
+2026-12-16T13:34:06.2590588Z     # we're trying to get something greater than or equal to v3.0.1
+2026-12-16T13:34:06.2591056Z     keyless_signature_file=${desired_cosign_filename}.sigstore.json
+2026-12-16T13:34:06.2592057Z     log_info "Downloading keyless verification bundle for platform-specific '${input_cosign_release}' of cosign...\n      https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${keyless_signature_file}"
+2026-12-16T13:34:06.2593330Z     $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSLO "https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${keyless_signature_file}"
+2026-12-16T13:34:06.2593955Z 
+2026-12-16T13:34:06.2594326Z     log_info "Using bootstrap cosign to verify keyless signature of desired cosign version"
+2026-12-16T13:34:06.2595869Z     "./${bootstrap_executable_name}" verify-blob --certificate-identity=keyless@projectsigstore.iam.gserviceaccount.com --certificate-oidc-issuer=https://accounts.google.com --bundle "${keyless_signature_file}" "cosign_${input_cosign_release}"
+2026-12-16T13:34:06.2596896Z 
+2026-12-16T13:34:06.2597138Z     if is_version_ge "3.0.3" "$version_num"; then
+2026-12-16T13:34:06.2597577Z       # we're trying to get something greater than or equal to v3.0.3
+2026-12-16T13:34:06.2598048Z       kms_signature_file=${desired_cosign_filename}-kms.sigstore.json
+2026-12-16T13:34:06.2599023Z       log_info "Downloading KMS verification bundle for platform-specific '${input_cosign_release}' of cosign...\n      https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${kms_signature_file}"
+2026-12-16T13:34:06.2600253Z       $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSLO "https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${kms_signature_file}"
+2026-12-16T13:34:06.2600867Z 
+2026-12-16T13:34:06.2601364Z       log_info "Using bootstrap cosign to verify signature of desired cosign version"
+2026-12-16T13:34:06.2602101Z       "./${bootstrap_executable_name}" verify-blob --key public.key --bundle "${kms_signature_file}" "cosign_${input_cosign_release}"
+2026-12-16T13:34:06.2602674Z     fi
+2026-12-16T13:34:06.2602869Z   else
+2026-12-16T13:34:06.2603129Z     signature_file=${desired_cosign_filename}.sig
+2026-12-16T13:34:06.2604036Z     log_info "Downloading detached signature for platform-specific '${input_cosign_release}' of cosign...\n      https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${signature_file}"
+2026-12-16T13:34:06.2605474Z     $SUDO curl "${CURL_RETRY_OPTS[@]}" -fsSLO "https://github.com/sigstore/cosign/releases/download/${input_cosign_release}/${signature_file}"
+2026-12-16T13:34:06.2606093Z 
+2026-12-16T13:34:06.2606437Z     log_info "Using bootstrap cosign to verify signature of desired cosign version"
+2026-12-16T13:34:06.2607320Z     "./${bootstrap_executable_name}" verify-blob --key public.key --signature "${signature_file}" "cosign_${input_cosign_release}"
+2026-12-16T13:34:06.2607895Z   fi
+2026-12-16T13:34:06.2608090Z 
+2026-12-16T13:34:06.2608397Z   $SUDO mv "cosign_${input_cosign_release}" "${cosign_executable_name}"
+2026-12-16T13:34:06.2608824Z   $SUDO chmod +x "${cosign_executable_name}"
+2026-12-16T13:34:06.2609291Z   # best-effort: on Windows the just-run bootstrap binary may still be locked briefly
+2026-12-16T13:34:06.2609999Z   $SUDO rm -f "${bootstrap_executable_name}" || log_info "Unable to remove ${bootstrap_executable_name}, leaving it in place"
+2026-12-16T13:34:06.2610581Z   log_info "Installation complete!"
+2026-12-16T13:34:06.2610858Z fi
+2026-12-16T13:34:06.2659905Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:34:06.2660287Z env:
+2026-12-16T13:34:06.2660505Z   input_cosign_release: v3.1.4
+2026-12-16T13:34:06.2660790Z   input_install_dir: $HOME/.cosign
+2026-12-16T13:34:06.2661051Z   input_use_sudo: false
+2026-12-16T13:34:06.2661280Z   input_curl_retries: 6
+2026-12-16T13:34:06.2661495Z   runner_arch: X64
+2026-12-16T13:34:06.2661701Z   runner_os: Linux
+2026-12-16T13:34:06.2661908Z ##[endgroup]
+2026-12-16T13:34:06.2812338Z INFO: Downloading bootstrap version 'v3.1.5' of cosign to verify version to be installed...
+2026-12-16T13:34:06.9283635Z       https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign-linux-amd64
+2026-12-16T13:34:06.9285515Z INFO: Custom cosign version 'v3.1.4' requested
+2026-12-16T13:34:06.9286723Z INFO: Downloading platform-specific version 'v3.1.4' of cosign...
+2026-12-16T13:34:06.9287915Z       https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64
+2026-12-16T13:34:08.5195677Z INFO: Downloading cosign public key 'v3.1.4' of cosign...
+2026-12-16T13:34:08.5196646Z     https://raw.githubusercontent.com/sigstore/cosign/v3.1.4/release/release-cosign.pub
+2026-12-16T13:34:08.5197575Z INFO: Verifying public key matches expected value
+2026-12-16T13:34:08.5658370Z INFO: Downloading keyless verification bundle for platform-specific 'v3.1.4' of cosign...
+2026-12-16T13:34:08.5660070Z       https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64.sigstore.json
+2026-12-16T13:34:09.9862546Z INFO: Using bootstrap cosign to verify keyless signature of desired cosign version
+2026-12-16T13:34:10.6016265Z Verified OK
+2026-12-16T13:34:10.6153227Z INFO: Downloading KMS verification bundle for platform-specific 'v3.1.4' of cosign...
+2026-12-16T13:34:10.6154618Z       https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64-kms.sigstore.json
+2026-12-16T13:34:12.0756093Z INFO: Using bootstrap cosign to verify signature of desired cosign version
+2026-12-16T13:34:12.5590429Z Verified OK
+2026-12-16T13:34:12.5999626Z INFO: Installation complete!
+2026-12-16T13:34:12.6019217Z ##[end-action id=__sigstore_cosign-installer.__run;outcome=success;conclusion=success;duration_ms=6354]
+2026-12-16T13:34:12.6023518Z ##[start-action display=Run envsubst <<<"${input_install_dir}" >> "$GITHUB_PATH";id=__sigstore_cosign-installer.__run_2]
+2026-12-16T13:34:12.6064921Z ##[group]Run envsubst <<<"${input_install_dir}" >> "$GITHUB_PATH"
+2026-12-16T13:34:12.6065751Z envsubst <<<"${input_install_dir}" >> "$GITHUB_PATH"
+2026-12-16T13:34:12.6107180Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:34:12.6107528Z env:
+2026-12-16T13:34:12.6107734Z   input_install_dir: $HOME/.cosign
+2026-12-16T13:34:12.6108017Z ##[endgroup]
+2026-12-16T13:34:12.6187268Z ##[end-action id=__sigstore_cosign-installer.__run_2;outcome=success;conclusion=success;duration_ms=16]
+2026-12-16T13:34:12.6190731Z ##[start-action display=Run $install_dir = $ExecutionContext.InvokeCommand.ExpandString("${env:input_install_dir}");id=__sigstore_cosign-installer.__run_3]
+2026-12-16T13:34:12.6196581Z ##[end-action id=__sigstore_cosign-installer.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-16T13:34:12.6232757Z ##[group]Run echo "$GITHUB_TOKEN" | cosign login ghcr.io --username "$ACTOR" --password-stdin
+2026-12-16T13:34:12.6233411Z echo "$GITHUB_TOKEN" | cosign login ghcr.io --username "$ACTOR" --password-stdin
+2026-12-16T13:34:12.6275239Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:34:12.6275611Z env:
+2026-12-16T13:34:12.6278438Z   GITHUB_TOKEN: ***
+2026-12-16T13:34:12.6278674Z   ACTOR: noahdbecker
+2026-12-16T13:34:12.6278892Z ##[endgroup]
+2026-12-16T13:34:12.6609993Z 
+2026-12-16T13:34:12.6610652Z WARNING! Your credentials are stored unencrypted in '/home/runner/.docker/config.json'.
+2026-12-16T13:34:12.6611255Z Configure a credential helper to remove this warning. See
+2026-12-16T13:34:12.6612402Z https://docs.docker.com/go/credential-store/
+2026-12-16T13:34:12.6612738Z 
+2026-12-16T13:34:12.6612874Z logged in via /home/runner/.docker/config.json
+2026-12-16T13:34:12.6675308Z ##[group]Run set -a
+2026-12-16T13:34:12.6675849Z set -a
+2026-12-16T13:34:12.6676302Z . infrastructure/kind/versions.env
+2026-12-16T13:34:12.6676738Z set +a
+2026-12-16T13:34:12.6677640Z curl --fail --silent --show-error --location --proto '=https' --output kind             "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+2026-12-16T13:34:12.6678603Z echo "${KIND_LINUX_AMD64_SHA256}  kind" | sha256sum --check
+2026-12-16T13:34:12.6679181Z sudo install -m 0755 kind /usr/local/bin/kind
+2026-12-16T13:34:12.6679614Z kind version
+2026-12-16T13:34:12.6735291Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:34:12.6735662Z ##[endgroup]
+2026-12-16T13:34:12.8094578Z kind: OK
+2026-12-16T13:34:12.8261985Z kind v0.33.0 go1.26.7 linux/amd64
+2026-12-16T13:34:12.8303030Z ##[group]Run make up IMAGE_SOURCE=registry
+2026-12-16T13:34:12.8303412Z make up IMAGE_SOURCE=registry
+2026-12-16T13:34:12.8344810Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:34:12.8345413Z env:
+2026-12-16T13:34:12.8345625Z   GHCR_USER: noahdbecker
+2026-12-16T13:34:12.8348579Z   GHCR_TOKEN: ***
+2026-12-16T13:34:12.8348810Z ##[endgroup]
+2026-12-16T13:34:13.4960729Z kind 0.33.0 (pinned: v0.33.0)
+2026-12-16T13:34:15.6493896Z kubectl v1.37.3
+2026-12-16T13:34:15.7998547Z Creating cluster "doctorholiday" ...
+2026-12-16T13:34:15.7999432Z  • Ensuring node image (kindest/node:v1.35.8) 🖼️  ...
+2026-12-16T13:34:24.6637710Z  ✓ Ensuring node image (kindest/node:v1.35.8) 🖼️
+2026-12-16T13:34:24.6640148Z  • Preparing nodes 📦   ...
+2026-12-16T13:34:26.6658946Z  ✓ Preparing nodes 📦 
+2026-12-16T13:34:26.6976061Z  • Writing configuration 📜  ...
+2026-12-16T13:34:26.9026260Z  ✓ Writing configuration 📜
+2026-12-16T13:34:26.9028123Z  • Starting control-plane 🕹️  ...
+2026-12-16T13:34:34.4118034Z  ✓ Starting control-plane 🕹️
+2026-12-16T13:34:34.4123144Z  • Installing StorageClass 💾  ...
+2026-12-16T13:34:34.8099809Z  ✓ Installing StorageClass 💾
+2026-12-16T13:34:35.0180982Z Set kubectl context to "kind-doctorholiday"
+2026-12-16T13:34:35.0181427Z You can now use your cluster with:
+2026-12-16T13:34:35.0181614Z 
+2026-12-16T13:34:35.0181771Z kubectl cluster-info --context kind-doctorholiday
+2026-12-16T13:34:35.0182011Z 
+2026-12-16T13:34:35.0182658Z Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community 🙂
+2026-12-16T13:34:35.0193520Z scripts/k8s-apply-pinned.sh kind-doctorholiday "https://raw.githubusercontent.com/projectcalico/calico/v3.32.3/manifests/calico.yaml" "3db4c55514b678be853be49b8cb102bed0a00bc0343eec05ac191652dc7211e0"
+2026-12-16T13:34:35.8679275Z poddisruptionbudget.policy/calico-kube-controllers created
+2026-12-16T13:34:35.8726929Z serviceaccount/calico-kube-controllers created
+2026-12-16T13:34:35.8770842Z serviceaccount/calico-node created
+2026-12-16T13:34:35.8811855Z serviceaccount/calico-cni-plugin created
+2026-12-16T13:34:35.8864316Z configmap/calico-config created
+2026-12-16T13:34:35.8964840Z customresourcedefinition.apiextensions.k8s.io/bgpconfigurations.crd.projectcalico.org created
+2026-12-16T13:34:35.9446672Z customresourcedefinition.apiextensions.k8s.io/bgpfilters.crd.projectcalico.org created
+2026-12-16T13:34:35.9547996Z customresourcedefinition.apiextensions.k8s.io/bgppeers.crd.projectcalico.org created
+2026-12-16T13:34:35.9672672Z customresourcedefinition.apiextensions.k8s.io/blockaffinities.crd.projectcalico.org created
+2026-12-16T13:34:35.9769348Z customresourcedefinition.apiextensions.k8s.io/caliconodestatuses.crd.projectcalico.org created
+2026-12-16T13:34:35.9819879Z customresourcedefinition.apiextensions.k8s.io/clusterinformations.crd.projectcalico.org created
+2026-12-16T13:34:36.0137857Z customresourcedefinition.apiextensions.k8s.io/felixconfigurations.crd.projectcalico.org created
+2026-12-16T13:34:36.0587263Z customresourcedefinition.apiextensions.k8s.io/globalnetworkpolicies.crd.projectcalico.org created
+2026-12-16T13:34:36.0699060Z customresourcedefinition.apiextensions.k8s.io/globalnetworksets.crd.projectcalico.org created
+2026-12-16T13:34:36.0843477Z customresourcedefinition.apiextensions.k8s.io/hostendpoints.crd.projectcalico.org created
+2026-12-16T13:34:36.0945582Z customresourcedefinition.apiextensions.k8s.io/ipamblocks.crd.projectcalico.org created
+2026-12-16T13:34:36.1041116Z customresourcedefinition.apiextensions.k8s.io/ipamconfigs.crd.projectcalico.org created
+2026-12-16T13:34:36.1101777Z customresourcedefinition.apiextensions.k8s.io/ipamhandles.crd.projectcalico.org created
+2026-12-16T13:34:36.1240639Z customresourcedefinition.apiextensions.k8s.io/ippools.crd.projectcalico.org created
+2026-12-16T13:34:36.1297598Z customresourcedefinition.apiextensions.k8s.io/ipreservations.crd.projectcalico.org created
+2026-12-16T13:34:36.1380500Z customresourcedefinition.apiextensions.k8s.io/kubecontrollersconfigurations.crd.projectcalico.org created
+2026-12-16T13:34:36.1621254Z customresourcedefinition.apiextensions.k8s.io/networkpolicies.crd.projectcalico.org created
+2026-12-16T13:34:36.1666659Z customresourcedefinition.apiextensions.k8s.io/networksets.crd.projectcalico.org created
+2026-12-16T13:34:36.2200816Z customresourcedefinition.apiextensions.k8s.io/stagedglobalnetworkpolicies.crd.projectcalico.org created
+2026-12-16T13:34:36.2351682Z customresourcedefinition.apiextensions.k8s.io/stagedkubernetesnetworkpolicies.crd.projectcalico.org created
+2026-12-16T13:34:36.2574850Z customresourcedefinition.apiextensions.k8s.io/stagednetworkpolicies.crd.projectcalico.org created
+2026-12-16T13:34:36.2659409Z customresourcedefinition.apiextensions.k8s.io/tiers.crd.projectcalico.org created
+2026-12-16T13:34:36.2910685Z customresourcedefinition.apiextensions.k8s.io/clusternetworkpolicies.policy.networking.k8s.io created
+2026-12-16T13:34:36.3005212Z clusterrole.rbac.authorization.k8s.io/calico-kube-controllers created
+2026-12-16T13:34:36.3080430Z clusterrole.rbac.authorization.k8s.io/calico-node created
+2026-12-16T13:34:36.3157187Z clusterrole.rbac.authorization.k8s.io/calico-cni-plugin created
+2026-12-16T13:34:36.3263510Z clusterrole.rbac.authorization.k8s.io/calico-tier-getter created
+2026-12-16T13:34:36.3313810Z clusterrolebinding.rbac.authorization.k8s.io/calico-kube-controllers created
+2026-12-16T13:34:36.3530085Z clusterrolebinding.rbac.authorization.k8s.io/calico-node created
+2026-12-16T13:34:36.3608569Z clusterrolebinding.rbac.authorization.k8s.io/calico-cni-plugin created
+2026-12-16T13:34:36.3658792Z clusterrolebinding.rbac.authorization.k8s.io/calico-tier-getter created
+2026-12-16T13:34:36.3775487Z daemonset.apps/calico-node created
+2026-12-16T13:34:36.3856721Z deployment.apps/calico-kube-controllers created
+2026-12-16T13:34:36.3921037Z kubectl --context kind-doctorholiday --namespace kube-system rollout status daemonset/calico-node --timeout=300s
+2026-12-16T13:34:36.4681882Z Waiting for daemon set spec update to be observed...
+2026-12-16T13:34:40.9273646Z Waiting for daemon set "calico-node" rollout to finish: 0 of 1 updated pods are available...
+2026-12-16T13:35:03.5758611Z daemon set "calico-node" successfully rolled out
+2026-12-16T13:35:03.5790999Z kubectl --context kind-doctorholiday wait --for=condition=Ready nodes --all --timeout=300s
+2026-12-16T13:35:03.7387294Z node/doctorholiday-control-plane condition met
+2026-12-16T13:35:03.7416337Z kubectl --context kind-doctorholiday apply --filename infrastructure/k8s/namespace.yaml
+2026-12-16T13:35:03.8371817Z namespace/doctorholiday created
+2026-12-16T13:35:03.8426401Z scripts/k8s-apply-pinned.sh kind-doctorholiday "https://raw.githubusercontent.com/traefik/traefik/v3.7.17/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml" "ecbe44ea9b011cda1b562716175b882d59cf6561fe6d3e5832df7ee072687d17" server-side
+2026-12-16T13:35:04.0869437Z customresourcedefinition.apiextensions.k8s.io/ingressroutes.traefik.io serverside-applied
+2026-12-16T13:35:04.0956239Z customresourcedefinition.apiextensions.k8s.io/ingressroutetcps.traefik.io serverside-applied
+2026-12-16T13:35:04.1034931Z customresourcedefinition.apiextensions.k8s.io/ingressrouteudps.traefik.io serverside-applied
+2026-12-16T13:35:04.1337656Z customresourcedefinition.apiextensions.k8s.io/middlewares.traefik.io serverside-applied
+2026-12-16T13:35:04.1426785Z customresourcedefinition.apiextensions.k8s.io/middlewaretcps.traefik.io serverside-applied
+2026-12-16T13:35:04.1594507Z customresourcedefinition.apiextensions.k8s.io/serverstransports.traefik.io serverside-applied
+2026-12-16T13:35:04.1904570Z customresourcedefinition.apiextensions.k8s.io/serverstransporttcps.traefik.io serverside-applied
+2026-12-16T13:35:04.2042278Z customresourcedefinition.apiextensions.k8s.io/tlsoptions.traefik.io serverside-applied
+2026-12-16T13:35:04.2131241Z customresourcedefinition.apiextensions.k8s.io/tlsstores.traefik.io serverside-applied
+2026-12-16T13:35:04.2664357Z customresourcedefinition.apiextensions.k8s.io/traefikservices.traefik.io serverside-applied
+2026-12-16T13:35:04.2727424Z kubectl --context kind-doctorholiday wait --for=condition=Established crd/middlewares.traefik.io --timeout=120s
+2026-12-16T13:35:04.4520967Z customresourcedefinition.apiextensions.k8s.io/middlewares.traefik.io condition met
+2026-12-16T13:35:04.4550222Z kubectl --context kind-doctorholiday apply --filename infrastructure/kind/traefik.yaml
+2026-12-16T13:35:04.6758940Z namespace/traefik created
+2026-12-16T13:35:04.6836906Z serviceaccount/traefik created
+2026-12-16T13:35:04.6896968Z clusterrole.rbac.authorization.k8s.io/traefik-cluster-reader created
+2026-12-16T13:35:04.6929154Z clusterrolebinding.rbac.authorization.k8s.io/traefik-cluster-reader created
+2026-12-16T13:35:04.6994557Z role.rbac.authorization.k8s.io/traefik-ingress-controller created
+2026-12-16T13:35:04.7053259Z rolebinding.rbac.authorization.k8s.io/traefik-ingress-controller created
+2026-12-16T13:35:04.7092842Z ingressclass.networking.k8s.io/traefik created
+2026-12-16T13:35:04.7167949Z deployment.apps/traefik created
+2026-12-16T13:35:04.7352954Z service/traefik created
+2026-12-16T13:35:04.7424615Z kubectl --context kind-doctorholiday --namespace traefik rollout status deployment/traefik --timeout=300s
+2026-12-16T13:35:04.8248403Z Waiting for deployment "traefik" rollout to finish: 0 of 1 updated replicas are available...
+2026-12-16T13:35:08.5652971Z deployment "traefik" successfully rolled out
+2026-12-16T13:35:08.5685243Z scripts/k8s-secrets.sh kind-doctorholiday doctorholiday
+2026-12-16T13:35:08.7509968Z secret db-credentials created
+2026-12-16T13:35:08.9185667Z secret backend-secrets created
+2026-12-16T13:35:09.1500180Z secret doctorholiday-tls created (self-signed, valid 365 days)
+2026-12-16T13:35:09.3348199Z kubectl --context kind-doctorholiday --namespace doctorholiday create configmap postgres-init --from-file=infrastructure/postgres/init/00-roles.sh --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+2026-12-16T13:35:09.4666312Z configmap/postgres-init created
+2026-12-16T13:35:09.4699901Z kubectl --context kind-doctorholiday --namespace doctorholiday create configmap db-migrate-script --from-file=infrastructure/postgres/migrate.sh --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+2026-12-16T13:35:09.5811488Z configmap/db-migrate-script created
+2026-12-16T13:35:09.5847481Z kubectl --context kind-doctorholiday --namespace doctorholiday create configmap db-migrations --from-file=backend/migrations --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+2026-12-16T13:35:09.7034555Z configmap/db-migrations created
+2026-12-16T13:35:09.7072806Z kubectl --context kind-doctorholiday --namespace doctorholiday label configmap postgres-init db-migrate-script db-migrations app.kubernetes.io/part-of=doctorholiday --overwrite
+2026-12-16T13:35:09.7631448Z configmap/postgres-init labeled
+2026-12-16T13:35:09.7711532Z configmap/db-migrate-script labeled
+2026-12-16T13:35:09.7819808Z configmap/db-migrations labeled
+2026-12-16T13:35:09.7847948Z scripts/verify-image.sh backend
+2026-12-16T13:35:09.7962906Z Verifying the signature of ghcr.io/jankrus/doctorholiday-backend@sha256:e8976d97dab397094cc936f7c89ac5a76b55fab29f38b38017918c71de3e5be8
+2026-12-16T13:35:09.8233373Z WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+2026-12-16T13:35:11.6115933Z 
+2026-12-16T13:35:11.6126649Z Verification for ghcr.io/jankrus/doctorholiday-backend@sha256:e8976d97dab397094cc936f7c89ac5a76b55fab29f38b38017918c71de3e5be8 --
+2026-12-16T13:35:11.6127914Z The following checks were performed on each of these signatures:
+2026-12-16T13:35:11.6128589Z   - The cosign claims were validated
+2026-12-16T13:35:11.6129196Z   - Existence of the claims in the transparency log was verified offline
+2026-12-16T13:35:11.6129973Z   - The signatures were verified against the specified public key
+2026-12-16T13:35:11.6153727Z Verifying the SBOM attestation of ghcr.io/jankrus/doctorholiday-backend@sha256:e8976d97dab397094cc936f7c89ac5a76b55fab29f38b38017918c71de3e5be8
+2026-12-16T13:35:11.6427665Z WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the attestation.
+2026-12-16T13:35:12.8981794Z 
+2026-12-16T13:35:12.8983191Z Verification for ghcr.io/jankrus/doctorholiday-backend@sha256:e8976d97dab397094cc936f7c89ac5a76b55fab29f38b38017918c71de3e5be8 --
+2026-12-16T13:35:12.8996130Z The following checks were performed on each of these signatures:
+2026-12-16T13:35:12.8996564Z   - The cosign claims were validated
+2026-12-16T13:35:12.8997243Z   - Existence of the claims in the transparency log was verified offline
+2026-12-16T13:35:12.8997782Z   - The signatures were verified against the specified public key
+2026-12-16T13:35:13.9325916Z OK: signature and SBOM attestation of ghcr.io/jankrus/doctorholiday-backend@sha256:e8976d97dab397094cc936f7c89ac5a76b55fab29f38b38017918c71de3e5be8 verified with infrastructure/signing/cosign.pub
+2026-12-16T13:35:13.9328182Z scripts/verify-image.sh frontend
+2026-12-16T13:35:13.9449418Z Verifying the signature of ghcr.io/jankrus/doctorholiday-frontend@sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a
+2026-12-16T13:35:13.9743049Z WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the signature.
+2026-12-16T13:35:15.5429875Z 
+2026-12-16T13:35:15.5430908Z Verification for ghcr.io/jankrus/doctorholiday-frontend@sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a --
+2026-12-16T13:35:15.5431676Z The following checks were performed on each of these signatures:
+2026-12-16T13:35:15.5432068Z   - The cosign claims were validated
+2026-12-16T13:35:15.5432445Z   - Existence of the claims in the transparency log was verified offline
+2026-12-16T13:35:15.5432915Z   - The signatures were verified against the specified public key
+2026-12-16T13:35:15.5472247Z Verifying the SBOM attestation of ghcr.io/jankrus/doctorholiday-frontend@sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a
+2026-12-16T13:35:15.5739266Z WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the attestation.
+2026-12-16T13:35:17.0406733Z 
+2026-12-16T13:35:17.0407880Z Verification for ghcr.io/jankrus/doctorholiday-frontend@sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a --
+2026-12-16T13:35:17.0409128Z The following checks were performed on each of these signatures:
+2026-12-16T13:35:17.0409707Z   - The cosign claims were validated
+2026-12-16T13:35:17.0410302Z   - Existence of the claims in the transparency log was verified offline
+2026-12-16T13:35:17.0411009Z   - The signatures were verified against the specified public key
+2026-12-16T13:35:18.0521198Z OK: signature and SBOM attestation of ghcr.io/jankrus/doctorholiday-frontend@sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a verified with infrastructure/signing/cosign.pub
+2026-12-16T13:35:18.1806117Z secret/ghcr-pull created
+2026-12-16T13:35:18.1972890Z wrote .cache/k8s-registry/kustomization.yaml
+2026-12-16T13:35:18.1987333Z     digest: sha256:e8976d97dab397094cc936f7c89ac5a76b55fab29f38b38017918c71de3e5be8
+2026-12-16T13:35:18.1988292Z     digest: sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a
+2026-12-16T13:35:18.1994193Z scripts/k8s-admission.sh kind-doctorholiday
+2026-12-16T13:35:22.0966508Z namespace/kyverno serverside-applied
+2026-12-16T13:35:22.1038448Z serviceaccount/kyverno-admission-controller serverside-applied
+2026-12-16T13:35:22.1072867Z serviceaccount/kyverno-background-controller serverside-applied
+2026-12-16T13:35:22.1108518Z serviceaccount/kyverno-cleanup-controller serverside-applied
+2026-12-16T13:35:22.1158110Z serviceaccount/kyverno-reports-controller serverside-applied
+2026-12-16T13:35:22.1209724Z configmap/kyverno serverside-applied
+2026-12-16T13:35:22.1252169Z configmap/kyverno-metrics serverside-applied
+2026-12-16T13:35:22.1566848Z customresourcedefinition.apiextensions.k8s.io/cleanuppolicies.kyverno.io serverside-applied
+2026-12-16T13:35:22.1931746Z customresourcedefinition.apiextensions.k8s.io/clustercleanuppolicies.kyverno.io serverside-applied
+2026-12-16T13:35:22.5477039Z customresourcedefinition.apiextensions.k8s.io/clusterpolicies.kyverno.io serverside-applied
+2026-12-16T13:35:22.5892952Z customresourcedefinition.apiextensions.k8s.io/globalcontextentries.kyverno.io serverside-applied
+2026-12-16T13:35:22.9261818Z customresourcedefinition.apiextensions.k8s.io/policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.0362404Z customresourcedefinition.apiextensions.k8s.io/policyexceptions.kyverno.io serverside-applied
+2026-12-16T13:35:23.0571499Z customresourcedefinition.apiextensions.k8s.io/updaterequests.kyverno.io serverside-applied
+2026-12-16T13:35:23.0715248Z customresourcedefinition.apiextensions.k8s.io/clusterephemeralreports.reports.kyverno.io serverside-applied
+2026-12-16T13:35:23.0834167Z customresourcedefinition.apiextensions.k8s.io/ephemeralreports.reports.kyverno.io serverside-applied
+2026-12-16T13:35:23.0952264Z customresourcedefinition.apiextensions.k8s.io/clusterpolicyreports.wgpolicyk8s.io serverside-applied
+2026-12-16T13:35:23.1086242Z customresourcedefinition.apiextensions.k8s.io/policyreports.wgpolicyk8s.io serverside-applied
+2026-12-16T13:35:23.1414890Z customresourcedefinition.apiextensions.k8s.io/deletingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.1896181Z customresourcedefinition.apiextensions.k8s.io/generatingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.3636672Z customresourcedefinition.apiextensions.k8s.io/imagevalidatingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.4857315Z customresourcedefinition.apiextensions.k8s.io/mutatingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.5735515Z customresourcedefinition.apiextensions.k8s.io/namespaceddeletingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.6427839Z customresourcedefinition.apiextensions.k8s.io/namespacedgeneratingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.7125482Z customresourcedefinition.apiextensions.k8s.io/namespacedimagevalidatingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.7857175Z customresourcedefinition.apiextensions.k8s.io/namespacedmutatingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.8767381Z customresourcedefinition.apiextensions.k8s.io/namespacedvalidatingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.8987090Z customresourcedefinition.apiextensions.k8s.io/policyexceptions.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.9609639Z customresourcedefinition.apiextensions.k8s.io/validatingpolicies.policies.kyverno.io serverside-applied
+2026-12-16T13:35:23.9659674Z clusterrole.rbac.authorization.k8s.io/kyverno:admission-controller serverside-applied
+2026-12-16T13:35:23.9715286Z clusterrole.rbac.authorization.k8s.io/kyverno:admission-controller:core serverside-applied
+2026-12-16T13:35:23.9786227Z clusterrole.rbac.authorization.k8s.io/kyverno:background-controller serverside-applied
+2026-12-16T13:35:23.9841488Z clusterrole.rbac.authorization.k8s.io/kyverno:background-controller:core serverside-applied
+2026-12-16T13:35:23.9944062Z clusterrole.rbac.authorization.k8s.io/kyverno:cleanup-controller serverside-applied
+2026-12-16T13:35:24.0003556Z clusterrole.rbac.authorization.k8s.io/kyverno:cleanup-controller:core serverside-applied
+2026-12-16T13:35:24.0081654Z clusterrole.rbac.authorization.k8s.io/kyverno:rbac:admin:policies serverside-applied
+2026-12-16T13:35:24.0200672Z clusterrole.rbac.authorization.k8s.io/kyverno:rbac:view:policies serverside-applied
+2026-12-16T13:35:24.0258975Z clusterrole.rbac.authorization.k8s.io/kyverno:rbac:admin:policyreports serverside-applied
+2026-12-16T13:35:24.0319675Z clusterrole.rbac.authorization.k8s.io/kyverno:rbac:view:policyreports serverside-applied
+2026-12-16T13:35:24.0460244Z clusterrole.rbac.authorization.k8s.io/kyverno:rbac:admin:reports serverside-applied
+2026-12-16T13:35:24.0535997Z clusterrole.rbac.authorization.k8s.io/kyverno:rbac:view:reports serverside-applied
+2026-12-16T13:35:24.0607747Z clusterrole.rbac.authorization.k8s.io/kyverno:rbac:admin:updaterequests serverside-applied
+2026-12-16T13:35:24.0751618Z clusterrole.rbac.authorization.k8s.io/kyverno:rbac:view:updaterequests serverside-applied
+2026-12-16T13:35:24.0828082Z clusterrole.rbac.authorization.k8s.io/kyverno:reports-controller serverside-applied
+2026-12-16T13:35:24.0965248Z clusterrole.rbac.authorization.k8s.io/kyverno:reports-controller:core serverside-applied
+2026-12-16T13:35:24.1331691Z clusterrolebinding.rbac.authorization.k8s.io/kyverno:admission-controller serverside-applied
+2026-12-16T13:35:24.1378055Z clusterrolebinding.rbac.authorization.k8s.io/kyverno:admission-controller:view serverside-applied
+2026-12-16T13:35:24.1650969Z clusterrolebinding.rbac.authorization.k8s.io/kyverno:background-controller serverside-applied
+2026-12-16T13:35:24.1729271Z clusterrolebinding.rbac.authorization.k8s.io/kyverno:background-controller:view serverside-applied
+2026-12-16T13:35:24.2016963Z clusterrolebinding.rbac.authorization.k8s.io/kyverno:cleanup-controller serverside-applied
+2026-12-16T13:35:24.2295142Z clusterrolebinding.rbac.authorization.k8s.io/kyverno:reports-controller serverside-applied
+2026-12-16T13:35:24.2396757Z clusterrolebinding.rbac.authorization.k8s.io/kyverno:reports-controller:view serverside-applied
+2026-12-16T13:35:24.2490695Z role.rbac.authorization.k8s.io/kyverno:admission-controller serverside-applied
+2026-12-16T13:35:24.2578214Z role.rbac.authorization.k8s.io/kyverno:background-controller serverside-applied
+2026-12-16T13:35:24.2646143Z role.rbac.authorization.k8s.io/kyverno:cleanup-controller serverside-applied
+2026-12-16T13:35:24.2696104Z role.rbac.authorization.k8s.io/kyverno:reports-controller serverside-applied
+2026-12-16T13:35:24.2738779Z rolebinding.rbac.authorization.k8s.io/kyverno:admission-controller serverside-applied
+2026-12-16T13:35:24.2796044Z rolebinding.rbac.authorization.k8s.io/kyverno:background-controller serverside-applied
+2026-12-16T13:35:24.2856146Z rolebinding.rbac.authorization.k8s.io/kyverno:cleanup-controller serverside-applied
+2026-12-16T13:35:24.2896013Z rolebinding.rbac.authorization.k8s.io/kyverno:reports-controller serverside-applied
+2026-12-16T13:35:24.3153956Z service/kyverno-svc serverside-applied
+2026-12-16T13:35:24.3384873Z service/kyverno-svc-metrics serverside-applied
+2026-12-16T13:35:24.3909799Z service/kyverno-background-controller-metrics serverside-applied
+2026-12-16T13:35:24.4284397Z service/kyverno-cleanup-controller serverside-applied
+2026-12-16T13:35:24.4583287Z service/kyverno-cleanup-controller-metrics serverside-applied
+2026-12-16T13:35:24.4847716Z service/kyverno-reports-controller-metrics serverside-applied
+2026-12-16T13:35:24.5180743Z deployment.apps/kyverno-admission-controller serverside-applied
+2026-12-16T13:35:24.5324387Z deployment.apps/kyverno-background-controller serverside-applied
+2026-12-16T13:35:24.5440067Z deployment.apps/kyverno-cleanup-controller serverside-applied
+2026-12-16T13:35:24.5592933Z deployment.apps/kyverno-reports-controller serverside-applied
+2026-12-16T13:35:24.7509034Z networkpolicy.networking.k8s.io/default-deny-all created
+2026-12-16T13:35:24.7602614Z networkpolicy.networking.k8s.io/allow-webhook-ingress created
+2026-12-16T13:35:24.7690305Z networkpolicy.networking.k8s.io/allow-dns-egress created
+2026-12-16T13:35:24.7761371Z networkpolicy.networking.k8s.io/allow-https-egress created
+2026-12-16T13:35:24.8676511Z Waiting for deployment "kyverno-admission-controller" rollout to finish: 0 of 1 updated replicas are available...
+2026-12-16T13:35:48.9937722Z deployment "kyverno-admission-controller" successfully rolled out
+2026-12-16T13:35:49.0816329Z deployment "kyverno-background-controller" successfully rolled out
+2026-12-16T13:35:49.1481155Z deployment "kyverno-cleanup-controller" successfully rolled out
+2026-12-16T13:35:49.2137860Z deployment "kyverno-reports-controller" successfully rolled out
+2026-12-16T13:35:49.3864395Z customresourcedefinition.apiextensions.k8s.io/imagevalidatingpolicies.policies.kyverno.io condition met
+2026-12-16T13:35:49.5027296Z secret/ghcr-pull created
+2026-12-16T13:35:49.6026359Z validatingadmissionpolicy.admissionregistration.k8s.io/doctorholiday-allowed-images created
+2026-12-16T13:35:49.6028198Z validatingadmissionpolicybinding.admissionregistration.k8s.io/doctorholiday-allowed-images created
+2026-12-16T13:35:49.7514865Z imagevalidatingpolicy.policies.kyverno.io/doctorholiday-signed-images created
+2026-12-16T13:35:49.8606550Z admission check active: signed images only in namespace doctorholiday
+2026-12-16T13:35:49.8610604Z kubectl --context kind-doctorholiday --namespace doctorholiday delete job db-migrate --ignore-not-found
+2026-12-16T13:35:49.9574267Z kubectl --context kind-doctorholiday apply --kustomize .cache/k8s-registry
+2026-12-16T13:35:50.3467394Z namespace/doctorholiday unchanged
+2026-12-16T13:35:50.3540420Z serviceaccount/backend created
+2026-12-16T13:35:50.3604298Z serviceaccount/db-migrate created
+2026-12-16T13:35:50.3657007Z serviceaccount/frontend created
+2026-12-16T13:35:50.3715775Z serviceaccount/postgres created
+2026-12-16T13:35:50.3785896Z configmap/backend-config created
+2026-12-16T13:35:50.3871993Z service/backend created
+2026-12-16T13:35:50.3980319Z service/frontend created
+2026-12-16T13:35:50.4103824Z service/postgres created
+2026-12-16T13:35:53.1202461Z deployment.apps/backend created
+2026-12-16T13:35:54.8704599Z deployment.apps/frontend created
+2026-12-16T13:35:54.8872126Z statefulset.apps/postgres created
+2026-12-16T13:35:54.9228366Z job.batch/db-migrate created
+2026-12-16T13:35:54.9512563Z ingress.networking.k8s.io/doctorholiday created
+2026-12-16T13:35:54.9710280Z networkpolicy.networking.k8s.io/allow-dns-egress created
+2026-12-16T13:35:54.9968430Z networkpolicy.networking.k8s.io/backend-allow-egress-postgres created
+2026-12-16T13:35:55.0414534Z networkpolicy.networking.k8s.io/backend-allow-ingress-controller created
+2026-12-16T13:35:55.0807062Z networkpolicy.networking.k8s.io/db-migrate-allow-egress-postgres created
+2026-12-16T13:35:55.1031213Z networkpolicy.networking.k8s.io/default-deny-all created
+2026-12-16T13:35:55.1298587Z networkpolicy.networking.k8s.io/frontend-allow-ingress-controller created
+2026-12-16T13:35:55.1482390Z networkpolicy.networking.k8s.io/postgres-allow-backend-and-migrate created
+2026-12-16T13:35:55.1704447Z middleware.traefik.io/rate-limit created
+2026-12-16T13:35:55.1897966Z middleware.traefik.io/request-limit created
+2026-12-16T13:35:55.1980617Z middleware.traefik.io/security-headers created
+2026-12-16T13:35:55.2044033Z kubectl --context kind-doctorholiday --namespace doctorholiday wait --for=condition=complete job/db-migrate --timeout=300s
+2026-12-16T13:36:13.7948118Z job.batch/db-migrate condition met
+2026-12-16T13:36:13.8002347Z kubectl --context kind-doctorholiday --namespace doctorholiday rollout status statefulset/postgres --timeout=300s
+2026-12-16T13:36:13.9083083Z partitioned roll out complete: 1 new pods have been updated...
+2026-12-16T13:36:13.9114667Z kubectl --context kind-doctorholiday --namespace doctorholiday rollout status deployment/backend --timeout=300s
+2026-12-16T13:36:13.9849807Z deployment "backend" successfully rolled out
+2026-12-16T13:36:13.9880761Z kubectl --context kind-doctorholiday --namespace doctorholiday rollout status deployment/frontend --timeout=300s
+2026-12-16T13:36:14.0605813Z deployment "frontend" successfully rolled out
+2026-12-16T13:36:14.0638869Z kubectl --context kind-doctorholiday --namespace doctorholiday wait --for=condition=Ready pod --selector='app.kubernetes.io/name in (postgres,backend,frontend)' --timeout=300s
+2026-12-16T13:36:14.2241746Z pod/backend-555d5cdb78-ncg4q condition met
+2026-12-16T13:36:14.3252805Z pod/frontend-68c8766459-k9h85 condition met
+2026-12-16T13:36:14.4267362Z pod/postgres-0 condition met
+2026-12-16T13:36:14.4447802Z https://doctorholiday.localhost answers
+2026-12-16T13:36:14.4462816Z 
+2026-12-16T13:36:14.4476590Z Ready
+2026-12-16T13:36:14.4491570Z   https://doctorholiday.localhost  (self-signed certificate: accept the browser warning or use curl -k)
+2026-12-16T13:36:14.4505678Z   The first login becomes the admin: register and log in right now (README, #15).
+2026-12-16T13:36:14.4549233Z ##[group]Run scripts/smoke-test.sh
+2026-12-16T13:36:14.4549588Z scripts/smoke-test.sh
+2026-12-16T13:36:14.4592828Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:36:14.4593181Z env:
+2026-12-16T13:36:14.4593377Z   EXPECT_FIRST_ADMIN: 1
+2026-12-16T13:36:14.4593601Z ##[endgroup]
+2026-12-16T13:36:14.4981079Z Smoke test against https://doctorholiday.localhost
+2026-12-16T13:36:14.5294948Z PASS  frontend answers on / (200)
+2026-12-16T13:36:14.5316766Z PASS  frontend serves the single-page app
+2026-12-16T13:36:14.5379748Z PASS  the nonce of the style-src is the one in the entry document
+2026-12-16T13:36:14.5394260Z PASS  the entry document has no ETag or Last-Modified
+2026-12-16T13:36:14.5561087Z PASS  every request gets a new nonce
+2026-12-16T13:36:14.5709105Z PASS  API refuses a request without a session (401)
+2026-12-16T13:36:14.5724345Z PASS  HSTS header on the API response
+2026-12-16T13:36:14.5851712Z PASS  cross-site write is refused (403)
+2026-12-16T13:36:15.0635702Z PASS  first account registers (202)
+2026-12-16T13:36:15.4916675Z PASS  first account logs in (200)
+2026-12-16T13:36:15.5144421Z PASS  session is valid (200)
+2026-12-16T13:36:15.5854678Z PASS  admin without MFA is refused everything but the enrolment (403 MFA_REQUIRED)
+2026-12-16T13:36:15.9702917Z PASS  admin starts the MFA enrolment (200)
+2026-12-16T13:36:20.0814194Z PASS  admin confirms MFA with a TOTP code (200)
+2026-12-16T13:36:20.1391631Z PASS  admin session is active after the enrolment (200)
+2026-12-16T13:36:20.1633156Z PASS  first login on a fresh system became ADMIN
+2026-12-16T13:36:20.5631147Z PASS  second account registers (202)
+2026-12-16T13:36:20.9749291Z PASS  second account logs in (200)
+2026-12-16T13:36:20.9949343Z PASS  patient session is valid (200)
+2026-12-16T13:36:21.0199389Z PASS  second account is PATIENT
+2026-12-16T13:36:21.0461833Z PASS  patient lists doctors (200)
+2026-12-16T13:36:21.0748171Z PASS  patient lists its own appointments (200)
+2026-12-16T13:36:21.1093445Z PASS  patient cannot read the audit log (403)
+2026-12-16T13:36:21.1309767Z PASS  logout (204)
+2026-12-16T13:36:21.1460316Z PASS  session is gone after logout (401)
+2026-12-16T13:36:21.1460741Z 
+2026-12-16T13:36:21.1460948Z Smoke test passed.
+2026-12-16T13:36:21.1520722Z ##[group]Run make verify
+2026-12-16T13:36:21.1521034Z make verify
+2026-12-16T13:36:21.1563131Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:36:21.1563485Z ##[endgroup]
+2026-12-16T13:36:21.2567245Z scripts/test-netpol.sh kind-doctorholiday doctorholiday
+2026-12-16T13:36:21.2654893Z NetworkPolicy check, context kind-doctorholiday, namespace doctorholiday, 2026-12-16T13:36:21Z
+2026-12-16T13:36:21.3233587Z policy allow-dns-egress
+2026-12-16T13:36:21.3234854Z policy backend-allow-egress-postgres
+2026-12-16T13:36:21.3235901Z policy backend-allow-ingress-controller
+2026-12-16T13:36:21.3236475Z policy db-migrate-allow-egress-postgres
+2026-12-16T13:36:21.3236985Z policy default-deny-all
+2026-12-16T13:36:21.3237414Z policy frontend-allow-ingress-controller
+2026-12-16T13:36:21.3237756Z policy postgres-allow-backend-and-migrate
+2026-12-16T13:36:22.7762028Z 
+2026-12-16T13:36:22.7763146Z --- controls (a blocked connection only proves something if the tool works)
+2026-12-16T13:36:23.0929293Z PASS  nc exists in the throwaway pod
+2026-12-16T13:36:23.2974363Z PASS  nc connects to a listening port (frontend -> 127.0.0.1:8080)
+2026-12-16T13:36:23.2977392Z 
+2026-12-16T13:36:23.2977632Z --- must be blocked
+2026-12-16T13:36:26.4163343Z PASS  throwaway pod -> postgres:5432 is blocked
+2026-12-16T13:36:29.6016862Z PASS  frontend -> postgres:5432 is blocked
+2026-12-16T13:36:35.8009936Z PASS  backend -> example.com:443 is blocked
+2026-12-16T13:36:35.8010457Z 
+2026-12-16T13:36:35.8010614Z --- must work
+2026-12-16T13:36:35.9746661Z PASS  backend -> postgres:5432 works
+2026-12-16T13:36:36.1783454Z PASS  backend resolves names through kube-dns
+2026-12-16T13:36:36.1924263Z PASS  https://doctorholiday.localhost/ answers 200 through the ingress
+2026-12-16T13:36:36.2086312Z PASS  https://doctorholiday.localhost/api/v1/auth/me reaches the backend (401 without a session)
+2026-12-16T13:36:36.2087061Z 
+2026-12-16T13:36:36.2087767Z All checks passed. Report: reports/netpol/test-netpol-20261216T133621Z.txt
+2026-12-16T13:36:36.2892093Z ##[group]Run make verify-admission
+2026-12-16T13:36:36.2894037Z make verify-admission
+2026-12-16T13:36:36.2965255Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:36:36.2965870Z env:
+2026-12-16T13:36:36.2966214Z   GHCR_USER: noahdbecker
+2026-12-16T13:36:36.2971834Z   GHCR_TOKEN: ***
+2026-12-16T13:36:36.2972223Z ##[endgroup]
+2026-12-16T13:36:36.4164806Z scripts/test-admission.sh kind-doctorholiday doctorholiday
+2026-12-16T13:36:36.9537299Z ## signed image: expected admitted (ok)
+2026-12-16T13:36:36.9538230Z image: ghcr.io/jankrus/doctorholiday-frontend@sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a
+2026-12-16T13:36:36.9538898Z pod/admission-test created (server dry run)
+2026-12-16T13:36:36.9539136Z 
+2026-12-16T13:36:38.4727582Z ## same image, unsigned digest: expected refused (ok)
+2026-12-16T13:36:38.4728503Z image: ghcr.io/jankrus/doctorholiday-frontend@sha256:b215cdf21430056d2ff7cb3c8160f3bd73800ee90e13e42366cd5c1d65460219
+2026-12-16T13:36:38.4731128Z Error from server: error when creating "STDIN": admission webhook "ivpol.validate.kyverno.svc-fail-finegrained-doctorholiday-signed-images" denied the request: Policy doctorholiday-signed-images failed: image of ghcr.io/jankrus/doctorholiday-* is not signed with the Doctor Holiday cosign key (infrastructure/signing/cosign.pub); verification details: image "ghcr.io/jankrus/doctorholiday-frontend@sha256:b215cdf21430056d2ff7cb3c8160f3bd73800ee90e13e42366cd5c1d65460219", attestor "doctorholiday": failed to verify cosign signatures: no signatures found
+2026-12-16T13:36:38.4733254Z 
+2026-12-16T13:36:38.5794103Z ## foreign image: expected refused (ok)
+2026-12-16T13:36:38.5794713Z image: nginxinc/nginx-unprivileged:alpine
+2026-12-16T13:36:38.5797067Z The pods "admission-test" is invalid: : ValidatingAdmissionPolicy 'doctorholiday-allowed-images' with binding 'doctorholiday-allowed-images' denied request: image not allowed in namespace doctorholiday: only the signed application images (ghcr.io/jankrus/doctorholiday-*) and the pinned PostgreSQL image may run here
+2026-12-16T13:36:38.5799286Z 
+2026-12-16T13:36:38.5799727Z admission check: unsigned and foreign images are refused, the signed image is admitted
+2026-12-16T13:36:38.5841966Z ##[group]Run mkdir -p reports/deploy
+2026-12-16T13:36:38.5842345Z mkdir -p reports/deploy
+2026-12-16T13:36:38.5842912Z kubectl --context kind-doctorholiday --namespace doctorholiday get pods --output json > reports/deploy/pods.json
+2026-12-16T13:36:38.5843764Z python3 scripts/check_pod_security.py < reports/deploy/pods.json | tee reports/deploy/pod-security.txt
+2026-12-16T13:36:38.5887389Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:36:38.5887964Z ##[endgroup]
+2026-12-16T13:36:38.6912574Z PASS  backend-555d5cdb78-ncg4q: no host network, PID or IPC
+2026-12-16T13:36:38.6913381Z PASS  backend-555d5cdb78-ncg4q: no hostPath volume
+2026-12-16T13:36:38.6914119Z PASS  backend-555d5cdb78-ncg4q: service account token not mounted
+2026-12-16T13:36:38.6914926Z PASS  backend-555d5cdb78-ncg4q/backend (container): not privileged
+2026-12-16T13:36:38.6915973Z PASS  backend-555d5cdb78-ncg4q/backend (container): no privilege escalation
+2026-12-16T13:36:38.6917044Z PASS  backend-555d5cdb78-ncg4q/backend (container): read-only root file system
+2026-12-16T13:36:38.6917897Z PASS  backend-555d5cdb78-ncg4q/backend (container): runs as non-root
+2026-12-16T13:36:38.6918721Z PASS  backend-555d5cdb78-ncg4q/backend (container): capabilities dropped (ALL)
+2026-12-16T13:36:38.6919614Z PASS  backend-555d5cdb78-ncg4q/backend (container): seccomp RuntimeDefault
+2026-12-16T13:36:38.6921023Z INFO  backend-555d5cdb78-ncg4q/backend runs ghcr.io/jankrus/doctorholiday-backend@sha256:e8976d97dab397094cc936f7c89ac5a76b55fab29f38b38017918c71de3e5be8
+2026-12-16T13:36:38.6922342Z PASS  db-migrate-ffnmn: no host network, PID or IPC
+2026-12-16T13:36:38.6922946Z PASS  db-migrate-ffnmn: no hostPath volume
+2026-12-16T13:36:38.6923551Z PASS  db-migrate-ffnmn: service account token not mounted
+2026-12-16T13:36:38.6924267Z PASS  db-migrate-ffnmn/migrate (container): not privileged
+2026-12-16T13:36:38.6925286Z PASS  db-migrate-ffnmn/migrate (container): no privilege escalation
+2026-12-16T13:36:38.6926065Z PASS  db-migrate-ffnmn/migrate (container): read-only root file system
+2026-12-16T13:36:38.6926821Z PASS  db-migrate-ffnmn/migrate (container): runs as non-root
+2026-12-16T13:36:38.6927975Z PASS  db-migrate-ffnmn/migrate (container): capabilities dropped (ALL)
+2026-12-16T13:36:38.6928815Z PASS  db-migrate-ffnmn/migrate (container): seccomp RuntimeDefault
+2026-12-16T13:36:38.6930032Z INFO  db-migrate-ffnmn/migrate runs docker.io/library/postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36
+2026-12-16T13:36:38.6931274Z PASS  frontend-68c8766459-k9h85: no host network, PID or IPC
+2026-12-16T13:36:38.6931926Z PASS  frontend-68c8766459-k9h85: no hostPath volume
+2026-12-16T13:36:38.6932631Z PASS  frontend-68c8766459-k9h85: service account token not mounted
+2026-12-16T13:36:38.6933442Z PASS  frontend-68c8766459-k9h85/frontend (container): not privileged
+2026-12-16T13:36:38.6934305Z PASS  frontend-68c8766459-k9h85/frontend (container): no privilege escalation
+2026-12-16T13:36:38.6935379Z PASS  frontend-68c8766459-k9h85/frontend (container): read-only root file system
+2026-12-16T13:36:38.6936274Z PASS  frontend-68c8766459-k9h85/frontend (container): runs as non-root
+2026-12-16T13:36:38.6937172Z PASS  frontend-68c8766459-k9h85/frontend (container): capabilities dropped (ALL)
+2026-12-16T13:36:38.6938125Z PASS  frontend-68c8766459-k9h85/frontend (container): seccomp RuntimeDefault
+2026-12-16T13:36:38.6939554Z INFO  frontend-68c8766459-k9h85/frontend runs ghcr.io/jankrus/doctorholiday-frontend@sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a
+2026-12-16T13:36:38.6940818Z PASS  netpol-probe: no host network, PID or IPC
+2026-12-16T13:36:38.6941373Z PASS  netpol-probe: no hostPath volume
+2026-12-16T13:36:38.6941976Z PASS  netpol-probe: service account token not mounted
+2026-12-16T13:36:38.6942745Z PASS  netpol-probe/probe (container): not privileged
+2026-12-16T13:36:38.6943407Z PASS  netpol-probe/probe (container): no privilege escalation
+2026-12-16T13:36:38.6944375Z PASS  netpol-probe/probe (container): read-only root file system
+2026-12-16T13:36:38.6945252Z PASS  netpol-probe/probe (container): runs as non-root
+2026-12-16T13:36:38.6945965Z PASS  netpol-probe/probe (container): capabilities dropped (ALL)
+2026-12-16T13:36:38.6946729Z PASS  netpol-probe/probe (container): seccomp RuntimeDefault
+2026-12-16T13:36:38.6948077Z INFO  netpol-probe/probe runs ghcr.io/jankrus/doctorholiday-frontend@sha256:82e39c00d43240e21e61a4edc0870f95c6fc6a4eb6547ab94d3184a4c236a57a
+2026-12-16T13:36:38.6949180Z PASS  postgres-0: no host network, PID or IPC
+2026-12-16T13:36:38.6949691Z PASS  postgres-0: no hostPath volume
+2026-12-16T13:36:38.6950202Z PASS  postgres-0: service account token not mounted
+2026-12-16T13:36:38.6950809Z PASS  postgres-0/postgres (container): not privileged
+2026-12-16T13:36:38.6951478Z PASS  postgres-0/postgres (container): no privilege escalation
+2026-12-16T13:36:38.6952216Z PASS  postgres-0/postgres (container): read-only root file system
+2026-12-16T13:36:38.6952916Z PASS  postgres-0/postgres (container): runs as non-root
+2026-12-16T13:36:38.6953592Z PASS  postgres-0/postgres (container): capabilities dropped (ALL)
+2026-12-16T13:36:38.6954330Z PASS  postgres-0/postgres (container): seccomp RuntimeDefault
+2026-12-16T13:36:38.6955840Z INFO  postgres-0/postgres runs docker.io/library/postgres@sha256:f4610795587492cd4fb887c2dc3de301b813278bb6f616992061141b5f15ac36
+2026-12-16T13:36:38.6956708Z 
+2026-12-16T13:36:38.6956896Z Pod security checks passed.
+2026-12-16T13:36:38.6998086Z ##[group]Run {
+2026-12-16T13:36:38.6998361Z {
+2026-12-16T13:36:38.6998571Z   echo "### Deployed digests"
+2026-12-16T13:36:38.6998840Z   echo '```'
+2026-12-16T13:36:38.6999236Z   cat reports/images/backend/image-ref.txt reports/images/frontend/image-ref.txt
+2026-12-16T13:36:38.6999667Z   echo '```'
+2026-12-16T13:36:38.6999903Z } >> "$GITHUB_STEP_SUMMARY"
+2026-12-16T13:36:38.7041309Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-16T13:36:38.7041669Z ##[endgroup]
+2026-12-16T13:36:38.7178431Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-16T13:36:38.7178855Z with:
+2026-12-16T13:36:38.7179233Z   name: deploy
+2026-12-16T13:36:38.7179498Z   path: reports/smoke/
+reports/netpol/
+reports/deploy/
+
+2026-12-16T13:36:38.7179821Z   if-no-files-found: warn
+2026-12-16T13:36:38.7180056Z   retention-days: 90
+2026-12-16T13:36:38.7180275Z   compression-level: 6
+2026-12-16T13:36:38.7180496Z   overwrite: false
+2026-12-16T13:36:38.7180711Z   include-hidden-files: false
+2026-12-16T13:36:38.7180951Z   archive: true
+2026-12-16T13:36:38.7181160Z ##[endgroup]
+2026-12-16T13:36:38.8866788Z Multiple search paths detected. Calculating the least common ancestor of all paths
+2026-12-16T13:36:38.8870048Z The least common ancestor is /home/runner/work/doctorholiday/doctorholiday/reports. This will be the root directory of the artifact
+2026-12-16T13:36:38.8871220Z With the provided path, there will be 5 files uploaded
+2026-12-16T13:36:38.8876130Z Artifact name is valid!
+2026-12-16T13:36:38.8876640Z Root directory input is valid!
+2026-12-16T13:36:39.2450765Z Uploading artifact: deploy.zip
+2026-12-16T13:36:39.2498382Z Beginning upload of artifact content to blob storage
+2026-12-16T13:36:39.5927977Z Uploaded bytes 8421
+2026-12-16T13:36:39.6701105Z Finished uploading artifact content to blob storage!
+2026-12-16T13:36:39.6702490Z SHA256 digest of uploaded artifact is d39585f860154a093cb9175457c97f23c9de5fc0fd8240fb6488260589500174
+2026-12-16T13:36:39.6703968Z Finalizing artifact upload
+2026-12-16T13:36:40.1930104Z Artifact deploy successfully finalized. Artifact ID 17005191923
+2026-12-16T13:36:40.1931202Z Artifact deploy has been successfully uploaded! Final size is 8421 bytes. Artifact ID is 17005191923
+2026-12-16T13:36:40.1935346Z Artifact download URL: https://github.com/jankrus/doctorholiday/actions/runs/49807965329/artifacts/17005191923
+2026-12-16T13:36:40.2143730Z Post job cleanup.
+2026-12-16T13:36:40.3064687Z [command]/usr/bin/git version
+2026-12-16T13:36:40.3112112Z git version 2.56.1
+2026-12-16T13:36:40.3184831Z Temporarily overriding HOME='/home/runner/work/_temp/8288d6a0-a5b3-42db-9e7f-8fade6a04498' before making global git config changes
+2026-12-16T13:36:40.3186846Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-16T13:36:40.3190944Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/doctorholiday/doctorholiday
+2026-12-16T13:36:40.3231652Z Removing SSH command configuration
+2026-12-16T13:36:40.3238783Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-16T13:36:40.3286524Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-16T13:36:40.3591394Z Removing HTTP extra header
+2026-12-16T13:36:40.3595431Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-16T13:36:40.3656233Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-16T13:36:40.3962992Z Removing includeIf entries pointing to credentials config files
+2026-12-16T13:36:40.3971261Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-16T13:36:40.4036755Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-16T13:36:40.4550366Z Cleaning up orphan processes
