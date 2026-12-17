@@ -17,7 +17,7 @@
 # symlinks stay valid.
 FROM ghcr.io/astral-sh/uv:0.12.24@sha256:3af4716e991d6956a41e573eab705d0ee08500cd829ed30293eb8472f372c65a AS uv
 
-FROM python:3.12-alpine@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7 AS build
+FROM python:3.12-alpine@sha256:cacea6413405af7efdaae645a67f890109dc8a3b5f138162491a2e56e87306a8 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
 # Interpreter comes from the base image, never from a uv download (ADR-002).
@@ -37,7 +37,7 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
-FROM python:3.12-alpine@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7 AS runtime
+FROM python:3.12-alpine@sha256:cacea6413405af7efdaae645a67f890109dc8a3b5f138162491a2e56e87306a8 AS runtime
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="doctorholiday-backend" \
@@ -46,9 +46,14 @@ LABEL org.opencontainers.image.title="doctorholiday-backend" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"
 
-# No `apk upgrade` (#98, D-04): the build depends only on the pinned base digests and the sources.
-# Security fixes arrive by updating the base image (Dependabot, weekly, #46); a release whose base
-# lags behind Alpine is stopped by the Trivy gate (brief §3e) until that update is merged.
+# apk upgrade: take the security fixes Alpine published after the base image was built (the Trivy
+# gate blocks HIGH and CRITICAL findings and CVSS >= 7.0, brief §3e). It was removed in #98 and is
+# back (D-04): on 2026-12-17 the newest `python:3.12-alpine` still carried `sqlite-libs` 3.54.1-r0
+# (HIGH, fixed in r1) and `busybox` 1.38.0-r9 (CVSS 7.5, fixed in r10) and the gate stopped the
+# releases of `main`. The package versions end up in the SBOM of every build (#32). Runs as root,
+# before the user is set at the end of the stage.
+RUN apk upgrade --no-cache
+
 # A fixed numeric UID/GID, so `runAsUser: 10001` in Kubernetes matches the image, with no home
 # directory and no login shell. pip, setuptools and wheel are removed: the app is installed into
 # the venv, they would only widen the scan surface.
