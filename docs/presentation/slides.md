@@ -42,8 +42,8 @@ Ca. 0:40. Auf die Zonen zeigen, nicht auf jede Box. Stack in einem Satz: React, 
 ![](../threat-model/dfd.png)
 :::
 ::: {.column width="42%"}
-- **88 Bedrohungen** aus 5 Entitäten, 5 Prozessen, 5 Speichern, 17 Datenflüssen
-- Umgesetzt: **Spoofing, Elevation of Privilege, Information Disclosure** (45 Bedrohungen)
+- **89 Bedrohungen** aus 5 Entitäten, 5 Prozessen, 5 Speichern, 17 Datenflüssen
+- Umgesetzt: **Spoofing, Elevation of Privilege, Information Disclosure** (46 Bedrohungen)
 - Nicht gewählt: Tampering, Repudiation, DoS, mit Begründung
 :::
 ::::::
@@ -91,10 +91,11 @@ Tests, SBOM, SAST, SCA, Secrets
 - SBOM (Syft), SAST (Semgrep), SCA und Image-Scan (Trivy), Secrets (Gitleaks)
 - Images **per Digest**, signiert mit cosign, SBOM als Attestation
 - **Quality Gate blockiert:** Secret, CVSS ≥ 7,0, fehlende oder ungültige Signatur, fehlender Bericht
+- **Im Cluster prüft Kyverno die Signatur noch einmal:** unsignierte und fremde Images werden bei der Admission abgelehnt
 - Jeder Lauf schreibt seine Berichte in die **Evidence**
 
 ::: notes
-Ca. 1:30. Das Gate ist erst durch absichtlich fehlgeschlagene Läufe glaubwürdig: drei Läufe, jeder blockiert aus genau dem erwarteten Grund (im Demo-Teil zeigen).
+Ca. 1:30. Das Gate ist erst durch absichtlich fehlgeschlagene Läufe glaubwürdig: drei Läufe, jeder blockiert aus genau dem erwarteten Grund (im Demo-Teil zeigen). Kyverno läuft beim signierten Deployment (Deploy-Job, `IMAGE_SOURCE=registry`); der lokale Build der Demo ist unsigniert und nicht abgedeckt (D-05).
 :::
 
 # Kubernetes-Härtung
@@ -111,8 +112,8 @@ Ca. 1:00. Der Test beweist blockiert und erlaubt, weil eine blockierte Verbindun
 
 # Nachweis: Traceability-Matrix
 
-- **45 Controls** für alle elf Sicherheitsanforderungen: Umsetzung, Test, Evidence
-- **45 gewählte Bedrohungen** zugeordnet: 24 umgesetzt, 12 teilweise, 3 geplant, 6 akzeptiert
+- **51 Controls** für alle elf Sicherheitsanforderungen (48 umgesetzt, 3 teilweise): Umsetzung, Test, Evidence
+- **46 gewählte Bedrohungen** zugeordnet: 32 umgesetzt, 6 teilweise, 1 geplant, 7 akzeptiert
 - Ein Skript prüft, dass jede Datei, jedes Symbol, jeder Link und jede Evidence-Datei existiert
 - Lücken stehen **offen** in der Matrix
 

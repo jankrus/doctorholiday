@@ -120,14 +120,14 @@ Die sechs Schritte ergeben rund 6:45 Minuten (Schritt 2 ist mit Demo-Konten und 
 | Warum TOTP und nicht WebAuthn? | MFA ist gebaut (#21) und für Personal, Ärzte und Admin Pflicht, bevor sie irgendetwas anderes dürfen; Patienten bekommen sie einmal angeboten. TOTP ist phishbar, das ist ein benanntes Restrisiko; Produktion wäre WebAuthn. Ein Passwort-Reset ersetzt den zweiten Faktor nicht. | Doku Kapitel d (SR-09), e |
 | Warum Alpine mit Shell im Backend-Image? | Für Python 3.12 gibt es kein kostenloses Distroless- oder Chainguard-Image; Pip und Wheel sind entfernt, Nicht-Root, schreibgeschützt. | D-03 |
 | Warum kein Transparenzlog (Rekor)? | Schlüsselbasierte Signatur, ein öffentlicher Eintrag würde Image-Namen veröffentlichen und die Prüfung vom Netz abhängig machen; die Abgabe wird offline geprüft. | D-10, signing.md |
-| Was, wenn jemand `kubectl apply` direkt ausführt? | Dann umgeht er die Signaturprüfung der Pipeline. Admission-Control (Kyverno) wäre die Lösung, sie ist ein Zusatzziel (#45, D-05). | Kapitel e |
+| Was, wenn jemand `kubectl apply` direkt ausführt? | Dann greift die Admission-Prüfung im Cluster (Kyverno, #45): die Signatur wird mit unserem Schlüssel noch einmal geprüft, ein unsigniertes oder fremdes Image wird abgelehnt. `make verify-admission` zeigt das mit Dry-Runs, der Deploy-Job legt die Ausgabe als Evidence ab. Installiert wird sie nur mit `IMAGE_SOURCE=registry`; der lokale Build der Demo (`make up`, unsigniert) ist nicht abgedeckt. | D-05, signing.md, `evidence/backend/run/<lauf>-admission.txt` |
 | Wer wird Admin? | Der erste, der sich nach dem Deployment einloggt (Vorgabe §4); deshalb `make demo` direkt nach `make up`, es bricht ab, wenn es nicht Admin geworden ist. | D-07, roles-and-permissions.md |
 | Woher kommt die Ärztin? | Nur aus einer Einladung des Admins (#55); `make demo` geht denselben Weg über die API, ohne Seed-Daten oder Datenbankzugriff. | #180, scripts/demo-setup.sh |
 | Woher wisst ihr, dass das Gate wirklich blockiert? | Drei absichtlich fehlgeschlagene Läufe, jeder blockiert aus genau dem erwarteten Grund; ein echter Lauf wurde ebenfalls blockiert. | Schritt 3, quality-gate.md |
 | Warum Traefik statt ingress-nginx? | ingress-nginx wird eingestellt. | ADR-005 |
 | Wie ist die Evidence organisiert? | `evidence/<image>/<typ>/<lauf>-<sha>-<datei>`, nichts wird überschrieben; vor der Abgabe auf `main` übernommen. | Doku Kapitel f, D-09 |
 | Was war das größte Problem? | Der erste echte Pipeline-Lauf fand sechs Fehler, die lokal nicht auffielen; die Scanner scannten ihre eigenen Berichte. | Doku Kapitel g |
-| Was würdet ihr in Produktion anders machen? | Zertifikat einer echten CA, mTLS im Cluster, verschlüsselte Volumes, Admission-Control, Pflicht-Statusprüfungen im Ruleset. | Kapitel e |
+| Was würdet ihr in Produktion anders machen? | Zertifikat einer echten CA, mTLS im Cluster, verschlüsselte Volumes, Pflicht-Statusprüfungen im Ruleset. | Kapitel e |
 
 ## 5. Rückfall-Aufnahmen
 
