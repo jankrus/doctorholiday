@@ -1,22 +1,23 @@
 # Demo-Skript und Ablaufplan (15 Minuten)
 
-Prüfungsleistung §6: 15 Minuten allein mit dem Prüfer, Überblick und Demonstration der Ergebnisse. Die Folien (elf, mit Titelfolie) stehen in [slides.md](slides.md) (Exporte `slides.pptx` und `slides.pdf`, `make slides`). Die Befehle in diesem Skript wurden gegen den Cluster und die Images aus Pipeline-Lauf 107 ausprobiert; die gemessenen Zeiten stehen dabei.
+Prüfungsleistung §6: 15 Minuten allein mit dem Prüfer, Überblick und Demonstration der Ergebnisse. Die Folien (13, mit Titel- und Schlussfolie) stehen in [`doctor-holiday-praesentation.pptx`](doctor-holiday-praesentation.pptx) (mit Sprechernotizen und Zeiten, ein PDF als Handout und Rückfall liegt daneben). Die Befehle der Schritte 2 bis 4 sind gegen die Pipeline und den Cluster der Läufe 107 bis 291 ausprobiert; **Schritt 1 (`make demo`) kommt mit #233 und ist erst nach dessen Merge geprobt**, die Zeiten sind Schätzungen, bis die Proben in Abschnitt 6 eingetragen sind.
 
 ## 1. Zeitplan
 
-| Zeit | Teil | Inhalt | Sprecher (Vorschlag) |
+| Zeit | Folien | Inhalt | Sprecher (Vorschlag) |
 | :--- | :--- | :--- | :--- |
-| 0:00 bis 1:10 | Titel, Ziel, Architektur | Ziel, Ansatz, Architektur | Jan |
-| 1:10 bis 2:50 | Threat Modeling, Attack-Tree | Threat Modeling, Attack-Tree | Jan |
-| 2:50 bis 4:20 | Sicherheitsfeatures | Sicherheitsfeatures der Anwendung | Noah |
-| 4:20 bis 5:50 | Pipeline und Lieferkette | Pipeline, Gate, Signatur | Jan |
-| 5:50 bis 6:50 | Kubernetes-Härtung | Kubernetes-Härtung | Felix |
-| 6:50 bis 7:30 | Traceability-Matrix | Traceability-Matrix | Felix |
-| 7:30 bis 8:10 | Abweichungen, Lessons Learned | Abweichungen, Restrisiken, Lessons Learned | Noah |
-| 8:10 bis 14:10 | Demo | **Live-Demo** (Abschnitt 3) | alle drei, siehe unten |
-| 14:10 bis 15:00 | – | Puffer, Abschluss, Fragen | – |
+| 0:00 bis 2:15 | 1 bis 3 | Titel, Ziel und Kennzahlen, die App mit ihren vier Rollen | Jan |
+| 2:15 bis 3:45 | 4 | Architektur: vier Vertrauenszonen | Jan |
+| 3:45 bis 5:00 | 5 | Threat Modeling: DFD, STRIDE, Attack-Tree | Jan |
+| 5:00 bis 6:30 | 6 | Sicherheitsfeatures der Anwendung | Noah |
+| 6:30 bis 8:00 | 7 | Pipeline, Quality Gate, Signatur | Jan |
+| 8:00 bis 9:00 | 8 | Kubernetes-Härtung, Kyverno-Admission | Felix |
+| 9:00 bis 9:45 | 9 | Nachweis: Traceability-Matrix | Felix |
+| 9:45 bis 10:30 | 10 | Bewusst nicht-sichere Teile | Noah |
+| 10:30 bis 14:00 | 11 | **Live-Demo** (Abschnitt 3) | alle drei, siehe unten |
+| 14:00 bis 15:00 | 12, 13 | Lessons Learned, Fazit, Fragen | Noah |
 
-Der Sprecherplan ist ein Vorschlag nach der Arbeit im Projekt (Jan: Threat Model, Pipeline, Kubernetes; Noah: Backend und Frontend; Felix: Autorisierung, Secrets, Abhängigkeiten); ändert ihn nach Bedarf, jede Person sollte mindestens zwei Minuten sprechen. **Der Sprecherplan und die Zeiten sind nicht geprobt.** Die Probe mit der Stoppuhr (mindestens zweimal) steht noch aus, siehe Abschnitt 6.
+Der Sprecherplan ist ein Vorschlag nach der Arbeit im Projekt (Jan: Threat Model, Pipeline, Kubernetes; Noah: Backend und Frontend; Felix: Autorisierung, Secrets, Abhängigkeiten); ändert ihn nach Bedarf, jede Person sollte mindestens zwei Minuten sprechen. Die Zeiten stehen auch in den Sprechernotizen jeder Folie und ergeben genau 15:00 ohne Puffer: Wird es knapp, kürzt die Demo (siehe „Zeitreserve“). **Sprecherplan und Zeiten sind nicht geprobt.** Die Probe mit der Stoppuhr (mindestens zweimal) steht noch aus, siehe Abschnitt 6.
 
 ## 2. Vor der Prüfung (Checkliste)
 
@@ -25,40 +26,33 @@ Eine Stunde vorher, auf dem Rechner, der in der Prüfung benutzt wird:
 - [ ] Docker läuft, `docker info` antwortet.
 - [ ] Werkzeuge vorhanden: `make`, `kind`, `kubectl`, `cosign` (v3.1.4), `openssl`, `curl`, `git`. Unter Windows in Git Bash arbeiten, **nicht** im PowerShell-`bash` (das startet WSL).
 - [ ] Aktueller `main`: `git pull`, Arbeitsverzeichnis sauber.
-- [ ] Cluster vorgewärmt: `make down` und `make up` einmal ganz durchlaufen lassen (der erste Lauf braucht einige Minuten, das ist der Abschnitt „vorgewärmt“ der Aufgabe). Danach **ein zweites `make up`** zur Probe: es ist wiederholbar und war bei uns nach rund 50 Sekunden bei `Ready`.
-- [ ] Das Gate-Demo ist **kein** Live-Teil: Lauf-Link als Browser-Tab geöffnet (siehe Schritt 3).
-- [ ] Digest der Images für Schritt 4 liegt bereit: `git fetch origin evidence` und der aktuellste `image-ref.txt` unter `evidence/backend/run/` (oder Digest aus dem letzten grünen Lauf).
-- [ ] Browser-Tabs: Repository, Actions-Lauf des Demos, `docs/report/traceability.md`.
+- [ ] Cluster vorgewärmt, **mit der Registry-Quelle**: `make down` und `make up IMAGE_SOURCE=registry` einmal ganz durchlaufen lassen (der erste Lauf braucht einige Minuten, das ist der Abschnitt „vorgewärmt“ der Aufgabe). Nur auf diesem Weg ist Kyverno installiert, und nur dann zeigt Schritt 3 die Admission (`make up` ohne Argument baut die Images lokal und installiert Kyverno nicht, D-05). Danach **ein zweites `make up IMAGE_SOURCE=registry`** zur Probe: es ist wiederholbar.
+- [ ] Die Digests in `reports/images/<image>/image-ref.txt` stammen aus dem **aktuellsten** Lauf auf `main`, sonst passen Image und Manifeste nicht zusammen (wir hatten das mit einem alten Digest: das Backend verlangte ein entferntes Secret und stürzte ab). Der Lauf muss grün sein und seinen `evidence`-Job beendet haben.
+- [ ] Demo-Konten angelegt: `make demo` (kommt mit #233) auf dem frischen Cluster **einmal** laufen lassen und die Zugangsdaten notieren (sie werden nur einmal ausgegeben). Das Skript verweigert einen Cluster, in dem schon jemand eingeloggt war: dann `make down` und von vorn.
+- [ ] Authenticator-App auf dem Handy oder Rechner mit dem TOTP-Geheimnis der Ärztin eingerichtet, falls im Browser als Ärztin angemeldet werden soll (der Patient braucht keinen zweiten Faktor, er kann das Angebot ablehnen).
+- [ ] Das Gate-Demo ist **kein** Live-Teil: Lauf-Link als Browser-Tab geöffnet (siehe Schritt 2).
+- [ ] Browser-Tabs: Repository, Actions-Lauf des Demos, `docs/report/traceability.md`, `https://doctorholiday.localhost` (das selbstsignierte Zertifikat einmal akzeptieren, D-06).
 - [ ] Terminal mit großer Schrift, ein Fenster, vorbereiteter Verlauf (Befehle aus diesem Skript in der Pfeil-nach-oben-Liste).
-- [ ] Ersatz: Bildschirmaufnahmen aller sechs Schritte (Abschnitt 5) auf dem Rechner und auf einem USB-Stick.
+- [ ] Ersatz: Bildschirmaufnahmen aller vier Schritte (Abschnitt 5) auf dem Rechner und auf einem USB-Stick, dazu das PDF der Folien.
+- [ ] **Vor der Abgabe, nicht für die Demo:** Repository auf privat stellen und den Pull der Images testen (`docker login ghcr.io`), sonst funktioniert `IMAGE_SOURCE=registry` nicht.
 
-**Wichtig:** `make up` ohne Argument baut die Images lokal aus dem Checkout und passt immer zu den Manifesten. `make up IMAGE_SOURCE=registry` nimmt die signierten Images aus GHCR; dann müssen die Digests in `reports/images/<image>/image-ref.txt` aus dem **aktuellsten** Lauf auf `main` stammen, sonst passen Image und Manifeste nicht zusammen (wir hatten das mit einem alten Digest: das Backend verlangte ein entferntes Secret und stürzte ab). In der Demo `make up` ohne Argument verwenden.
+## 3. Die Demo (3:30)
 
-## 3. Die Demo (rund 6 Minuten)
+Jeder Schritt: Befehl, was dabei gesagt wird, was zu sehen sein muss, und die Rückfallebene. Das ist dieselbe Reihenfolge wie auf Folie 11.
 
-Jeder Schritt: Befehl, was dabei gesagt wird, was zu sehen sein muss, und die Rückfallebene.
+### Schritt 1: die App im Cluster (1:30)
 
-### Schritt 1: `make up` bis „Ready“ (ca. 1:15)
-
-```sh
-make up
-```
-
-*Sagen:* „Ein Befehl: Cluster, Calico, Namespace mit Pod Security restricted, Traefik, Secrets zur Laufzeit, Images, Manifeste, Warten bis alles gesund ist.“ Während es läuft, nicht schweigen: auf die Schritte der Ausgabe zeigen.
-*Erwartet:* am Ende `https://doctorholiday.localhost answers` und `Ready`.
-*Rückfall:* hängt es länger als zwei Minuten, die Aufnahme von Schritt 1 abspielen und weitermachen; der Cluster läuft ja schon (vorgewärmt).
-
-### Schritt 2: die Anwendung und ihre Absicherung (ca. 1:15)
+Der Cluster läuft schon (vorgewärmt). Im Terminal zeigen, dass er bereit ist, die Konten stehen seit der Vorbereitung:
 
 ```sh
-EXPECT_FIRST_ADMIN=1 make smoke
+make status
 ```
 
-*Sagen:* „Das macht, was ein Browser tut, nur skriptgesteuert: der erste Login wird Admin, ein Cross-Site-Schreibzugriff bekommt 403, ein Patient kann das Audit-Log nicht lesen, nach dem Logout ist die Sitzung weg.“ (`EXPECT_FIRST_ADMIN=1` stimmt nur auf einem frischen System; auf einem Cluster, in dem schon jemand Admin ist, ohne diese Variable laufen lassen.)
-*Erwartet:* rund 17 Zeilen `PASS`, am Ende `Smoke test passed.` (etwa 6 Sekunden).
-*Rückfall:* Aufnahme; oder im Browser `https://doctorholiday.localhost` öffnen, das Zertifikat akzeptieren und ein Konto registrieren.
+*Sagen:* „Ein Befehl hat Cluster, Calico, Namespace mit Pod Security restricted, Traefik, Secrets zur Laufzeit, Images und Manifeste aufgebaut. Die Konten hat `make demo` nur über die öffentliche API angelegt: erster Login wird Admin, MFA, Einladung der Ärztin, Arbeitszeiten, ein Patient.“ Dann im Browser `https://doctorholiday.localhost`: als Patient anmelden (MFA-Angebot ablehnen), *Termin buchen*, die Ärztin und eine freie Zeit wählen, buchen. Auf den Nüchtern-Hinweis zeigen.
+*Erwartet:* „Ihr Termin ist gebucht“ und der Termin in *Meine Termine*.
+*Rückfall:* Aufnahme von Schritt 1; oder `EXPECT_FIRST_ADMIN=1 make smoke` auf einem frischen Cluster (der Smoke-Test legt seine Konten selbst an, bucht und prüft Fehlerfälle, rund 40 Prüfungen; läuft auf `main` in jedem Deploy).
 
-### Schritt 3: das Quality Gate blockiert ein Secret (ca. 1:00, aufgezeichneter Lauf)
+### Schritt 2: das Quality Gate blockiert ein Secret (0:45, aufgezeichneter Lauf)
 
 Im Browser den Lauf öffnen: <https://github.com/jankrus/doctorholiday/actions/runs/45626604342> (Demo `secret`).
 
@@ -66,20 +60,20 @@ Im Browser den Lauf öffnen: <https://github.com/jankrus/doctorholiday/actions/r
 *Erwartet:* Tabelle mit einer Zeile `**FAIL**`.
 *Rückfall:* `docs/architecture/quality-gate.md` zeigt die Tabelle der vier Läufe; die Berichte liegen als `demo-secret-…` im Evidence-Branch.
 
-### Schritt 4: Signatur prüfen (ca. 0:50)
+### Schritt 3: Signatur und Admission (0:45)
 
 ```sh
 ref=$(cat reports/images/backend/image-ref.txt)
 cosign verify --key infrastructure/signing/cosign.pub --insecure-ignore-tlog=true "$ref"
-cosign tree "$ref"
+make verify-admission
 ```
 
-*Sagen:* „Das Image wird per Digest referenziert, nicht per Tag. Die Signatur prüfen wir mit dem öffentlichen Schlüssel aus dem Repository, ohne Netz-Transparenzlog; das ist in der Doku als Abweichung D-10 begründet. `cosign tree` zeigt die Signatur und das SBOM als Attestation neben dem Image.“
-*Erwartet:* `The signatures were verified against the specified public key` (rund 2,5 Sekunden), `tree` zeigt `cyclonedx.org/bom` und `sigstore.dev/cosign/sign/v1`.
-*Rückfall:* `evidence/backend/signing/<lauf>-verify-backend.json` und `…-tree-backend.txt` aus dem Evidence-Branch zeigen.
-*Voraussetzung:* `reports/images/backend/image-ref.txt` existiert (Checkliste, Digest bereitlegen).
+*Sagen:* „Das Image wird per Digest referenziert, nicht per Tag. Die Signatur prüfen wir mit dem öffentlichen Schlüssel aus dem Repository, ohne Netz-Transparenzlog; das ist in der Doku als Abweichung D-10 begründet. Und der Cluster prüft selbst: Kyverno lässt nur signierte Images zu. Der Test zeigt drei Fälle: das signierte Image kommt durch, derselbe Inhalt mit einem unsignierten Digest und ein fremdes Image werden abgewiesen.“ Optional: `cosign tree "$ref"` zeigt Signatur und SBOM als Attestation neben dem Image.
+*Erwartet:* `The signatures were verified against the specified public key`, danach zum Schluss `admission check: unsigned and foreign images are refused, the signed image is admitted`.
+*Rückfall:* `evidence/backend/signing/<lauf>-verify-backend.json` und `…-tree-backend.txt` aus dem Evidence-Branch zeigen; der Deploy-Job eines Laufs auf `main` enthält die Ausgabe der Admission-Prüfung.
+*Voraussetzung:* der Cluster wurde mit `IMAGE_SOURCE=registry` gebaut und `reports/images/backend/image-ref.txt` existiert (Checkliste).
 
-### Schritt 5: NetworkPolicy-Test (ca. 0:50)
+### Schritt 4: NetworkPolicy-Test (0:30)
 
 ```sh
 make verify
@@ -89,35 +83,32 @@ make verify
 *Erwartet:* `PASS  throwaway pod -> postgres:5432 is blocked`, `PASS  backend -> example.com:443 is blocked`, `PASS  backend -> postgres:5432 works` (etwa 15 Sekunden).
 *Rückfall:* Aufnahme; oder `evidence/backend/run/<lauf>-test-netpol-*.txt`.
 
-### Schritt 6: Security-Context der laufenden Pods (ca. 0:50)
+### Zeitreserve und Extras
+
+Die vier Schritte ergeben 3:30. Fehlt Zeit, **Schritt 4 streichen**, Schritt 2 und 3 sind die stärksten Belege und bleiben. Bleibt Zeit, zeigt der Pod-Check die laufenden Pods statt der Manifeste:
 
 ```sh
-kubectl --context kind-doctorholiday -n doctorholiday get pod -l app.kubernetes.io/name=backend -o yaml | grep -B1 -A8 'securityContext:'
 python3 scripts/check_pod_security.py < <(kubectl --context kind-doctorholiday -n doctorholiday get pods -o json) | tail -3
 ```
 
-*Sagen:* „Nicht die Manifeste, die laufenden Pods: keine Privilegien-Erhöhung, schreibgeschütztes Dateisystem, alle Capabilities entfernt. Das Skript prüft 36 Punkte an allen Pods und läuft auch in der Pipeline.“
-*Erwartet:* `readOnlyRootFilesystem: true`, `capabilities: drop: - ALL`, am Ende `Pod security checks passed.`
-*Rückfall:* `evidence/backend/run/<lauf>-pod-security.txt`.
-
-### Zeitreserve
-
-Die sechs Schritte ergeben rund 6 Minuten. Fehlt Zeit, **Schritt 2 und 6 kürzen** (nur die letzten Zeilen zeigen), Schritt 3 und 4 sind die stärksten Belege und bleiben.
+*Sagen:* „Nicht die Manifeste, die laufenden Pods: keine Privilegien-Erhöhung, schreibgeschütztes Dateisystem, alle Capabilities entfernt. Das Skript prüft 36 Punkte an allen Pods und läuft auch in der Pipeline.“ *Erwartet:* am Ende `Pod security checks passed.`
 
 ## 4. Mögliche Fragen des Prüfers
 
 | Frage | Antwort in einem Satz | Fundstelle |
 | :--- | :--- | :--- |
-| Warum ist MFA nicht fertig? | Sie ist ein Bonus; wir haben nach dem Attack-Tree zuerst die Lieferkette gebaut. Die Grundlagen (Sitzungszustand, Schlüssel) sind da, der Ablauf fehlt (#21). TOTP wäre ohnehin phishbar, Produktion wäre WebAuthn. | Doku Kapitel d (SR-09), e |
+| Wie ist die MFA umgesetzt, und was ist ihre Schwäche? | TOTP, Pflicht für Praxisteam, Ärzte und Admin, das Geheimnis liegt verschlüsselt in der Datenbank, zehn Wiederherstellungscodes werden einmal angezeigt; Patienten können sie freiwillig einrichten. Schwäche: TOTP ist in Echtzeit phishbar, Produktion wäre WebAuthn. | Doku Kapitel d (SR-09), Attack-Tree 1.1.2.2.1 |
 | Warum Alpine mit Shell im Backend-Image? | Für Python 3.12 gibt es kein kostenloses Distroless- oder Chainguard-Image; Pip und Wheel sind entfernt, Nicht-Root, schreibgeschützt. | D-03 |
 | Warum kein Transparenzlog (Rekor)? | Schlüsselbasierte Signatur, ein öffentlicher Eintrag würde Image-Namen veröffentlichen und die Prüfung vom Netz abhängig machen; die Abgabe wird offline geprüft. | D-10, signing.md |
-| Was, wenn jemand `kubectl apply` direkt ausführt? | Dann umgeht er die Signaturprüfung der Pipeline. Admission-Control (Kyverno) wäre die Lösung, sie ist ein Zusatzziel (#45, D-05). | Kapitel e |
-| Wer wird Admin? | Der erste, der sich nach dem Deployment einloggt (Vorgabe §4); deshalb der eigene Login direkt nach `make up`. | D-07, roles-and-permissions.md |
-| Woher wisst ihr, dass das Gate wirklich blockiert? | Drei absichtlich fehlgeschlagene Läufe, jeder blockiert aus genau dem erwarteten Grund; ein echter Lauf wurde ebenfalls blockiert. | Schritt 3, quality-gate.md |
+| Was, wenn jemand `kubectl apply` direkt ausführt? | Kyverno prüft bei der Admission die Signatur: ein unsigniertes oder fremdes Image wird abgewiesen (Schritt 3). Das gilt für den Weg mit `IMAGE_SOURCE=registry`; der lokale Build ist unsigniert. | D-05, signing.md |
+| Wer wird Admin? | Der erste, der sich nach dem Deployment einloggt (Vorgabe §4); deshalb legt `make demo` den Admin direkt nach `make up` an. Weitere Praxis-Konten entstehen nur über Einladungen. | D-07, roles-and-permissions.md |
+| Wie setzt man ohne E-Mail ein Passwort zurück? | Die Praxis stellt nach Identitätsprüfung einen Einmalcode aus (15 Minuten, nur als Hash gespeichert); ein Anrufer, der die Praxis täuscht, ist als Restrisiko TH-89 benannt. | BR-25, C-01.7 |
+| Wie greift ein Admin auf Termindaten zu? | Nur mit einer befristeten Freigabe von 30 Minuten und Zweck (TBAC), jeder Zugriff und das Ablaufen werden im Audit-Protokoll festgehalten. | C-02.5, A19 |
+| Woher wisst ihr, dass das Gate wirklich blockiert? | Drei absichtlich fehlgeschlagene Läufe, jeder blockiert aus genau dem erwarteten Grund; ein echter Lauf wurde ebenfalls blockiert. | Schritt 2, quality-gate.md |
 | Warum Traefik statt ingress-nginx? | ingress-nginx wird eingestellt. | ADR-005 |
 | Wie ist die Evidence organisiert? | `evidence/<image>/<typ>/<lauf>-<sha>-<datei>`, nichts wird überschrieben; vor der Abgabe auf `main` übernommen. | Doku Kapitel f, D-09 |
 | Was war das größte Problem? | Der erste echte Pipeline-Lauf fand sechs Fehler, die lokal nicht auffielen; die Scanner scannten ihre eigenen Berichte. | Doku Kapitel g |
-| Was würdet ihr in Produktion anders machen? | Zertifikat einer echten CA, mTLS im Cluster, verschlüsselte Volumes, Admission-Control, Pflicht-Statusprüfungen im Ruleset. | Kapitel e |
+| Was würdet ihr in Produktion anders machen? | Zertifikat einer echten CA, mTLS im Cluster, verschlüsselte Volumes, WebAuthn statt TOTP, Pflicht-Statusprüfungen im Ruleset. | Kapitel e |
 
 ## 5. Rückfall-Aufnahmen
 
@@ -125,12 +116,10 @@ Für jeden Schritt eine kurze Bildschirmaufnahme (Windows: Xbox Game Bar mit `Wi
 
 | Datei | Inhalt | Aufgenommen | Von |
 | :--- | :--- | :--- | :--- |
-| `01-make-up.mp4` | `make up` bis `Ready` | offen | |
-| `02-smoke.mp4` | `make smoke` | offen | |
-| `03-gate-secret.mp4` | Lauf `secret` im Browser, Zusammenfassung | offen | |
-| `04-cosign.mp4` | `cosign verify` und `cosign tree` | offen | |
-| `05-netpol.mp4` | `make verify` | offen | |
-| `06-securitycontext.mp4` | `securityContext` und Pod-Check | offen | |
+| `01-app-buchung.mp4` | `make up`, `make demo`, Buchung im Browser | offen | |
+| `02-gate-secret.mp4` | Lauf `secret` im Browser, Zusammenfassung | offen | |
+| `03-cosign-admission.mp4` | `cosign verify` und `make verify-admission` | offen | |
+| `04-netpol.mp4` | `make verify` | offen | |
 
 ## 6. Probe mit der Stoppuhr
 

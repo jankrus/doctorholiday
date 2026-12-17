@@ -12,6 +12,34 @@ describe('errorMessage', () => {
     expect(text).not.toContain('internal detail');
   });
 
+  it('tells the user that the password is wrong for REAUTHENTICATION_FAILED (#65)', () => {
+    const text = errorMessage(apiError('REAUTHENTICATION_FAILED', 'internal detail'));
+    expect(text).toBe('Das eingegebene Passwort ist nicht korrekt.');
+    expect(text).not.toContain('internal detail');
+  });
+
+  it('says the same for INVALID_RESET_CODE whatever the server wrote, as the server does (#62, BR-25)', () => {
+    const texts = ['No such address.', 'Code expired.', 'Code used up.'].map((message) =>
+      errorMessage(apiError('INVALID_RESET_CODE', message)),
+    );
+
+    expect(new Set(texts).size).toBe(1);
+    expect(texts[0]).toBe(
+      'Die E-Mail-Adresse oder der Code ist ungültig oder abgelaufen. Bitte fragen Sie in der Praxis nach einem neuen Code.',
+    );
+    expect(texts[0]).not.toBe(GENERIC_ERROR_MESSAGE);
+  });
+
+  it('says the same for INVALID_INVITATION whatever the server wrote (#179)', () => {
+    const texts = ['No such token.', 'Token expired.', 'Token used.'].map((message) =>
+      errorMessage(apiError('INVALID_INVITATION', message)),
+    );
+
+    expect(new Set(texts).size).toBe(1);
+    expect(texts[0]).toContain('ungültig, abgelaufen oder schon benutzt');
+    expect(texts[0]).not.toBe(GENERIC_ERROR_MESSAGE);
+  });
+
   it('tells the user to choose another password for PASSWORD_TOO_COMMON (#90)', () => {
     const text = errorMessage(apiError('PASSWORD_TOO_COMMON', 'internal detail'));
     expect(text).toBe(

@@ -1,0 +1,245 @@
+
+=== [10:25:52] Tools
+apk ok
+kind v0.33.0 go1.26.7 linux/amd64
+Client Version: v1.35.12
+
+=== [10:26:15] Repository from the git archive (no .git)
+AGENTS.md
+CLAUDE.md
+Makefile
+README.md
+VERSION.txt
+ls: cannot access '.git': No such file or directory
+/pkg:
+Image
+SHA256SUMS
+
+/pkg/Image:
+backend
+frontend
+
+=== [10:26:15] make archive-images without ARCHIVE_DIR (must stop with a message)
+IMAGE_SOURCE=archive needs ARCHIVE_DIR=<unzipped package>/Image
+make: *** [infrastructure/cluster.mk:110: archive-images] Error 1
+
+=== [10:26:15] make up IMAGE_SOURCE=archive ARCHIVE_DIR=/pkg/Image
+kind 0.33.0 (pinned: v0.33.0)
+kubectl v1.35.12
+Creating cluster "doctorholiday" ...
+ • Ensuring node image (kindest/node:v1.35.8) 🖼️  ...
+ ✓ Ensuring node image (kindest/node:v1.35.8) 🖼️
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+Set kubectl context to "kind-doctorholiday"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-doctorholiday
+
+Not sure what to do next? 😅  Check out https://kind.sigs.k8s.io/docs/user/quick-start/
+scripts/k8s-apply-pinned.sh kind-doctorholiday "https://raw.githubusercontent.com/projectcalico/calico/v3.32.3/manifests/calico.yaml" "3db4c55514b678be853be49b8cb102bed0a00bc0343eec05ac191652dc7211e0"
+poddisruptionbudget.policy/calico-kube-controllers created
+serviceaccount/calico-kube-controllers created
+serviceaccount/calico-node created
+serviceaccount/calico-cni-plugin created
+configmap/calico-config created
+customresourcedefinition.apiextensions.k8s.io/bgpconfigurations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/bgpfilters.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/bgppeers.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/blockaffinities.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/caliconodestatuses.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/clusterinformations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/felixconfigurations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/globalnetworkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/globalnetworksets.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/hostendpoints.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ipamblocks.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ipamconfigs.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ipamhandles.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ippools.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/ipreservations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/kubecontrollersconfigurations.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/networkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/networksets.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/stagedglobalnetworkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/stagedkubernetesnetworkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/stagednetworkpolicies.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/tiers.crd.projectcalico.org created
+customresourcedefinition.apiextensions.k8s.io/clusternetworkpolicies.policy.networking.k8s.io created
+clusterrole.rbac.authorization.k8s.io/calico-kube-controllers created
+clusterrole.rbac.authorization.k8s.io/calico-node created
+clusterrole.rbac.authorization.k8s.io/calico-cni-plugin created
+clusterrole.rbac.authorization.k8s.io/calico-tier-getter created
+clusterrolebinding.rbac.authorization.k8s.io/calico-kube-controllers created
+clusterrolebinding.rbac.authorization.k8s.io/calico-node created
+clusterrolebinding.rbac.authorization.k8s.io/calico-cni-plugin created
+clusterrolebinding.rbac.authorization.k8s.io/calico-tier-getter created
+daemonset.apps/calico-node created
+deployment.apps/calico-kube-controllers created
+kubectl --context kind-doctorholiday --namespace kube-system rollout status daemonset/calico-node --timeout=300s
+Waiting for daemon set "calico-node" rollout to finish: 0 of 1 updated pods are available...
+daemon set "calico-node" successfully rolled out
+kubectl --context kind-doctorholiday wait --for=condition=Ready nodes --all --timeout=300s
+node/doctorholiday-control-plane condition met
+kubectl --context kind-doctorholiday apply --filename infrastructure/k8s/namespace.yaml
+namespace/doctorholiday created
+scripts/k8s-apply-pinned.sh kind-doctorholiday "https://raw.githubusercontent.com/traefik/traefik/v3.7.17/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml" "ecbe44ea9b011cda1b562716175b882d59cf6561fe6d3e5832df7ee072687d17" server-side
+customresourcedefinition.apiextensions.k8s.io/ingressroutes.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/ingressroutetcps.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/ingressrouteudps.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/middlewares.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/middlewaretcps.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/serverstransports.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/serverstransporttcps.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/tlsoptions.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/tlsstores.traefik.io serverside-applied
+customresourcedefinition.apiextensions.k8s.io/traefikservices.traefik.io serverside-applied
+kubectl --context kind-doctorholiday wait --for=condition=Established crd/middlewares.traefik.io --timeout=120s
+customresourcedefinition.apiextensions.k8s.io/middlewares.traefik.io condition met
+kubectl --context kind-doctorholiday apply --filename infrastructure/kind/traefik.yaml
+namespace/traefik created
+serviceaccount/traefik created
+clusterrole.rbac.authorization.k8s.io/traefik-cluster-reader created
+clusterrolebinding.rbac.authorization.k8s.io/traefik-cluster-reader created
+role.rbac.authorization.k8s.io/traefik-ingress-controller created
+rolebinding.rbac.authorization.k8s.io/traefik-ingress-controller created
+ingressclass.networking.k8s.io/traefik created
+deployment.apps/traefik created
+service/traefik created
+kubectl --context kind-doctorholiday --namespace traefik rollout status deployment/traefik --timeout=300s
+Waiting for deployment "traefik" rollout to finish: 0 of 1 updated replicas are available...
+deployment "traefik" successfully rolled out
+scripts/k8s-secrets.sh kind-doctorholiday doctorholiday
+secret db-credentials created
+secret backend-secrets created
+secret doctorholiday-tls created (self-signed, valid 365 days)
+kubectl --context kind-doctorholiday --namespace doctorholiday create configmap postgres-init --from-file=infrastructure/postgres/init/00-roles.sh --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+configmap/postgres-init created
+kubectl --context kind-doctorholiday --namespace doctorholiday create configmap db-migrate-script --from-file=infrastructure/postgres/migrate.sh --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+configmap/db-migrate-script created
+kubectl --context kind-doctorholiday --namespace doctorholiday create configmap db-migrations --from-file=backend/migrations --dry-run=client --output=yaml | kubectl --context kind-doctorholiday --namespace doctorholiday apply --filename -
+configmap/db-migrations created
+kubectl --context kind-doctorholiday --namespace doctorholiday label configmap postgres-init db-migrate-script db-migrations app.kubernetes.io/part-of=doctorholiday --overwrite
+configmap/postgres-init labeled
+configmap/db-migrate-script labeled
+configmap/db-migrations labeled
+scripts/k8s-load-package-images.sh "/pkg/Image" ghcr.io/jankrus/doctorholiday-backend:dev ghcr.io/jankrus/doctorholiday-frontend:dev
+backend: ghcr.io/jankrus/doctorholiday-backend:0.1.0-3569fd7 has the id of digest.txt (sha256:3fba48337c894ed5018aacb3d7c2c499228dc71429a4f68904b1afe0648fb05b)
+backend: tagged ghcr.io/jankrus/doctorholiday-backend:dev
+frontend: ghcr.io/jankrus/doctorholiday-frontend:0.1.0-3569fd7 has the id of digest.txt (sha256:668906b4d74a14d02e62fba9611ddcb441a5ef65d7d1ce1675e67684c920c343)
+frontend: tagged ghcr.io/jankrus/doctorholiday-frontend:dev
+docker save --output .cache/images.tar ghcr.io/jankrus/doctorholiday-backend:dev ghcr.io/jankrus/doctorholiday-frontend:dev
+kind load image-archive .cache/images.tar --name doctorholiday
+scripts/k8s-check-loaded-images.sh doctorholiday ghcr.io/jankrus/doctorholiday-backend:dev ghcr.io/jankrus/doctorholiday-frontend:dev
+ghcr.io/jankrus/doctorholiday-backend:dev: the node holds the same layers (7)
+ghcr.io/jankrus/doctorholiday-frontend:dev: the node holds the same layers (13)
+kubectl --context kind-doctorholiday --namespace doctorholiday delete job db-migrate --ignore-not-found
+kubectl --context kind-doctorholiday apply --kustomize infrastructure/k8s
+namespace/doctorholiday unchanged
+serviceaccount/backend created
+serviceaccount/db-migrate created
+serviceaccount/frontend created
+serviceaccount/postgres created
+configmap/backend-config created
+service/backend created
+service/frontend created
+service/postgres created
+deployment.apps/backend created
+deployment.apps/frontend created
+statefulset.apps/postgres created
+job.batch/db-migrate created
+ingress.networking.k8s.io/doctorholiday created
+networkpolicy.networking.k8s.io/allow-dns-egress created
+networkpolicy.networking.k8s.io/backend-allow-egress-postgres created
+networkpolicy.networking.k8s.io/backend-allow-ingress-controller created
+networkpolicy.networking.k8s.io/db-migrate-allow-egress-postgres created
+networkpolicy.networking.k8s.io/default-deny-all created
+networkpolicy.networking.k8s.io/frontend-allow-ingress-controller created
+networkpolicy.networking.k8s.io/postgres-allow-backend-and-migrate created
+middleware.traefik.io/rate-limit created
+middleware.traefik.io/request-limit created
+middleware.traefik.io/security-headers created
+kubectl --context kind-doctorholiday --namespace doctorholiday wait --for=condition=complete job/db-migrate --timeout=300s
+job.batch/db-migrate condition met
+kubectl --context kind-doctorholiday --namespace doctorholiday rollout status statefulset/postgres --timeout=300s
+partitioned roll out complete: 1 new pods have been updated...
+kubectl --context kind-doctorholiday --namespace doctorholiday rollout status deployment/backend --timeout=300s
+deployment "backend" successfully rolled out
+kubectl --context kind-doctorholiday --namespace doctorholiday rollout status deployment/frontend --timeout=300s
+deployment "frontend" successfully rolled out
+kubectl --context kind-doctorholiday --namespace doctorholiday wait --for=condition=Ready pod --selector='app.kubernetes.io/name in (postgres,backend,frontend)' --timeout=300s
+pod/backend-85459d8474-tl8j5 condition met
+pod/frontend-76bffb546c-j7bhl condition met
+pod/postgres-0 condition met
+https://doctorholiday.localhost answers
+
+Ready
+  https://doctorholiday.localhost  (self-signed certificate: accept the browser warning or use curl -k)
+  The first login becomes the admin: register and log in right now (README, #15).
+make up exit=0 after 218 s
+
+=== [10:29:53] The node holds the layers of the signed images, and the pods use them
+ghcr.io/jankrus/doctorholiday-backend:dev: the node holds the same layers (7)
+ghcr.io/jankrus/doctorholiday-frontend:dev: the node holds the same layers (13)
+layer check exit=0
+backend pod: image=ghcr.io/jankrus/doctorholiday-backend:dev imageID=docker.io/library/import-2026-12-14@sha256:4604bd4a60ae0ab97c0c6618b0d4136cb48806fd31ab0213fd981f314ea242aa (containerd's own id of the import, not digest.txt)
+frontend pod: image=ghcr.io/jankrus/doctorholiday-frontend:dev imageID=sha256:01d9248233d42cf13776aba250085fe983cb47d18a7bfe0723eff5cd7b420aa6 (containerd's own id of the import, not digest.txt)
+NAME                        READY   STATUS      RESTARTS   AGE
+backend-85459d8474-tl8j5    1/1     Running     0          58s
+db-migrate-t7cxl            0/1     Completed   0          58s
+frontend-76bffb546c-j7bhl   1/1     Running     0          58s
+postgres-0                  1/1     Running     0          58s
+
+=== [10:29:55] make up (second run)
+pod/postgres-0 condition met
+https://doctorholiday.localhost answers
+
+Ready
+  https://doctorholiday.localhost  (self-signed certificate: accept the browser warning or use curl -k)
+  The first login becomes the admin: register and log in right now (README, #15).
+second make up after 43 s
+
+=== [10:30:38] make verify
+PASS  backend -> postgres:5432 works
+PASS  backend resolves names through kube-dns
+PASS  https://doctorholiday.localhost/ answers 200 through the ingress
+PASS  https://doctorholiday.localhost/api/v1/auth/me reaches the backend (401 without a session)
+
+All checks passed. Report: reports/netpol/test-netpol-20261214T103038Z.txt
+
+=== [10:30:54] make smoke
+scripts/smoke-test.sh https://doctorholiday.localhost
+Smoke test against https://doctorholiday.localhost
+PASS  frontend answers on / (200)
+PASS  frontend serves the single-page app
+PASS  API refuses a request without a session (401)
+PASS  HSTS header on the API response
+PASS  cross-site write is refused (403)
+PASS  first account registers (202)
+PASS  first account logs in (200)
+PASS  session is valid (200)
+PASS  first login on a fresh system became ADMIN
+PASS  second account registers (202)
+PASS  second account logs in (200)
+PASS  patient session is valid (200)
+PASS  second account is PATIENT
+PASS  patient lists doctors (200)
+PASS  patient lists its own appointments (200)
+PASS  patient cannot read the audit log (403)
+PASS  logout (204)
+PASS  session is gone after logout (401)
+
+Smoke test passed.
+
+=== [10:30:58] make down
+Deleting cluster "doctorholiday" ...
+Deleted nodes: ["doctorholiday-control-plane"]
+No kind clusters found.
+
+=== [10:31:01] done

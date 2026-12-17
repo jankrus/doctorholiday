@@ -15,16 +15,17 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 
 logger = logging.getLogger(__name__)
 
-_hasher = PasswordHasher()
+# Shared with the recovery codes (auth/recovery_codes.py), which are hashed the same way.
+hasher = PasswordHasher()
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    return hasher.hash(password)
 
 
 def verify_password(password_hash: str, password: str) -> bool:
     try:
-        return _hasher.verify(password_hash, password)
+        return hasher.verify(password_hash, password)
     except VerifyMismatchError:
         return False
     except (VerificationError, InvalidHashError):
@@ -35,7 +36,7 @@ def verify_password(password_hash: str, password: str) -> bool:
 
 @functools.cache
 def _dummy_hash() -> str:
-    return _hasher.hash(secrets.token_urlsafe(16))
+    return hasher.hash(secrets.token_urlsafe(16))
 
 
 def verify_dummy(password: str) -> None:

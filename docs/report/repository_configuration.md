@@ -41,6 +41,7 @@ Shortly before the submission deadline, the lecturer will be invited to the repo
 The repository is **Private**, as the exam brief asks. This has the following technical implications:
 
 * **Image Pull Secrets:** When deploying the containerized application to the local Kubernetes cluster (`kind`), images can no longer be pulled publicly from the GitHub Container Registry (GHCR). An `imagePullSecret` with the appropriate read permissions (a GitHub Personal Access Token) is required in the cluster.
+* **Admission check (Kyverno, #45/#196):** Kyverno verifies the image signatures itself and reads image and signature from GHCR in its own namespace, so the pull secret of the application namespace does not help. `make up IMAGE_SOURCE=registry` with `GHCR_USER` and `GHCR_TOKEN` set creates the secret `ghcr-pull` in the namespace `kyverno` and the signature policy references it (`scripts/k8s-admission.sh`). **Order:** this must be in place before the packages are switched to private, otherwise the policy (`failurePolicy: Fail`) refuses every pod of the release. In the `deploy` job the token is `secrets.GITHUB_TOKEN`; its job already has `packages: read`. `make verify-admission` uses the same variables for the registry request of case 2.
 * **Evidence Commits:** Automated commits by CI runners (e.g., `github-actions[bot]` for audit trails and evidence artifacts) require dedicated write permissions or must be stored in separate evidence branches.
 
 ### B. Note on GitHub Free Tier (Enforcement Limitation)

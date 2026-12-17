@@ -24,6 +24,7 @@ from sqlalchemy import ColumnElement, Engine, and_, func, select, update
 from sqlalchemy.orm import Session
 
 from doctorholiday.auth.dependencies import ActiveUser
+from doctorholiday.auth.rate_limiting import RateLimiter, reauthentication_limit, user_key
 from doctorholiday.auth.sessions import COOKIE_NAME
 from doctorholiday.config import Settings
 from doctorholiday.logs import JsonFormatter
@@ -43,6 +44,7 @@ from doctorholiday.models import (
 )
 from tests import contract
 from tests.db.conftest import UserFactory
+from tests.db.helpers import wait_until_waiting_for_locks
 
 PASSWORD = "correct horse battery staple"
 COOKIE_ATTRIBUTES = "HttpOnly; Secure; SameSite=Strict; Path=/"
@@ -220,6 +222,8 @@ def test_register_login_me_logout(client: TestClient, email: str, db_engine: Eng
             "displayName": "Erika Mustermann",
             "role": "PATIENT",
             "mfaEnabled": False,
+            # A new patient is offered MFA once (BR-26).
+            "mfaOfferPending": True,
         },
     }
     assert response.json() == expected
@@ -872,12 +876,22 @@ def role_of(engine: Engine, email: str) -> Role:
     return user.role
 
 
-def logged_in_role(client: TestClient, email: str) -> str:
+def logged_in_role(client: TestClient, email: str, engine: Engine) -> str:
+    """Log in and return the account's role right after the login.
+
+    Practice roles must enrol MFA first (BR-05, #21), so their login response and /me carry the
+    session state alone; patients without MFA are ACTIVE and see their role at once.
+    """
     response = login(client, email)
     assert response.status_code == 200
+    role = role_of(engine, email)
     me = client.get("/api/v1/auth/me").json()
-    assert me["user"]["role"] == response.json()["user"]["role"]
-    return me["user"]["role"]
+    if role is Role.PATIENT:
+        assert response.json()["state"] == "ACTIVE"
+        assert me["user"]["role"] == response.json()["user"]["role"] == "PATIENT"
+    else:
+        assert response.json() == me == {"state": "MFA_ENROLLMENT_REQUIRED"}
+    return role.value
 
 
 @pytest.mark.usefixtures("unbootstrapped")
@@ -893,9 +907,9 @@ def test_first_login_becomes_admin_and_later_logins_keep_their_role(
     assert role_of(db_engine, a) == role_of(db_engine, b) == Role.PATIENT
 
     # The login response and /me show the new role right away.
-    assert logged_in_role(new_client(), a) == "ADMIN"
-    assert logged_in_role(new_client(), b) == "PATIENT"
-    assert logged_in_role(new_client(), a) == "ADMIN"
+    assert logged_in_role(new_client(), a, db_engine) == "ADMIN"
+    assert logged_in_role(new_client(), b, db_engine) == "PATIENT"
+    assert logged_in_role(new_client(), a, db_engine) == "ADMIN"
 
     admin = user_by_email(db_engine, a)
     assert admin is not None
@@ -991,7 +1005,7 @@ def test_failed_login_does_not_bootstrap(
     # The bootstrap is still open for the next successful login.
     other = f"next-{uuid.uuid4().hex}@example.com"
     register(client, other)
-    assert logged_in_role(new_client(), other) == "ADMIN"
+    assert logged_in_role(new_client(), other, db_engine) == "ADMIN"
 
 
 def test_bootstrapped_system_promotes_no_one(
@@ -1002,7 +1016,7 @@ def test_bootstrapped_system_promotes_no_one(
     before = bootstrap_row(db_engine)
     register(client, email)
 
-    assert logged_in_role(client, email) == "PATIENT"
+    assert logged_in_role(client, email, db_engine) == "PATIENT"
 
     after = bootstrap_row(db_engine)
     assert (after.admin_id, after.bootstrapped_at) == (
@@ -1251,6 +1265,46 @@ def test_password_change_rotates_the_session_and_ends_all_others(
     assert session_row(db_engine, other_token) is None
 
 
+def test_two_concurrent_password_changes_from_one_session_keep_it_logged_in(
+    app: FastAPI, new_client: ClientFactory, email: str, db_engine: Engine
+) -> None:
+    """A double click: both requests are past authentication, which no longer locks the session
+    row (#18). The user's re-authentication counter, locked until the transaction ends, still
+    lets them run one after the other: the second one checks the current password against the
+    new hash, fails, and the session lives on under the token of the first."""
+    first_click, second_click = new_client(), new_client()
+    token = registered_and_logged_in(first_click, email)
+    use_cookie(second_click, token)
+    user = user_by_email(db_engine, email)
+    assert user is not None
+    settings: Settings = app.state.settings
+
+    holder = Session(db_engine)
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
+        # Hold the counter, so both requests are authenticated before either checks a password.
+        holder.begin()
+        RateLimiter(holder, (reauthentication_limit(settings), user_key(user.id)))
+        pending = [
+            pool.submit(change_password, first_click, new=NEW_PASSWORD),
+            pool.submit(change_password, second_click, new=f"{NEW_PASSWORD} again"),
+        ]
+        wait_until_waiting_for_locks(db_engine, count=2)
+        holder.commit()
+        responses = [request.result(timeout=10) for request in pending]
+    finally:
+        holder.close()
+        pool.shutdown(wait=True)
+
+    [changed] = [response for response in responses if response.status_code == 204]
+    [refused] = [response for response in responses if response.status_code != 204]
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "REAUTHENTICATION_FAILED"
+    assert COOKIE_NAME not in refused.cookies
+    use_cookie(first_click, changed.cookies[COOKIE_NAME])
+    assert first_click.get("/api/v1/auth/me").status_code == 200
+
+
 def test_wrong_current_password_changes_nothing(
     client: TestClient, email: str, db_engine: Engine
 ) -> None:
@@ -1297,6 +1351,59 @@ def test_reauthentication_limit_is_per_user_and_reset_by_success(
     for _ in range(4):
         assert change_password(client, current=WRONG_PASSWORD, new=PASSWORD).status_code == 403
     assert change_password(client, current=NEW_PASSWORD, new=PASSWORD).status_code == 204
+
+
+def delete_account(client: TestClient, password: str) -> Response:
+    return client.post("/api/v1/auth/account/delete", json={"password": password})
+
+
+def test_wrong_passwords_of_password_change_and_account_deletion_share_one_limit(
+    client: TestClient, email: str, db_engine: Engine
+) -> None:
+    """The limit of BR-03 counts per user, across both endpoints that re-check the password."""
+    registered_and_logged_in(client, email)
+    for _ in range(3):
+        assert change_password(client, current=WRONG_PASSWORD).status_code == 403
+    for _ in range(2):
+        assert delete_account(client, WRONG_PASSWORD).status_code == 403
+
+    # Five wrong passwords in total: the sixth, from either endpoint, and the right one are refused.
+    assert_rate_limited(delete_account(client, WRONG_PASSWORD))
+    assert_rate_limited(change_password(client, current=WRONG_PASSWORD))
+    before = password_hash(db_engine, email)
+    assert_rate_limited(change_password(client))
+    assert_rate_limited(delete_account(client, PASSWORD))
+
+    # Nothing was changed or deleted, and the session survives the lockout.
+    user = user_by_email(db_engine, email)
+    assert user is not None
+    assert user.deleted_at is None
+    assert password_hash(db_engine, email) == before
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+
+def test_the_reauthentication_lockout_ends_after_the_lockout_time(
+    client: TestClient, email: str, db_engine: Engine
+) -> None:
+    registered_and_logged_in(client, email)
+    user = user_by_email(db_engine, email)
+    assert user is not None
+    for _ in range(5):
+        assert delete_account(client, WRONG_PASSWORD).status_code == 403
+    assert_rate_limited(delete_account(client, PASSWORD))
+
+    move_counter_back(
+        db_engine,
+        str(user.id),
+        timedelta(minutes=15),
+        RateLimitScope.REAUTHENTICATION_USER,
+    )
+
+    # The passwords are checked again, and a success deletes the account.
+    assert delete_account(client, WRONG_PASSWORD).status_code == 403
+    assert delete_account(client, PASSWORD).status_code == 204
+    deleted = user_by_email(db_engine, email)
+    assert deleted is None  # the e-mail address is erased with the account (BR-13)
 
 
 @pytest.mark.parametrize(

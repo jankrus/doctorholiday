@@ -1,11 +1,24 @@
 """The ORM models mirror the migrated schema, and the application role has least privilege."""
 
+import secrets
+from datetime import timedelta
+
 import pytest
-from sqlalchemy import Engine, delete, insert, inspect, text, update
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy import Engine, delete, func, insert, inspect, text, update
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session
 
-from doctorholiday.models import Appointment, AuditEvent, Base, PracticeSettings, User
+from doctorholiday.db import violated_constraint
+from doctorholiday.models import (
+    Appointment,
+    AuditEvent,
+    Base,
+    Invitation,
+    PracticeSettings,
+    Role,
+    User,
+)
+from tests.db.conftest import UserFactory
 
 
 def test_every_table_has_a_model(db_engine: Engine) -> None:
@@ -60,3 +73,47 @@ def test_application_role_is_refused(db_session: Session, statement: object) -> 
     with pytest.raises(ProgrammingError) as exc_info:
         db_session.execute(statement)  # type: ignore[call-overload]
     assert exc_info.value.orig.sqlstate == "42501"  # type: ignore[union-attr]  # insufficient_privilege
+
+
+# ---------- Invitations (V008, #55) ----------
+
+
+def _invitation(session: Session, inviter: User, email: str, **values: object) -> Invitation:
+    invitation = Invitation(
+        email=email,
+        role=Role.DOCTOR,
+        display_name="Dr. Test",
+        token_hash=secrets.token_bytes(32),
+        invited_by_id=inviter.id,
+        expires_at=func.now() + timedelta(hours=72),
+        **values,
+    )
+    session.add(invitation)
+    session.flush()
+    return invitation
+
+
+def _violation(session: Session, inviter: User, email: str, **values: object) -> str | None:
+    with pytest.raises(IntegrityError) as exc_info, session.begin_nested():
+        _invitation(session, inviter, email, **values)
+    return violated_constraint(exc_info.value)
+
+
+def test_an_invitation_is_either_accepted_or_revoked(
+    db_session: Session, make_user: UserFactory
+) -> None:
+    admin, user = make_user(Role.ADMIN), make_user(Role.DOCTOR)
+    both = {"accepted_at": func.now(), "user_id": user.id, "revoked_at": func.now()}
+
+    assert _violation(db_session, admin, "both@example.com", **both) == "invitations_revoked_check"
+
+
+def test_one_open_invitation_per_email(db_session: Session, make_user: UserFactory) -> None:
+    admin = make_user(Role.ADMIN)
+    first = _invitation(db_session, admin, "open@example.com")
+
+    assert _violation(db_session, admin, "Open@Example.com") == "invitations_one_open_per_email"
+
+    first.revoked_at = func.now()
+    db_session.flush()
+    _invitation(db_session, admin, "Open@Example.com")

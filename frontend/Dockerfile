@@ -11,11 +11,11 @@
 # no capabilities, port 8080. Base images are pinned by digest; Dependabot proposes updates (#46).
 
 # Base images are written out in each FROM line (tag + digest), not behind ARGs, so Dependabot
-# can update them (#46). Resolved on 2026-11-11: node 22.22 (the project needs Node >= 22.13,
+# can update them (#46). Resolved on 2026-11-11: node 22.22 (the project needs Node >= 22.22,
 # see package.json) and nginx-unprivileged `alpine` (mainline nginx 1.31, ADR-001). The 1.28 stable
 # line was rejected: its nginx package has open HIGH/CRITICAL findings without a fix in that repo.
 
-FROM node:22.23-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS build
+FROM node:22.24-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
 WORKDIR /app
 # Layer 1: dependencies from the lockfile. `npm ci` installs exactly package-lock.json (with
 # integrity hashes) and fails if package.json and the lockfile disagree. --ignore-scripts: no
@@ -36,9 +36,12 @@ LABEL org.opencontainers.image.title="doctorholiday-frontend" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"
 
-# apk upgrade: take the security fixes Alpine published after the pinned base image was built
-# (the Trivy gate blocks HIGH and CRITICAL findings, brief §3e). The exact package versions end up
-# in the SBOM of every build (#32). Needs root, so the user is set back right after.
+# apk upgrade: take the security fixes Alpine published after the base image was built (the Trivy
+# gate blocks HIGH and CRITICAL findings, brief §3e). It stays here and is removed from the backend
+# (#98, D-04): measured on 2026-12-14, every tag of nginx-unprivileged was last built on 2026-10-19
+# and carries 10 (`alpine-slim`) to 33 HIGH or CRITICAL findings, the official `nginx:alpine` of
+# 2026-12-09 still 3. The exact package versions end up in the SBOM of every build (#32). Needs
+# root, so the user is set back right after.
 USER root
 RUN apk upgrade --no-cache
 

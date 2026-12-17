@@ -8,7 +8,8 @@
 #
 # Environment
 #   PULL_SECRET   name of an image pull secret (see k8s-pull-secret.sh); the overlay then adds it to
-#                 the backend and frontend Deployments. Without it the images must be public.
+#                 the backend and frontend Deployments and the guest-cleanup CronJob (#99).
+#                 Without it the images must be public.
 #   REPORTS_DIR   default `reports`
 set -euo pipefail
 
@@ -36,13 +37,17 @@ done
 
 patches=""
 if [[ -n "${PULL_SECRET:-}" ]]; then
-  for component in backend frontend; do
+  # kind/name and the path of its pod spec
+  for target in "Deployment backend /spec/template/spec" \
+    "Deployment frontend /spec/template/spec" \
+    "CronJob guest-cleanup /spec/jobTemplate/spec/template/spec"; do
+    read -r kind name pod_spec <<< "$target"
     patches+="  - target:
-      kind: Deployment
-      name: $component
+      kind: $kind
+      name: $name
     patch: |-
       - op: add
-        path: /spec/template/spec/imagePullSecrets
+        path: $pod_spec/imagePullSecrets
         value:
           - name: $PULL_SECRET
 "

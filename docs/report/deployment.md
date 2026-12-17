@@ -20,7 +20,7 @@ Decision: **A**. What the deployment has to show is that the pipeline deploys ex
 2. Installs cosign and kind (version and SHA-256 pinned in `infrastructure/kind/versions.env`).
 3. `make up IMAGE_SOURCE=registry`, the same targets as on a laptop: cluster, Calico, Traefik, secrets, then **`registry-images`**: `scripts/verify-image.sh` for both images (signature and SBOM attestation with `infrastructure/signing/cosign.pub`; the job stops here if one fails) and the overlay with the digests. The cluster pulls the images itself; with `GHCR_USER` / `GHCR_TOKEN` it gets a pull secret, so private packages work too. Then the manifests, the migration and the wait for Ready.
 4. `scripts/smoke-test.sh` (the first login on the fresh cluster must make the first account `ADMIN`).
-5. `make verify`: the NetworkPolicy test (`scripts/test-netpol.sh`).
+5. `make verify`: the NetworkPolicy test (`scripts/test-netpol.sh`). It also runs the guest-cleanup CronJob once (#99) and fails unless the run completes, because the CronJob has no pod between its daily runs; the finished pod is checked in the next step.
 6. `scripts/check_pod_security.py` on `kubectl get pods -o json`: not privileged, no privilege escalation, read-only root file system, non-root, capabilities dropped, seccomp `RuntimeDefault`, no host namespaces, no mounted service account token. The pods' `imageID` shows which digest runs.
 7. Uploads the artifact `deploy` (smoke test, NetworkPolicy report, pod JSON and security check); the `evidence` job sorts it into `evidence/<image>/run/`. The deployed digests are also in the job summary.
 
@@ -39,7 +39,7 @@ Checked by hand for #43 against a local kind cluster with the images of runs 65 
 
 ## Not done
 
-See deviation D-11 in [deviations.md](deviations.md): the smoke test does not set working hours or book (no doctor accounts exist before #55 and #18), and the digests are not committed back to the manifests.
+See deviation D-11 in [deviations.md](deviations.md): the smoke test does not set working hours or book (a doctor account needs an invitation (#55), which the smoke test does not create yet), and the digests are not committed back to the manifests.
 
 ## Demonstration (acceptance of #43)
 

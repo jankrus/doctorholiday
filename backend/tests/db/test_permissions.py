@@ -1,5 +1,5 @@
-"""Role x endpoint matrix of the operations built in #17 and #66, generated from `x-roles` and
-`x-session-states` in openapi.yaml.
+"""Role x endpoint matrix of the operations built in #17, #66, #20, #175, #18, #55 and #61,
+generated from `x-roles` and `x-session-states` in openapi.yaml.
 
 - No session: `401 UNAUTHENTICATED`.
 - A session that is not `ACTIVE`: `403 MFA_REQUIRED` (BR-05).
@@ -7,6 +7,10 @@
 - A role in `x-roles` passes the role check: whatever the answer (404 for the random IDs, 422 for
   the missing body, 403 ACCESS_GRANT_REQUIRED for ADMIN without a TBAC grant), it is never
   401, FORBIDDEN or MFA_REQUIRED.
+
+Every operation with `x-session-states`, built in any ticket, is also called in all three session
+states: outside its listed states it answers `403 MFA_REQUIRED`, inside them never 401, FORBIDDEN
+or MFA_REQUIRED (BR-05, #21).
 
 Object-level checks ("own only") are tested per endpoint in the other modules and for IDOR in
 `test_idor.py`. That every route declares a rule at all is `tests/test_authorization.py` (#16).
@@ -23,10 +27,27 @@ from doctorholiday.models import Role, SessionState
 from tests.contract import operations
 from tests.db.conftest import ClientFactory, UserFactory
 
-# PUT /api/v1/settings (A20) is tagged `admin` and not part of #17.
 TAGS = {"schedule", "appointments", "directory"}
-# Operations with an ACTIVE session outside those tags (change password A23, audit log A21).
-EXTRA = {"changePassword", "listAuditEvents"}
+# Operations with an ACTIVE session outside those tags (change password A23, audit log A21, practice
+# settings A20, which is tagged `admin`), and the user management of #18 (A15, A17, A18, A24, A25,
+# A33), invitations (A16, #55) and the password reset code of #61 (A34).
+EXTRA = {
+    "changePassword",
+    "listAuditEvents",
+    "updateSettings",
+    "listUsers",
+    "changeUserRole",
+    "deactivateUser",
+    "reactivateUser",
+    "resetUserMfa",
+    "deleteOwnAccount",
+    "issuePasswordResetCode",
+    # The optional MFA offer of patients (A36, BR-26; #21).
+    "declineMfaOffer",
+    # Invitations (A16) and time-limited access to appointment data (A19, tag `admin`; #55).
+    "inviteUser",
+    "grantAppointmentAccess",
+}
 
 OPERATIONS = [
     (method, path, operation)
@@ -113,3 +134,79 @@ def test_every_implemented_active_session_operation_is_in_the_matrix(api_app: Fa
 
     assert active_only == built
     assert all(operation["x-session-states"] == ["ACTIVE"] for _, _, operation in OPERATIONS)
+
+
+# ---------- Session states (BR-05, #21) ----------
+
+STATE_CASES = [
+    pytest.param(method, path, operation, state, id=f"{operation['operationId']}-{state}")
+    for method, path, operation in operations()
+    if "x-session-states" in operation
+    for state in SessionState
+]
+
+
+@pytest.mark.parametrize(("method", "path", "operation", "state"), STATE_CASES)
+def test_every_operation_answers_mfa_required_outside_its_session_states(
+    api_app: FastAPI,
+    client_as: ClientFactory,
+    make_committed_user: UserFactory,
+    method: str,
+    path: str,
+    operation: dict[str, Any],
+    state: SessionState,
+) -> None:
+    """In MFA_PENDING only A04, A06, A22; in MFA_ENROLLMENT_REQUIRED also A05; everything else
+    is `403 MFA_REQUIRED` (BR-05). Read from `x-session-states`, so a new endpoint is covered."""
+    implemented = {(m, route.path) for route in routes(api_app) for m in route.methods or ()}
+    if (method.upper(), path) not in implemented:
+        pytest.skip("not built yet")
+    # A role the operation allows, so only the session state can reject the call.
+    role = Role(operation["x-roles"][0])
+
+    response = _call(client_as(make_committed_user(role), state), method, path)
+
+    code = response.json()["error"]["code"] if response.status_code >= 400 else None
+    if state.value in operation["x-session-states"]:
+        assert response.status_code != 401
+        assert code not in {"FORBIDDEN", "MFA_REQUIRED"}, response.json()
+    else:
+        assert response.status_code == 403
+        assert code == "MFA_REQUIRED"
+
+
+# ---------- Practice roles without MFA (#55, BR-05) ----------
+
+BEFORE_MFA = {"enrollMfa", "verifyMfa", "logout", "getCurrentSession"}  # A05, A04, A06, A22
+
+
+@pytest.mark.parametrize("role", [Role.STAFF, Role.DOCTOR])
+def test_staff_and_doctor_without_mfa_reach_only_mfa_logout_and_me(
+    api_app: FastAPI, client_as: ClientFactory, make_committed_user: UserFactory, role: Role
+) -> None:
+    """A `STAFF` or `DOCTOR` account without MFA logs in to MFA_ENROLLMENT_REQUIRED (#21); there
+    every operation the role may otherwise use is `403 MFA_REQUIRED`, except MFA enrolment and
+    verification, logout and `/auth/me` (which the contract allows in that state)."""
+    implemented = {(m, route.path) for route in routes(api_app) for m in route.methods or ()}
+    user = make_committed_user(role)
+    reachable = set()
+    for method, path, operation in operations():
+        if (
+            (method.upper(), path) not in implemented
+            or role.value not in operation["x-roles"]
+            # Public operations (health probes) need no session at all.
+            or "x-session-states" not in operation
+        ):
+            continue
+        # A session of its own per call: logout ends the one it is called with.
+        client = client_as(user, SessionState.MFA_ENROLLMENT_REQUIRED)
+        response = _call(client, method, path)
+        code = response.json()["error"]["code"] if response.status_code >= 400 else None
+        if code == "MFA_REQUIRED":
+            assert response.status_code == 403
+        else:
+            assert response.status_code != 401
+            assert code != "FORBIDDEN", operation["operationId"]
+            reachable.add(operation["operationId"])
+
+    assert reachable == BEFORE_MFA

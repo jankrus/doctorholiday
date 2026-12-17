@@ -1,6 +1,7 @@
 """Auth building blocks that need no database; the endpoints are tested in tests/db/test_auth.py."""
 
 import logging
+import re
 from ipaddress import ip_address
 
 import pytest
@@ -14,6 +15,7 @@ from doctorholiday.auth.passwords import (
     verify_password,
 )
 from doctorholiday.auth.rate_limiting import account_key, ip_key
+from doctorholiday.auth.reset_codes import generate, hash_code, verify_code
 from doctorholiday.auth.sessions import hash_token, new_token
 
 PASSWORD = "correct horse battery staple"
@@ -127,3 +129,19 @@ def test_blocklist_holds_only_entries_the_length_policy_allows() -> None:
 )
 def test_common_passwords(password: str, common: bool) -> None:
     assert is_common_password(password, email="patient@example.com") is common
+
+
+def test_reset_code_has_the_contract_format() -> None:
+    codes = [generate() for _ in range(100)]
+
+    assert all(re.fullmatch(r"[a-z2-7]{5}-[a-z2-7]{5}", code) for code in codes)
+    assert len(set(codes)) == len(codes)
+
+
+def test_reset_code_hash_is_argon2id_and_verifies() -> None:
+    code = generate()
+    code_hash = hash_code(code)
+
+    assert code_hash.startswith("$argon2id$")
+    assert verify_code(code_hash, code)
+    assert not verify_code(code_hash, generate())

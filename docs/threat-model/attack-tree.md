@@ -98,6 +98,10 @@ An AND gate falls with one blocked child; an OR gate needs all children blocked.
 
 The weakest points today are the planned leaves under branch 1 (MFA is not implemented yet) and branch 4 (the pipeline does not exist yet). Their order on the backlog follows from that: MFA (#21), then Dockerfiles and pipeline (#28, #31 to #36).
 
+*Update after #21 (2026-12):* mandatory TOTP MFA for practice roles, its per-user rate limit (#76) and replay protection are built (leaves 1.1.2.1.2, 1.1.2.2.2, 1.1.2.2.3); see [mfa.md](../architecture/mfa.md). The states in the table and the picture still show the time of writing.
+
+*Update after #55 (2026-12):* practice accounts come only from single-use invitations (leaf 1.1.2.1.2), their acceptance is rate-limited (#77), and an admin reads appointment data only through an audited 30-minute grant with a purpose (leaf 1.2.2).
+
 ## 6. Residual risks
 
 These leaves stay open on purpose and have to be named in the final documentation (brief §5e):
