@@ -442,4 +442,4 @@ Die Ergebnisse waren oft plausibel, aber nicht immer richtig. Beispiele, die in 
 - Eine Behauptung in einem Text ist erst dann ein Beleg, wenn eine Datei, ein Test oder ein Lauf sie stützt; Agenten schreiben auch Falsches überzeugend.
 - Statusangaben in Tabellen veralten schnell, besonders wenn Agenten sie früh schreiben. Ein Skript, das sie gegen den Code prüft, ist besser als Disziplin.
 - Kleine, abgeschlossene Aufgaben mit klaren Abnahmekriterien funktionieren deutlich besser als große; die Verantwortung für Sicherheitsentscheidungen bleibt bei uns, die Agenten setzen um und schlagen vor.
-- *[Team ergänzt: eine eigene Einschätzung, was ihr beim nächsten Projekt gleich oder anders machen würdet.]*
+- **Unsere Einschätzung:** Der Einsatz der Agenten hat sich bewährt. Es hat genau so gut funktioniert, wie wir es uns vorgestellt haben, und wir würden es beim nächsten Projekt wieder so machen. Entscheidend war, dass wir die Leitung und alle Entscheidungen behalten haben und jede Änderung durch ein Review und die Pipeline gelaufen ist; die meisten der oben genannten Fehler sind so im Review aufgefallen.
