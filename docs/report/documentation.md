@@ -409,4 +409,37 @@ Diese Auswertung stützt sich auf das, was im Repository und im Verlauf der Pull
 
 ### Zusammenarbeit mit KI-Agenten
 
-*Dieser Abschnitt ist für das Team: Was haben wir an Aufgaben an KI-Agenten gegeben, wo hat es geholfen, wo musste nachgearbeitet werden, wie haben wir die Ergebnisse geprüft (Review, Tests, absichtliche Fehlerläufe)? Die Aufgabenstellung verlangt hier eine ehrliche eigene Einschätzung, die nur das Team geben kann.*
+Wir haben KI-Assistenten (Coding-Agenten) als Unterstützung bei **Architektur, Implementierung und Dokumentation** eingesetzt. Das Projekt haben wir geleitet, und alle Entscheidungen haben wir getroffen. Dieser Abschnitt beschreibt, wofür wir die Agenten benutzt haben, wo ihre Ergebnisse nachgearbeitet werden mussten und wie wir sie geprüft haben. *[Team ergänzt: welche Werkzeuge und Modelle, und wer von uns welche Teile mit Agenten bearbeitet hat.]*
+
+**Wofür wir Agenten eingesetzt haben**
+- **Architektur:** Entwürfe und Gegenvorschläge für Komponenten, Datenmodell, API-Vertrag und Threat Model (Systemmodell, STRIDE-Tabellen, Attack-Tree) und für die Entwurfsdokumente der größeren Funktionen (`docs/superpowers/`: MFA, Einladungen und TBAC, Passwort-Reset, Admin-MFA-Reset). Die Architektur selbst, den Tech-Stack und die Zonen haben wir festgelegt.
+- **Implementierung:** Backend, Frontend, Kubernetes-Manifeste, Skripte und Pipeline-Konfiguration. Die Agenten bekamen kleine, in sich geschlossene Aufgaben (die Issues sind als „Agent brief“ mit Kontext, Umfang und Abnahmekriterien geschrieben) und feste Regeln in [`AGENTS.md`](../../AGENTS.md): keine Geheimnisse im Repository, Eingabevalidierung und Autorisierung an jedem Endpunkt, Least Privilege in Kubernetes, gepinnte Abhängigkeiten.
+- **Dokumentation:** Entwürfe für die Dokumente unter `docs/`, die Traceability-Matrix, die Abweichungen und die Folien. Inhalt und Aussagen haben wir geprüft und freigegeben.
+
+**Was wir selbst entschieden haben**
+Die Anforderungen und die elf Security Requirements, den Tech-Stack, die Auswahl der drei STRIDE-Kategorien (Spoofing, Elevation of Privilege, Information Disclosure) und die Begründung für die anderen drei, die MFA als Bonus, jede Abweichung von der Aufgabenstellung (D-01 bis D-14, zum Beispiel `apk upgrade` im Backend-Image und das öffentliche Repository), die Reihenfolge der Arbeit (zuerst die Lieferkette, weil der Attack-Tree das nahelegte) und die Entscheidung, was am Ende als fertig gilt. Wo ein Agent mehrere Wege vorschlug, haben wir einen gewählt und den Grund festgehalten.
+
+**Wo es geholfen hat**
+- Der Umfang (35 API-Operationen, das Frontend mit Patienten-, Praxis- und Admin-Seiten, eine Pipeline mit 14 Jobs, 51 Controls, über 1.400 Tests) wäre mit unserem Zeitbudget ohne Agenten nicht erreicht worden.
+- Wiederkehrende, gut beschreibbare Arbeit gelang schnell: Tests zu Randfällen, Migrationen, Formularseiten, Skripte, das Nachziehen von Dokumenten nach einer Änderung.
+- Das Zusammentragen von Belegen (welche Datei, welcher Test, welcher Lauf zu welcher Anforderung) und die Prüfskripte dafür.
+
+**Wo nachgearbeitet werden musste**
+Die Ergebnisse waren oft plausibel, aber nicht immer richtig. Beispiele, die in Reviews aufgefallen sind (die Pull Requests zeigen die Diskussion):
+- **Falsche Aussagen in Texten:** eine Dokumentation behauptete, Trivy prüfe die Image-Schichten auf Secrets, obwohl unser Scan nur auf Schwachstellen läuft ([#236](https://github.com/jankrus/doctorholiday/pull/236)); Statusangaben in Bedrohungstabellen und im Attack-Tree blieben auf dem Stand vom November, obwohl die Funktionen gebaut waren.
+- **Lücken in der Oberfläche:** ein Dialog ließ sich während des Löschens eines Kontos schließen und verlor das Ergebnis ([#204](https://github.com/jankrus/doctorholiday/pull/204)); ein Radix-Element fehlte in der Content-Security-Policy ([#205](https://github.com/jankrus/doctorholiday/pull/205)); nach einem Netzfehler wurde das Einladungs-Token verworfen ([#222](https://github.com/jankrus/doctorholiday/pull/222)); die Wiederherstellungscodes gingen beim Verlassen der Seite verloren ([#228](https://github.com/jankrus/doctorholiday/pull/228)).
+- **Tests, die nichts beweisen:** Sweeps über alle Felder liefen mit ungültigen Eingaben, die schon vor der geprüften Stelle abgewiesen wurden ([#224](https://github.com/jankrus/doctorholiday/pull/224)).
+- **Entscheidungen, die ein Agent nicht abnehmen kann:** als das Quality Gate den Release wegen neuer Alpine-Lücken stoppte, haben wir zwischen Warten und `apk upgrade` entschieden und die Abweichung in D-04 festgehalten.
+
+**Wie wir die Ergebnisse geprüft haben**
+- **Review durch eine zweite Person bei jedem Pull Request** (Ruleset `protect-main`: eine Freigabe, veraltete Freigaben verfallen, offene Review-Threads blockieren den Merge). Die meisten Fehler oben hat dieser Schritt gefangen.
+- **Die Pipeline:** Tests, Linter, SAST, SCA, Secret-Scan, Quality Gate und Signaturprüfung laufen bei jeder Änderung auf `main`.
+- **Tests, die ohne den Schutz scheitern:** wo es ging, haben wir geprüft, dass ein Test fehlschlägt, wenn man die Schutzmaßnahme ausbaut.
+- **Absichtliche Fehlerläufe** für das Quality Gate (Kapitel d, SR-06) und **echte Läufe** gegen den Stack im Browser, wo das Ergebnis nicht nur ein grüner Test sein durfte.
+- **Das Traceability-Skript** prüft, dass jede genannte Datei, jedes Symbol, jeder Link und jede Evidence-Datei existiert. Aussagen ohne Beleg fallen dort auf.
+
+**Grenzen und was wir daraus mitnehmen**
+- Eine Behauptung in einem Text ist erst dann ein Beleg, wenn eine Datei, ein Test oder ein Lauf sie stützt; Agenten schreiben auch Falsches überzeugend.
+- Statusangaben in Tabellen veralten schnell, besonders wenn Agenten sie früh schreiben. Ein Skript, das sie gegen den Code prüft, ist besser als Disziplin.
+- Kleine, abgeschlossene Aufgaben mit klaren Abnahmekriterien funktionieren deutlich besser als große; die Verantwortung für Sicherheitsentscheidungen bleibt bei uns, die Agenten setzen um und schlagen vor.
+- *[Team ergänzt: eine eigene Einschätzung, was ihr beim nächsten Projekt gleich oder anders machen würdet.]*
