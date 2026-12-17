@@ -114,7 +114,7 @@ Abbreviations: `req.` precondition, `Impl.` Implemented, `Part.` Partially, `Not
 | TH-58 | DS3 Git repository | D | no | Repository or branch deleted | Accidental deletion | Admin rights | Ruleset blocks branch deletion; local clones and a submission ZIP of the repository | SR-06 | Low | Implemented (ruleset blocks deleting `main`) | – |
 | TH-59 | DS4 GHCR | T | no | Image or tag replaced after signing | Re-pushed mutable tag; poisoned layer | Registry write access | Digest references only, cosign signature verified before deploy, no `latest` | SR-07 | High | Implemented (digest and signature verified) | #34, #35, #36 |
 | TH-60 | DS4 GHCR | R | no | Origin of an image is unclear | Unknown pusher | No provenance | Build provenance and SBOM attestation, signature tied to the key, run log as evidence | SR-07, SR-06 | Low | Implemented (signature, SBOM attestation, revision label) | #34, #35 |
-| TH-61 | DS4 GHCR | I | yes | Private images or SBOMs readable by others | Leaked pull token | Token exposed | Private package, `imagePullSecret` with read-only access, no secrets in layers | SR-05, SR-06 | Medium | Not impl. (repository and packages still public, #48) | #28, #34 |
+| TH-61 | DS4 GHCR | I | yes | Private images or SBOMs readable by others | Leaked pull token | Token exposed | No secrets in layers (Gitleaks, Trivy image scan); `imagePullSecret` with read-only access exists for a later switch to private | SR-05, SR-06 | Medium | Accepted (repository and packages stay public by decision, D-14) | #28, #34 |
 | TH-62 | DS4 GHCR | D | no | Registry outage blocks deployment | GHCR unavailable | Third-party dependency | Fallback: image loaded from the `.tar` of the submission package; images cached in kind | SR-07 | Low | Accepted | #42, #51 |
 | TH-63 | DS5 GitHub secrets | T | no | Signing secret replaced | Attacker with repo admin rights swaps the key | Repo admin compromise | Public key `cosign.pub` committed and reviewed, verify step fails on a different key | SR-07 | Medium | Part. (environment `signing` restricted to `main`) | #35 |
 | TH-64 | DS5 GitHub secrets | R | no | Secret access cannot be proven | – | – | GitHub keeps run and settings audit logs (platform, A2) | – | Low | Accepted | – |
@@ -196,7 +196,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 | Spoofing | 12 | Authentication, sessions, rate limits, MFA, invitations, SHA-pinned actions, branch ruleset, the client IP behind the ingress (#75): done |
 | Tampering | 28 | Validation, constraints, signatures, digests, pipeline integrity: mostly done |
 | Repudiation | 15 | Evidence (#44) done; audit log (#20) partial |
-| Information disclosure | 27 | Error handling, secrets, TLS, NetworkPolicy: done; a private repository is open |
+| Information disclosure | 27 | Error handling, secrets, TLS, NetworkPolicy: done; the repository stays public (D-14) |
 | Denial of service | 28 | Rate limits, resource limits, constraints: partly done |
 | Elevation of privilege | 7 | Default deny, object-level checks, security context, admin API, invitations and TBAC grants (#55): done |
 
@@ -204,8 +204,8 @@ Every applicable pair of element and STRIDE category has at least one threat row
 | --- | --- |
 | Implemented | 42 |
 | Partially | 29 |
-| Not implemented | 5 |
-| Accepted | 13 |
+| Not implemented | 4 |
+| Accepted | 14 |
 
 | Risk (inherent) | Threats |
 | --- | --- |
@@ -217,7 +217,7 @@ Every applicable pair of element and STRIDE category has at least one threat row
 
 | Selection | Threats | Implemented | Partially | Not implemented | Accepted |
 | --- | --- | --- | --- | --- | --- |
-| Selected (S, E, I) | 46 | 32 | 6 | 1 | 7 |
+| Selected (S, E, I) | 46 | 32 | 6 | 0 | 8 |
 | Not selected (T, R, D only) | 43 | 10 | 23 | 4 | 6 |
 
 A threat with several categories counts as selected if one of them is selected, so flows with T, I and D belong to the selected group through I.

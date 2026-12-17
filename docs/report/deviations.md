@@ -56,6 +56,18 @@ The `secrets` job scanned all refs twice (JSON and SARIF report). The `evidence`
 - **Why:** Dependabot could not update React or React Router any more (React Router 8 needs React ≥ 19.2.7 and Node ≥ 22.22), so security fixes of the router would only come as backports to 7. All UI libraries in use declare React 19 in their peer ranges (Radix Themes 3.3, `@radix-ui/react-toast` 1.3, Testing Library 16.3), so the upgrade needs no `--legacy-peer-deps` and no `overrides`.
 - **Consequence:** Node.js ≥ 22.22 for development and CI (`frontend/.nvmrc`, `engines`); the frontend image already builds with Node 22.23. Versions chosen with the 7-day cooldown of #96: React 19.3.1, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, React Router 8.5.3 (8.5.4 was 5 days old). The code needed no change; the bundle is the same set of runtime packages.
 
+## D-14: The repository and its GHCR packages stay public (brief §7a, #48)
+
+Brief §7a says: "Repository am besten privat mit mir als Maintainer". That is a recommendation ("am besten"), not a requirement, and the grading matrix has no line for it. **Decided on 17 December 2026: the repository and the packages stay public.**
+
+- **Why:**
+  - *Actions minutes.* The pipeline needs about 13 job-minutes per run and ran about 370 times in the last 30 days (estimate from the job timestamps). A private repository on the Free plan has 2,000 minutes a month; public repositories have no limit. A switch would risk the pipeline stopping before the last green run, the evidence and the package.
+  - *Protection of `main`.* GitHub enforces rulesets for a public repository on the Free plan; for a private one on a personal account it does not (see [repository_configuration.md](repository_configuration.md)). Secret scanning with push protection is also on for the public repository.
+  - *Simple pulls.* The images in GHCR are readable without a login, so `make up IMAGE_SOURCE=registry`, the deploy job and the verification of the signatures need no token.
+- **Residual risk:** source code, the threat model, the evidence reports, the issues and the pull requests are readable by everybody, and other groups could copy them. The repository contains no secret (Gitleaks scans the whole history in every run) and no patient data (the application runs only with demo data); the signing key is a secret of the environment `signing`, not part of the repository. The threat **TH-61** ("private images or SBOMs readable by others") is therefore **accepted**, not planned.
+- **What stays as an option:** the instructor can still be invited as a collaborator with the **Maintain** role (the brief's "als Maintainer"); that works for a public repository and needs his GitHub user name. The path for private packages exists (pull secret of the application namespace, `GHCR_USER` and `GHCR_TOKEN`, a pull secret for Kyverno in #201). A run with a really private package was not recorded (#196).
+- **Production would need:** a private repository, private packages with a pull secret, and a plan with enough Actions minutes and enforced rulesets.
+
 ## Scanner exceptions (#33)
 
 Findings are never hidden silently. Every ignore entry lives in one of the files below, with a justification, and is listed here. Anything not listed is scanned and counted.

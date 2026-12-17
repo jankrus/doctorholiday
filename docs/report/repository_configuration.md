@@ -30,22 +30,27 @@ The following native GitHub security features have been enabled in the repositor
 
 ## 3. Lecturer Access (§7a)
 
-Shortly before the submission deadline, the lecturer will be invited to the repository as a collaborator with the **Maintain** role, providing access to the code, CI/CD pipelines, test reports, and evidence.
+The brief asks for the repository "am besten privat mit mir als Maintainer". The repository stays public (section 4, D-14), so the lecturer can read everything without an invitation. He can still be invited as a collaborator with the **Maintain** role shortly before the submission deadline (his GitHub user name is needed); that gives him the access the brief names for code, CI/CD pipelines, test reports and evidence.
 
 ---
 
-## 4. Visibility, CI/CD Implications & Deviations
+## 4. Visibility, CI/CD Implications & Deviation
 
-### A. Repository Visibility & Container Registry (GHCR)
+### A. The repository and the packages stay public (D-14)
 
-The repository is **Private**, as the exam brief asks. This has the following technical implications:
+The exam brief (§7a) says "Repository am besten privat": a recommendation, not a requirement. **Decided on 17 December 2026: repository and GHCR packages stay public** ([deviations.md](deviations.md), D-14). The reasons and the residual risk are written there; in short:
 
-* **Image Pull Secrets:** When deploying the containerized application to the local Kubernetes cluster (`kind`), images can no longer be pulled publicly from the GitHub Container Registry (GHCR). An `imagePullSecret` with the appropriate read permissions (a GitHub Personal Access Token) is required in the cluster.
-* **Admission check (Kyverno, #45/#196):** Kyverno verifies the image signatures itself and reads image and signature from GHCR in its own namespace, so the pull secret of the application namespace does not help. `make up IMAGE_SOURCE=registry` with `GHCR_USER` and `GHCR_TOKEN` set creates the secret `ghcr-pull` in the namespace `kyverno` and the signature policy references it (`scripts/k8s-admission.sh`). **Order:** this must be in place before the packages are switched to private, otherwise the policy (`failurePolicy: Fail`) refuses every pod of the release. In the `deploy` job the token is `secrets.GITHUB_TOKEN`; its job already has `packages: read`. `make verify-admission` uses the same variables for the registry request of case 2.
-* **Evidence Commits:** Automated commits by CI runners (e.g., `github-actions[bot]` for audit trails and evidence artifacts) require dedicated write permissions or must be stored in separate evidence branches.
+* **Actions minutes:** the pipeline needs about 13 job-minutes per run and ran about 370 times in 30 days. A private repository on the Free plan has 2,000 minutes a month, public repositories have no limit.
+* **Protection of `main`:** the ruleset `protect-main` is enforced by GitHub for a public repository. For a private repository on a personal account on the Free plan it would not be (section B); secret scanning with push protection is on for the public repository too.
+* **Pulls:** the images in GHCR are readable without a login; the deploy job, `make up IMAGE_SOURCE=registry` and the signature verification need no token.
+* **Residual risk:** code, threat model, evidence and issues are readable by everybody and can be copied by other groups. There is no secret in the repository (Gitleaks scans the whole history in every run) and no patient data. TH-61 is accepted.
 
-### B. Note on GitHub Free Tier (Enforcement Limitation)
+### B. If the repository is switched to private later
 
-For private repositories under personal GitHub user accounts, active enforcement of rulesets requires a GitHub Team or Enterprise plan.
+The path is prepared but was not run with a private package (#196):
 
-* **Documented limitation:** The ruleset `protect-main` is configured via the GitHub API, but GitHub does not enforce it for a private repository on the Free tier. The team's process policy makes compliance mandatory anyway: pull requests, one review, no direct pushes to `main`, and (once the pipeline exists) green status checks.
+* **Image pull secrets:** images can no longer be pulled anonymously. An `imagePullSecret` with `read:packages` (a personal access token) is required in the cluster (`GHCR_USER`, `GHCR_TOKEN`, [deployment.md](deployment.md)).
+* **Admission check (Kyverno, #45/#196):** Kyverno reads image and signature from GHCR itself, in its own namespace, so the pull secret of the application namespace does not help. `make up IMAGE_SOURCE=registry` with `GHCR_USER` and `GHCR_TOKEN` set creates the secret `ghcr-pull` in the namespace `kyverno` and the signature policy references it (`scripts/k8s-admission.sh`). **Order:** this must be in place before the packages are switched to private, otherwise the policy (`failurePolicy: Fail`) refuses every pod of the release. In the `deploy` job the token is `secrets.GITHUB_TOKEN`; its job already has `packages: read`. `make verify-admission` uses the same variables for the registry request of case 2.
+* **Packages:** the visibility of a package is changed separately from the repository.
+* **Evidence commits:** automated commits by the pipeline (`github-actions[bot]`) go to the `evidence` branch (D-09).
+* **Rulesets:** for private repositories under personal GitHub user accounts, enforcing rulesets requires a GitHub Team or Enterprise plan. The ruleset `protect-main` would stay configured but GitHub would not enforce it on the Free tier; the team's process (pull request, one review, no direct pushes) would have to carry it. The Actions minutes (section A) would be the more urgent limit.

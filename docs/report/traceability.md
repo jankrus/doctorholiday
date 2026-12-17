@@ -129,7 +129,7 @@ The 46 threats of the three implemented categories Spoofing, Elevation of privil
 | TH-49 | I | Database dump or volume exposes PHI and hashes | SR-01, SR-05 | C-01.1 | Partial | Only Argon2id hashes are stored; encryption of the data volume is accepted for the local cluster; TOTP secrets are AES-256-GCM-encrypted (C-09.2). |
 | TH-53 | I | Secrets are readable by anyone with API access; stored base64 and unencrypted in etcd | SR-05, SR-08 | C-05.2, C-08.2 | Accepted | Base64 secrets and etcd without encryption at rest are accepted for kind; access is limited by the missing token mounts. |
 | TH-57 | I | Secrets or keys are committed | SR-05 | C-05.3 | Implemented | Gitleaks over the history, blocking in the gate, demonstrated; evidence files scanned before publishing (D-12). |
-| TH-61 | I | Private images or SBOMs readable by others | SR-05, SR-06 | - | Planned | The repository and its packages are still public; the switch to private is #48 (before the submission). |
+| TH-61 | I | Private images or SBOMs readable by others | SR-05, SR-06 | - | Accepted | Repository and packages stay public by decision (D-14, brief §7a only recommends private); the images carry no secret and no patient data (Gitleaks over the history, Trivy over the layers). The private path (pull secrets, #43, #201) exists but was not run with a private package (#196). |
 | TH-65 | I | Signing key stolen | SR-05, SR-07 | C-05.4 | Implemented | Rotation procedure and leak response in signing.md. |
 | TH-67 | T, I | Credentials, cookie and PHI intercepted or modified on the way | SR-11, SR-01 | C-11.3, C-08.5 | Implemented | TLS terminates at the ingress; self-signed certificate (D-06). |
 | TH-71 | I | PHI and cookie readable inside the cluster (plain HTTP) | SR-08 | C-08.4 | Accepted | Plain HTTP inside the cluster; NetworkPolicies limit who can listen. |
@@ -152,13 +152,13 @@ The 46 threats of the three implemented categories Spoofing, Elevation of privil
 | :--- | :---: |
 | Implemented | 32 |
 | Partial | 6 |
-| Planned | 1 |
-| Accepted | 7 |
+| Planned | 0 |
+| Accepted | 8 |
 
 ## Known gaps
 
 The acceptance criterion of #47 asks for an implementation and a verification per requirement. Every SR has at least one control that is implemented or partly implemented, but not every requirement is complete:
 
-- **Planned threats:** TH-61 (private repository and packages, #48).
+- **Planned threats:** none; TH-61 (public repository and packages) is accepted by decision (D-14).
 - **Verification gaps inside implemented controls:** no automated manifest check for secret values (C-05.2), no `can-i` check of ServiceAccount rights (C-08.2).
 
