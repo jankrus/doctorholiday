@@ -356,7 +356,7 @@ effort, including older people and people who are unwell. Code, comments and doc
    from invitations. **MFA reset** (A25, #226): "Zwei-Faktor zurücksetzen" on every other account with a second
    factor, behind a confirmation that says what follows (authenticator and recovery codes void, all sessions end, a
    practice account enrols again at the next login, only after recognising the person). It depends on `mfaEnabled`,
-   not on a feature flag: until #207 no account can enrol on a real system, so the button does not show there. The
+   not on a feature flag, so it shows only for accounts that have enrolled. The
    own account never gets it (BR-16). Each account also links to its entries in the audit log ("Protokoll").
    Not built: the "MFA required" banner of #26. With #207 a practice account without MFA gets
    `MFA_ENROLLMENT_REQUIRED` and the guard sends it to `/mfa`, so it never reaches `/admin` and the banner would
@@ -411,8 +411,8 @@ effort, including older people and people who are unwell. Code, comments and doc
     use any more (`INVALID_INVITATION`, `CONFLICT`); after `422`, `429` or a network failure it stays, because it is still
     valid and may have been dictated over the phone. A refusal on the page itself keeps everything. The token and the password travel in the body of a POST: not in the URL, not in
     storage, not in the result. The endpoint does not log in, so a success leads to the login page with a notice that
-    the second factor is set up at the first login. The backend (#55) is not built, so the page is checked against the
-    contract and the mock.
+    the second factor is set up at the first login. The page was written before the backend of #55 and checked against
+    the contract and the mock.
 11. **Later**: dark mode. All colours are tokens, so it is mostly a matter of setting `appearance` on `<Theme>` and
     checking the brand panel.
 
