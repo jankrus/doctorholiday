@@ -1,0 +1,12 @@
+## signed image: expected admitted (ok)
+image: ghcr.io/jankrus/doctorholiday-frontend@sha256:70847ae0345e505b991f6699ad5fbb45aea2e73aa003c87c92c1adf90f221a53
+pod/admission-test created (server dry run)
+
+## same image, unsigned digest: expected refused (ok)
+image: ghcr.io/jankrus/doctorholiday-frontend@sha256:17855f598741732876bcde68640ec49e3cc161c2c7ada10b6a259db90dca2f43
+Error from server: error when creating "STDIN": admission webhook "ivpol.validate.kyverno.svc-fail-finegrained-doctorholiday-signed-images" denied the request: Policy doctorholiday-signed-images failed: image of ghcr.io/jankrus/doctorholiday-* is not signed with the Doctor Holiday cosign key (infrastructure/signing/cosign.pub); verification details: image "ghcr.io/jankrus/doctorholiday-frontend@sha256:17855f598741732876bcde68640ec49e3cc161c2c7ada10b6a259db90dca2f43", attestor "doctorholiday": failed to verify cosign signatures: no signatures found
+
+## foreign image: expected refused (ok)
+image: nginxinc/nginx-unprivileged:alpine
+The pods "admission-test" is invalid: : ValidatingAdmissionPolicy 'doctorholiday-allowed-images' with binding 'doctorholiday-allowed-images' denied request: image not allowed in namespace doctorholiday: only the signed application images (ghcr.io/jankrus/doctorholiday-*) and the pinned PostgreSQL image may run here
+
