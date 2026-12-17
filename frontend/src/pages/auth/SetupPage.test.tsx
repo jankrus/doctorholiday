@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { findToast, renderRoute } from '../../test/render';
@@ -66,7 +66,8 @@ describe('practice setup', () => {
     await screen.findByText('Bitte geben Sie den Namen der Praxis ein.');
     const name = screen.getByLabelText('Name der Praxis');
     expect(name).toHaveAccessibleDescription('Bitte geben Sie den Namen der Praxis ein.');
-    expect(name).toHaveFocus();
+    // Focus moves in an effect after the error renders, so wait for it.
+    await waitFor(() => expect(name).toHaveFocus());
     expect(screen.getByLabelText('Absagefrist')).toHaveAccessibleDescription(
       'Bitte geben Sie eine ganze Zahl von 0 bis 168 ein.',
     );
