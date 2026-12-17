@@ -34,7 +34,7 @@ Eine Stunde vorher, auf dem Rechner, der in der Prüfung benutzt wird:
 - [ ] Browser-Tabs: Repository, Actions-Lauf des Demos, `docs/report/traceability.md`, `https://doctorholiday.localhost` (das selbstsignierte Zertifikat einmal akzeptieren, D-06).
 - [ ] Terminal mit großer Schrift, ein Fenster, vorbereiteter Verlauf (Befehle aus diesem Skript in der Pfeil-nach-oben-Liste).
 - [ ] Ersatz: Bildschirmaufnahmen aller vier Schritte (Abschnitt 5) auf dem Rechner und auf einem USB-Stick, dazu das PDF der Folien.
-- [ ] Das Repository und die GHCR-Pakete bleiben **öffentlich** (Teamentscheidung, D-14, PR #236): die Images lassen sich ohne `docker login` ziehen, `IMAGE_SOURCE=registry` braucht kein Token. Ob der Dozent als Maintainer eingeladen werden soll, vorher klären (sein GitHub-Name ist nötig).
+- [ ] Das Repository und die GHCR-Pakete bleiben **öffentlich** (Teamentscheidung, D-14, PR #236): die Images lassen sich ohne `docker login` ziehen, `IMAGE_SOURCE=registry` braucht kein Token. Der Dozent ist bereits Mitarbeiter im Repository; die Rolle „Maintain“ aus der Aufgabe in den Einstellungen prüfen.
 
 ## 3. Die Demo (3:30)
 
@@ -108,7 +108,7 @@ python3 scripts/check_pod_security.py < <(kubectl --context kind-doctorholiday -
 | Wie setzt man ohne E-Mail ein Passwort zurück? | Die Praxis stellt nach Identitätsprüfung einen Einmalcode aus (15 Minuten, nur als Hash gespeichert); ein Anrufer, der die Praxis täuscht, ist als Restrisiko TH-89 benannt. | BR-25, C-01.7 |
 | Wie greift ein Admin auf Termindaten zu? | Nur mit einer befristeten Freigabe von 30 Minuten und Zweck (TBAC), jeder Zugriff und das Ablaufen werden im Audit-Protokoll festgehalten. | C-02.5, A19 |
 | Woher wisst ihr, dass das Gate wirklich blockiert? | Drei absichtlich fehlgeschlagene Läufe, jeder blockiert aus genau dem erwarteten Grund; ein echter Lauf wurde ebenfalls blockiert. | Schritt 2, quality-gate.md |
-| Warum ist das Repository öffentlich? | Die Aufgabe sagt nur „am besten privat“. Ein privates Repository im Free-Plan hat 2.000 Actions-Minuten im Monat (die Pipeline braucht rund 13 pro Lauf), erzwingt unser Ruleset nicht, und die Images wären nicht mehr ohne Token ziehbar. Restrisiko: Code und Doku sind für alle lesbar; Geheimnisse (Gitleaks über die ganze Historie) und Patientendaten liegen nicht darin. TH-61 ist akzeptiert. Der Dozent kann trotzdem als Maintainer eingeladen werden. | D-14, repository_configuration.md |
+| Warum ist das Repository öffentlich? | Die Aufgabe sagt nur „am besten privat“. Ein privates Repository im Free-Plan hat 2.000 Actions-Minuten im Monat (die Pipeline braucht rund 13 pro Lauf), erzwingt unser Ruleset nicht, und die Images wären nicht mehr ohne Token ziehbar. Restrisiko: Code und Doku sind für alle lesbar; Geheimnisse (Gitleaks über die ganze Historie) und Patientendaten liegen nicht darin. TH-61 ist akzeptiert. Der Dozent hat bereits Zugriff auf das Repository. | D-14, repository_configuration.md |
 | Warum Traefik statt ingress-nginx? | ingress-nginx wird eingestellt. | ADR-005 |
 | Wie ist die Evidence organisiert? | `evidence/<image>/<typ>/<lauf>-<sha>-<datei>`, nichts wird überschrieben; vor der Abgabe auf `main` übernommen. | Doku Kapitel f, D-09 |
 | Was war das größte Problem? | Der erste echte Pipeline-Lauf fand sechs Fehler, die lokal nicht auffielen; die Scanner scannten ihre eigenen Berichte. | Doku Kapitel g |
