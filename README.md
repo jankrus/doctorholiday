@@ -49,7 +49,7 @@ Getestet auf Linux und macOS. **Unter Windows WSL2 (Ubuntu) mit der WSL-Integrat
 | kind | `v0.33.0` (festgelegt in `infrastructure/kind/versions.env`) | <https://kind.sigs.k8s.io/docs/user/quick-start/#installation> |
 | kubectl | höchstens eine Minor-Version Abstand zu Kubernetes 1.35 | <https://kubernetes.io/docs/tasks/tools/> |
 | make, bash, openssl, curl, git | übliche Versionen | Paketverwaltung des Systems |
-| python3 | 3.x, nur für `make smoke` und die Auswertung der Scanner (`make up` braucht es nicht) | Paketverwaltung des Systems |
+| python3 | 3.x, nur für `make demo`, `make smoke` und die Auswertung der Scanner (`make up` braucht es nicht) | Paketverwaltung des Systems |
 | cosign | 3.x (die Pipeline nutzt v3.1.4), für `make up IMAGE_SOURCE=registry`, `make package` und zum manuellen Prüfen der Signaturen; `make up` mit dem Standard (lokaler Build) braucht es nicht | <https://docs.sigstore.dev/cosign/system_config/installation/> |
 | gh | optional, nur für `make evidence` | <https://cli.github.com/> |
 
@@ -74,14 +74,16 @@ Ready
 
 Der erste Lauf dauert rund **15 Minuten** (Image-Downloads und die Docker-Builds von Frontend und Backend; gemessen mit warmem Docker-Cache, [Trockenlauf](docs/report/dry-run.md)); ein zweiter Lauf verändert nichts und braucht etwa 35 Sekunden.
 
-1. **<https://doctorholiday.localhost> öffnen** (`*.localhost` löst überall auf `127.0.0.1` auf, ein Eintrag in der hosts-Datei ist nicht nötig). Das Zertifikat ist selbstsigniert, die Browserwarnung muss einmal bestätigt werden (Abweichung D-06).
-2. **Direkt danach ein Konto registrieren und anmelden.** Der erste erfolgreiche Login auf einem frischen System macht dieses Konto zum `ADMIN` (Prüfungsvorgabe §4, [#15](https://github.com/jankrus/doctorholiday/issues/15)); jede Registrierung legt ein `PATIENT`-Konto an, alle späteren Logins behalten ihre Rolle.
-3. Prüfen, dass die Netzwerkrichtlinien greifen: `make verify` (drei Verbindungen müssen blockiert, vier erlaubt sein).
+1. **Demo-Konten anlegen: `make demo`**, direkt nach `make up` ([#180](https://github.com/jankrus/doctorholiday/issues/180)). Das Skript `scripts/demo-setup.sh` benutzt nur die öffentliche API, wie ein Browser: der erste Login auf dem frischen System wird `ADMIN` (Prüfungsvorgabe §4, [#15](https://github.com/jankrus/doctorholiday/issues/15)) und richtet MFA ein, der Admin lädt eine Ärztin ein, die Einladung wird mit dem Token angenommen, die Ärztin meldet sich an, richtet MFA ein und setzt ihre Sprechzeiten (Montag bis Freitag, 08:00 bis 17:00 Uhr), zuletzt registriert sich ein Patient. Am Ende stehen E-Mail und Passwort der drei Konten im Terminal, für Admin und Ärztin auch das TOTP-Geheimnis (für eine Authenticator-App). Die Passwörter sind bei jedem Lauf zufällig und werden **nur angezeigt, nirgends gespeichert**: gleich notieren.
+2. **<https://doctorholiday.localhost> öffnen** (`*.localhost` löst überall auf `127.0.0.1` auf, ein Eintrag in der hosts-Datei ist nicht nötig). Das Zertifikat ist selbstsigniert, die Browserwarnung muss einmal bestätigt werden (Abweichung D-06). Als Patient anmelden und unter „Termin buchen“ einen Termin bei Dr. Erika Mustermann buchen.
+3. Prüfen, dass die Anwendung und die Netzwerkrichtlinien greifen: `make smoke` (bucht über die API einen Termin bei der Demo-Ärztin und prüft, dass derselbe Termin kein zweites Mal gebucht werden kann) und `make verify`.
 4. Aufräumen: `make down` löscht den Cluster samt Daten.
 
-> **Restrisiko:** Wer nach dem Deployment als Erstes einen Login schafft, wird Admin. Deshalb ist der eigene Login der Schritt direkt nach `make up`; die Begründung steht in [roles-and-permissions.md](docs/architecture/roles-and-permissions.md#bootstrapping-the-first-admin).
+`make demo` verweigert den Lauf, wenn sich vorher schon jemand angemeldet hat (dann ist jemand anderes Admin, und das Skript kann keine Ärztin einladen: `make down && make up && make demo`), und gegen einen anderen Host als `doctorholiday.localhost` (außer mit `DEMO_ALLOW_OTHER_HOST=1`). Wer ohne Demo-Konten arbeiten will, registriert sich stattdessen direkt nach `make up` selbst und meldet sich an; dieses Konto wird dann Admin. Registrierungen sind auf 10 pro IP-Adresse und Stunde begrenzt (BR-03): `make demo` und `make smoke` brauchen je zwei, wer auf demselben Cluster oft probt, wartet eine Stunde oder beginnt mit `make down && make up` neu.
 
-`STAFF`- und `DOCTOR`-Testkonten gibt es, bis Einladungen (FR-02) umgesetzt sind, nur über die lokalen Seed-Daten (`make -C backend seed`, siehe [backend/README.md](backend/README.md#seed-data)). Die Seed-Daten tragen ihren eigenen Admin ein, dann wird kein weiterer Login befördert.
+> **Restrisiko:** Wer nach dem Deployment als Erstes einen Login schafft, wird Admin. Deshalb ist `make demo` (oder der eigene Login) der Schritt direkt nach `make up`; die Begründung steht in [roles-and-permissions.md](docs/architecture/roles-and-permissions.md#bootstrapping-the-first-admin).
+
+`STAFF`- und `DOCTOR`-Konten entstehen im Cluster nur über Einladungen eines Admins (FR-02, [#55](https://github.com/jankrus/doctorholiday/issues/55)), so wie `make demo` es tut. Die lokalen Seed-Daten (`make -C backend seed`, siehe [backend/README.md](backend/README.md#seed-data)) laufen absichtlich nur gegen eine lokale Datenbank, nie im Cluster.
 
 Lokale Entwicklung ohne Cluster (Datenbank, Backend und Frontend aus dem Quellcode, oder alles in Containern mit `make dev`), manuelle Testszenarien und Fehlerbehebung: [docs/development/local-testing.md](docs/development/local-testing.md). Details zum Cluster: [infrastructure/k8s/README.md](infrastructure/k8s/README.md).
 
@@ -93,6 +95,8 @@ Lokale Entwicklung ohne Cluster (Datenbank, Backend und Frontend aus dem Quellco
 | :--- | :--- |
 | `make up` | Cluster, Ingress, Secrets, Images, Manifeste, Warten; endet mit `Ready` |
 | `make down` | löscht den kind-Cluster und alles darin |
+| `make demo` | legt auf einem frischen Cluster über die API Admin, Ärztin mit Sprechzeiten und Patient an und zeigt deren Zugangsdaten einmal an |
+| `make smoke` | Smoke-Test über den Ingress: Sicherheits-Header, CSRF, erster Admin mit MFA, Patient bucht einen Termin, ein belegter Termin ergibt `409` |
 | `make verify` | beweist, dass die NetworkPolicies durchgesetzt werden (3 blockiert, 4 erlaubt) |
 | `make status`, `make logs` | Zustand und aktuelle Logs der Anwendung |
 | `make cluster`, `cni`, `ingress`, `namespace`, `secrets`, `db-config`, `images`, `deploy`, `wait` | die Einzelschritte von `make up` |

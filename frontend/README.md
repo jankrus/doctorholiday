@@ -61,6 +61,15 @@ absences can be added and removed (one of doctor 2 is there from the start), and
 the times that remain. `?as=DOCTOR` is doctor 1 and sees only their own plan; `?as=STAFF` can choose. An absence over a
 booked appointment answers `409 ABSENCE_HAS_APPOINTMENTS`, overlapping ranges `409 WORKING_HOURS_OVERLAP`.
 
+The practice appointment pages (`/staff/appointments`, #178, #212) use the same appointments: besides the patient's own
+ones there are appointments of a second patient (`max@example.test`), two guests and a deleted account, which only
+`?as=STAFF` and `?as=DOCTOR` see (the patient's own view never contains `patient` or `guest`). Staff book for
+`patient@example.test`, `max@example.test` or any address that has booked as a patient itself, by e-mail (another address
+answers `404`) or for a guest with an E.164 phone number; both or neither answer `422`. A patient signed in with any
+other address books and sees their own appointments like `patient@example.test`. Staff and doctors cancel and move
+until the start, without the patient's deadline. An admin gets `403 ACCESS_GRANT_REQUIRED` for the list (no
+time-limited grant in the mock).
+
 The admin page (`/admin`, #177) has 26 accounts in the mock (the admin, a staff member, two doctors of which one is
 deactivated, 22 patients), so the filters and the paging have something to do. An invitation shows a random token once
 and nothing is sent; an address that is already known answers `409 CONFLICT`. A role change of a patient answers

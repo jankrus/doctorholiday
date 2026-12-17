@@ -1,6 +1,6 @@
 # Demo-Skript und Ablaufplan (15 Minuten)
 
-Prüfungsleistung §6: 15 Minuten allein mit dem Prüfer, Überblick und Demonstration der Ergebnisse. Die Folien (13, mit Titel- und Schlussfolie) stehen in [`doctor-holiday-praesentation.pptx`](doctor-holiday-praesentation.pptx) (mit Sprechernotizen und Zeiten, ein PDF als Handout und Rückfall liegt daneben). Die Befehle der Schritte 2 bis 4 sind gegen die Pipeline und den Cluster der Läufe 107 bis 291 ausprobiert; **Schritt 1 (`make demo`) kommt mit #233 und ist erst nach dessen Merge geprobt**, die Zeiten sind Schätzungen, bis die Proben in Abschnitt 6 eingetragen sind.
+Prüfungsleistung §6: 15 Minuten allein mit dem Prüfer, Überblick und Demonstration der Ergebnisse. Die Folien (13, mit Titel- und Schlussfolie) stehen in [`doctor-holiday-praesentation.pptx`](doctor-holiday-praesentation.pptx) (mit Sprechernotizen und Zeiten, ein PDF als Handout und Rückfall liegt daneben). Die Befehle der Schritte 2 bis 4 sind gegen die Pipeline und den Cluster der Läufe 107 bis 291 ausprobiert; `make demo` und `make smoke` (#233) sind gegen einen kind-Cluster gemessen (13 und 2 Sekunden); die Zeiten der Folien sind Schätzungen, bis die Proben in Abschnitt 6 eingetragen sind.
 
 ## 1. Zeitplan
 
@@ -28,7 +28,7 @@ Eine Stunde vorher, auf dem Rechner, der in der Prüfung benutzt wird:
 - [ ] Aktueller `main`: `git pull`, Arbeitsverzeichnis sauber.
 - [ ] Cluster vorgewärmt, **mit der Registry-Quelle**: `make down` und `make up IMAGE_SOURCE=registry` einmal ganz durchlaufen lassen (der erste Lauf braucht einige Minuten, das ist der Abschnitt „vorgewärmt“ der Aufgabe). Nur auf diesem Weg ist Kyverno installiert, und nur dann zeigt Schritt 3 die Admission (`make up` ohne Argument baut die Images lokal und installiert Kyverno nicht, D-05). Danach **ein zweites `make up IMAGE_SOURCE=registry`** zur Probe: es ist wiederholbar.
 - [ ] Die Digests in `reports/images/<image>/image-ref.txt` stammen aus dem **aktuellsten** Lauf auf `main`, sonst passen Image und Manifeste nicht zusammen (wir hatten das mit einem alten Digest: das Backend verlangte ein entferntes Secret und stürzte ab). Der Lauf muss grün sein und seinen `evidence`-Job beendet haben.
-- [ ] Demo-Konten angelegt: `make demo` (kommt mit #233) auf dem frischen Cluster **einmal** laufen lassen und die Zugangsdaten notieren (sie werden nur einmal ausgegeben). Das Skript verweigert einen Cluster, in dem schon jemand eingeloggt war: dann `make down` und von vorn.
+- [ ] Nach dem Vorwärmen **niemand anmelden und weder `make demo` noch `make smoke` ausführen**: `make demo` muss in der Prüfung der erste Login sein, sonst verweigert es den Lauf (dann vorher `make down && make up`). Ein zweites `make up` setzt die Datenbank nicht zurück, es ändert nichts. Eine Probe von `make demo` also auf einem anderen Rechner oder mit anschließendem `make down && make up`. Registrierungen sind auf 10 pro IP und Stunde begrenzt; Schritt 1 braucht vier.
 - [ ] Authenticator-App auf dem Handy oder Rechner mit dem TOTP-Geheimnis der Ärztin eingerichtet, falls im Browser als Ärztin angemeldet werden soll (der Patient braucht keinen zweiten Faktor, er kann das Angebot ablehnen).
 - [ ] Das Gate-Demo ist **kein** Live-Teil: Lauf-Link als Browser-Tab geöffnet (siehe Schritt 2).
 - [ ] Browser-Tabs: Repository, Actions-Lauf des Demos, `docs/report/traceability.md`, `https://doctorholiday.localhost` (das selbstsignierte Zertifikat einmal akzeptieren, D-06).
@@ -42,15 +42,17 @@ Jeder Schritt: Befehl, was dabei gesagt wird, was zu sehen sein muss, und die R�
 
 ### Schritt 1: die App im Cluster (1:30)
 
-Der Cluster läuft schon (vorgewärmt). Im Terminal zeigen, dass er bereit ist, die Konten stehen seit der Vorbereitung:
+Der Cluster läuft schon (vorgewärmt). Die Konten legt `make demo` live an, es ist der erste Login auf dem frischen System:
 
 ```sh
-make status
+make demo
 ```
 
-*Sagen:* „Ein Befehl hat Cluster, Calico, Namespace mit Pod Security restricted, Traefik, Secrets zur Laufzeit, Images und Manifeste aufgebaut. Die Konten hat `make demo` nur über die öffentliche API angelegt: erster Login wird Admin, MFA, Einladung der Ärztin, Arbeitszeiten, ein Patient.“ Dann im Browser `https://doctorholiday.localhost`: als Patient anmelden (MFA-Angebot ablehnen), *Termin buchen*, die Ärztin und eine freie Zeit wählen, buchen. Auf den Nüchtern-Hinweis zeigen.
-*Erwartet:* „Ihr Termin ist gebucht“ und der Termin in *Meine Termine*.
-*Rückfall:* Aufnahme von Schritt 1; oder `EXPECT_FIRST_ADMIN=1 make smoke` auf einem frischen Cluster (der Smoke-Test legt seine Konten selbst an, bucht und prüft Fehlerfälle, rund 40 Prüfungen; läuft auf `main` in jedem Deploy).
+*Sagen:* „Ohne Hintertür, nur über die öffentliche API: der erste Login auf dem frischen System wird Admin und muss zuerst MFA einrichten, der Admin lädt eine Ärztin ein, die Ärztin nimmt die Einladung mit dem Token an, richtet ihr MFA ein und setzt ihre Sprechzeiten, dann registriert sich ein Patient. Die Passwörter sind zufällig und stehen nur hier im Terminal, nirgends im Repository.“
+*Erwartet:* 20 Zeilen `ok`, dann `Demo ready` mit den drei Konten (gemessen 13 Sekunden). Passwort des Patienten notieren.
+*Dann im Browser:* <https://doctorholiday.localhost>, Zertifikatswarnung bestätigen, als Patient anmelden, das MFA-Angebot mit „Ohne zweiten Faktor fortfahren“ überspringen, „Termin buchen“, eine Uhrzeit bei Dr. Erika Mustermann wählen, Grund wählen, „Termin verbindlich buchen“. Auf den Nüchtern-Hinweis zeigen. *Erwartet:* „Ihr Termin ist gebucht“.
+*Rückfall:* Aufnahme von Schritt 1. Bricht `make demo` mit „this cluster is not fresh“ ab, hat sich vorher schon jemand angemeldet: dann ohne Demo-Konten weiter (im Browser ein Konto registrieren) und auf die Aufnahme verweisen; ein neuer Cluster (`make down && make up`) dauert zu lange. Bricht `make demo` später ab (etwa am Registrierungslimit), gibt es die bis dahin angelegten Zugangsdaten aus, mindestens die des Admins: der Cluster bleibt bedienbar (Admin-Anmeldung, Einladung über die Admin-Seite), für die Buchung auf die Aufnahme verweisen.
+*Optional, wenn Zeit bleibt:* `make smoke` (nach `make demo` **ohne** `EXPECT_FIRST_ADMIN=1`): ein Cross-Site-Schreibzugriff bekommt 403, derselbe Termin ein zweites Mal ergibt 409, das Audit-Log bleibt dem Patienten verschlossen. Erwartet: 25 Zeilen `PASS`, zwei `INFO`, `Smoke test passed.` (2 Sekunden). In der Pipeline läuft derselbe Test auf einem frischen Cluster.
 
 ### Schritt 2: das Quality Gate blockiert ein Secret (0:45, aufgezeichneter Lauf)
 
@@ -101,6 +103,7 @@ python3 scripts/check_pod_security.py < <(kubectl --context kind-doctorholiday -
 | Warum Alpine mit Shell im Backend-Image? | Für Python 3.12 gibt es kein kostenloses Distroless- oder Chainguard-Image; Pip und Wheel sind entfernt, Nicht-Root, schreibgeschützt. | D-03 |
 | Warum kein Transparenzlog (Rekor)? | Schlüsselbasierte Signatur, ein öffentlicher Eintrag würde Image-Namen veröffentlichen und die Prüfung vom Netz abhängig machen; die Abgabe wird offline geprüft. | D-10, signing.md |
 | Was, wenn jemand `kubectl apply` direkt ausführt? | Kyverno prüft bei der Admission die Signatur: ein unsigniertes oder fremdes Image wird abgewiesen (Schritt 3). Das gilt für den Weg mit `IMAGE_SOURCE=registry`; der lokale Build ist unsigniert. | D-05, signing.md |
+| Woher kommt die Ärztin? | Nur aus einer Einladung des Admins (#55); `make demo` geht denselben Weg über die API, ohne Seed-Daten oder Datenbankzugriff. | #180, scripts/demo-setup.sh |
 | Wer wird Admin? | Der erste, der sich nach dem Deployment einloggt (Vorgabe §4); deshalb legt `make demo` den Admin direkt nach `make up` an. Weitere Praxis-Konten entstehen nur über Einladungen. | D-07, roles-and-permissions.md |
 | Wie setzt man ohne E-Mail ein Passwort zurück? | Die Praxis stellt nach Identitätsprüfung einen Einmalcode aus (15 Minuten, nur als Hash gespeichert); ein Anrufer, der die Praxis täuscht, ist als Restrisiko TH-89 benannt. | BR-25, C-01.7 |
 | Wie greift ein Admin auf Termindaten zu? | Nur mit einer befristeten Freigabe von 30 Minuten und Zweck (TBAC), jeder Zugriff und das Ablaufen werden im Audit-Protokoll festgehalten. | C-02.5, A19 |

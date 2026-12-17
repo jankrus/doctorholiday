@@ -10,7 +10,7 @@ Prerequisites: Docker (daemon running), [kind](https://kind.sigs.k8s.io/docs/use
 make up        # cluster, CNI, ingress, namespace, secrets, images, manifests, wait, then prints "Ready"
 ```
 
-Then open <https://doctorholiday.localhost> (self-signed certificate: accept the browser warning, or `curl -k`). **Register and log in right away: the first login becomes the admin** ([roles-and-permissions.md](../../docs/architecture/roles-and-permissions.md#bootstrapping-the-first-admin)).
+Then open <https://doctorholiday.localhost> (self-signed certificate: accept the browser warning, or `curl -k`). **Run `make demo` right away, or register and log in yourself: the first login becomes the admin** ([roles-and-permissions.md](../../docs/architecture/roles-and-permissions.md#bootstrapping-the-first-admin)). `make demo` (`scripts/demo-setup.sh`, #180) creates an admin, a doctor with working hours and a patient through the API and prints their passwords and TOTP secrets once; a patient can then book in the browser.
 
 | Target | What it does |
 | :--- | :--- |
