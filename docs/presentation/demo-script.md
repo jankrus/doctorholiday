@@ -34,7 +34,7 @@ Eine Stunde vorher, auf dem Rechner, der in der Prüfung benutzt wird:
 - [ ] Browser-Tabs: Repository, Actions-Lauf des Demos, `docs/report/traceability.md`, `https://doctorholiday.localhost` (das selbstsignierte Zertifikat einmal akzeptieren, D-06).
 - [ ] Terminal mit großer Schrift, ein Fenster, vorbereiteter Verlauf (Befehle aus diesem Skript in der Pfeil-nach-oben-Liste).
 - [ ] Ersatz: Bildschirmaufnahmen aller vier Schritte (Abschnitt 5) auf dem Rechner und auf einem USB-Stick, dazu das PDF der Folien.
-- [ ] Das Repository und die GHCR-Pakete bleiben **öffentlich** (Teamentscheidung, D-14, PR #236): die Images lassen sich ohne `docker login` ziehen, `IMAGE_SOURCE=registry` braucht kein Token. Der Dozent ist bereits Mitarbeiter im Repository; die Rolle „Maintain“ aus der Aufgabe in den Einstellungen prüfen.
+- [ ] Das Repository und die GHCR-Pakete bleiben **öffentlich** (Teamentscheidung, D-14, PR #236): die Images lassen sich ohne `docker login` ziehen, `IMAGE_SOURCE=registry` braucht kein Token. Der Dozent ist bereits Mitarbeiter im Repository (Rolle Write; „Maintain“ gibt es bei GitHub für ein privates Konto nicht, D-14).
 
 ## 3. Die Demo (3:30)
 
