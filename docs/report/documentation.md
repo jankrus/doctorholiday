@@ -123,8 +123,8 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 | :--- | :---: | :---: | :---: |
 | Umgesetzt | 42 | 32 | 10 |
 | Teilweise | 29 | 6 | 23 |
-| Nicht umgesetzt | 5 | 1 | 4 |
-| Akzeptiert | 13 | 7 | 6 |
+| Nicht umgesetzt | 4 | 0 | 4 |
+| Akzeptiert | 14 | 8 | 6 |
 
 ### Attack-Tree
 
@@ -281,6 +281,7 @@ Dieses Kapitel nennt alles, was bewusst nicht dem Stand einer Produktivumgebung 
 | Teil | Warum so | Restrisiko | Produktion bräuchte |
 | :--- | :--- | :--- | :--- |
 | **Selbstsigniertes TLS-Zertifikat** (D-06) | Für einen lokalen Cluster gibt es keine öffentliche Zertifizierungsstelle. | Clients müssen dem Zertifikat manuell vertrauen. | Zertifikat einer anerkannten CA, automatisch erneuert |
+| **Repository und GHCR-Pakete bleiben öffentlich** (D-14, TH-61) | Die Aufgabe sagt „am besten privat“, das ist eine Empfehlung. Bei einem privaten Repository im Free-Plan hat GitHub 2.000 Actions-Minuten im Monat (die Pipeline braucht rund 13 Minuten pro Lauf und lief in 30 Tagen etwa 370-mal), erzwingt das Ruleset `protect-main` nicht und bietet keine Push-Protection; die Images sind ohne Anmeldung ziehbar. | Quellcode, Threat Model, Evidence und Issues sind für alle lesbar und können von anderen Gruppen kopiert werden; es liegen weder Geheimnisse (Gitleaks über die ganze Historie) noch Patientendaten im Repository. TH-61 ist akzeptiert. Der Dozent ist bereits als Mitarbeiter im Repository. | Privates Repository, private Pakete mit Pull-Secret (der Weg ist vorbereitet, #43, #201, aber nie mit einem privaten Paket gelaufen, #196), ein Plan mit genug Actions-Minuten |
 | **Lokaler Einzelknoten-Cluster (kind), eine Datenbank-Replik ohne Backup** | Vorgabe der Aufgabe; die Demo soll auf jedem Laptop laufen. | Kein Ausfallschutz, Datenverlust beim Löschen des Clusters. | Mehrere Knoten, replizierte Datenbank, Backups |
 | **Klartext im Cluster** (TH-71, TH-74) | Der Verkehr zwischen Pods bleibt im Einzelknoten; NetworkPolicies begrenzen, wer zuhören kann. | Mitlesen auf dem Knoten. | mTLS (Service Mesh) und TLS zur Datenbank |
 | **Keine etcd-Verschlüsselung, kein Kubernetes-Audit-Log** (TH-10, TH-43, TH-52, TH-53) | Kein Zugriff auf die Steuerungsebene von kind in diesem Umfang; Betreiber gilt als vertrauenswürdig. | Secrets im etcd nur base64. | Verschlüsselung im etcd, API-Audit-Log |
@@ -308,7 +309,6 @@ Tampering, Repudiation und Denial of Service haben keine eigene, bedrohungsgetri
 
 | Teil | Stand | Folge |
 | :--- | :--- | :--- |
-| **Privates Repository und private Pakete** (#48) | geplant vor der Abgabe | Bis dahin sind Quellcode, Berichte und Images öffentlich lesbar. Nach dem Umstellen braucht der Cluster ein Pull-Secret (`GHCR_USER`, `GHCR_TOKEN`, siehe [deployment.md](deployment.md)) und Kyverno ein eigenes (umgesetzt in #201; der Lauf mit einem wirklich privaten Paket steht noch aus, #196). |
 | **Pflicht-Statusprüfungen im Ruleset** | nicht gesetzt | Ein Pull Request kann bei roten Checks gemergt werden, sofern jemand freigibt. |
 
 Die vollständige Liste der Lücken mit den betroffenen Bedrohungen ist am Ende von [traceability.md](traceability.md#known-gaps).
@@ -404,8 +404,8 @@ Diese Auswertung stützt sich auf das, was im Repository und im Verlauf der Pull
 
 - **Kleine Pull Requests mit Review einer zweiten Person** haben Fehler gefangen; das Ruleset mit „veraltete Freigaben verfallen“ kostet Zeit nach jedem Konflikt-Commit, ist aber richtig.
 - **Windows als Entwicklungsumgebung** brachte eigene Fehler: Zeilenenden in erzeugten Secrets (`openssl` aus Git Bash schreibt CRLF, PostgreSQL lehnte das Passwort ab), fehlende Ausführrechte, `bash` unter WSL statt Git Bash. Lehre: Skripte so schreiben und testen, dass sie unter beiden Systemen laufen, und das in der Pipeline absichern.
-- **Abweichungen früh aufschreiben.** [deviations.md](deviations.md) wuchs mit der Arbeit (elf Einträge); das war später die Grundlage für Kapitel e.
-- **Was wir anders machen würden:** MFA früher beginnen; Pflicht-Statusprüfungen im Ruleset sofort setzen; das Repository früher auf privat stellen und den GHCR-Zugriff dann testen; die Evidence von Anfang an in die Pipeline einbauen statt später.
+- **Abweichungen früh aufschreiben.** [deviations.md](deviations.md) wuchs mit der Arbeit (vierzehn Einträge); das war später die Grundlage für Kapitel e.
+- **Was wir anders machen würden:** MFA früher beginnen; Pflicht-Statusprüfungen im Ruleset sofort setzen; den GHCR-Zugriff mit einem wirklich privaten Paket früher testen (das Repository bleibt öffentlich, D-14, der Weg dafür ist vorbereitet, aber nie so gelaufen); die Evidence von Anfang an in die Pipeline einbauen statt später.
 
 ### Zusammenarbeit mit KI-Agenten
 

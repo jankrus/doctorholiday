@@ -48,7 +48,7 @@ flowchart TB
     DEV["Developer<br/>git push / pull request"]:::actor
     OPS["Operator<br/>make up, kubectl"]:::actor
 
-    subgraph ZG["Zone 4: GitHub (supply chain, private repository)"]
+    subgraph ZG["Zone 4: GitHub (supply chain, public repository)"]
         direction TB
         REPO["Git repository<br/>main branch + ruleset"]:::infra
         subgraph PIPE["GitHub Actions pipeline (push to main)"]
@@ -131,7 +131,7 @@ The zones are the trust boundaries of the threat model; every arrow that crosses
 | F5 | Developer → repository | HTTPS (git) | Source code | 1 → 4 | Pull request, review, secret push protection |
 | F6 | Repository → pipeline | GitHub internal | Source, `VERSION.txt` | inside 4 | Trigger on `main` only, least-privilege `permissions` |
 | F7 | Pipeline → GHCR | HTTPS (OCI) | Images, signatures, SBOM attestations | inside 4 | `GITHUB_TOKEN` with `packages: write` on the push job only |
-| F8 | GHCR → kind cluster | HTTPS (OCI) | Images pulled by digest | 4 → 2 | Digest pinning, `cosign verify` before loading, `imagePullSecret` (private repository) |
+| F8 | GHCR → kind cluster | HTTPS (OCI) | Images pulled by digest | 4 → 2 | Digest pinning, `cosign verify` before loading, `imagePullSecret` (needed only for private packages, which they are not, [D-14](../report/deviations.md); the deploy job creates it anyway) |
 | F9 | Pipeline deploy job → cluster | Kubernetes API | Manifests with image digests | 4 → 2 | Quality gate must pass, signature verified again in the job |
 | F10 | Pipeline → repository | HTTPS (git) | Evidence reports under `evidence/` | inside 4 | `contents: write` on the evidence job only, `paths-ignore` avoids loops |
 | F11 | Operator → cluster | Kubernetes API (HTTPS), local | `make up`: cluster creation, manifests, generated secrets | inside 2 | Local-only API server, secrets generated at deploy time and never committed |
@@ -174,7 +174,7 @@ Each element of the diagram: purpose, technology, ports, credentials it holds an
 
 ### Supply chain
 
-**Git repository** (*implemented*). `jankrus/doctorholiday`, currently **public**; it is switched to private before the submission ([#48](https://github.com/jankrus/doctorholiday/issues/48)). Ruleset `protect-main`: pull request with review, no force push, no deletion (enforced as long as the repository is public; on the Free tier it would not be for a private one, see [repository_configuration.md](../report/repository_configuration.md)). Secret scanning with push protection and Dependabot alerts are enabled. Required status checks are not set yet.
+**Git repository** (*implemented*). `jankrus/doctorholiday`, **public**; it stays public by decision of 17 December 2026 (the brief only recommends private, [D-14](../report/deviations.md), [#48](https://github.com/jankrus/doctorholiday/issues/48)). Ruleset `protect-main`: pull request with review, no force push, no deletion (enforced because the repository is public; on the Free tier it would not be for a private one, see [repository_configuration.md](../report/repository_configuration.md)). Secret scanning with push protection and Dependabot alerts are enabled. Required status checks are not set yet.
 
 **Pipeline** (*implemented*, [#31](https://github.com/jankrus/doctorholiday/issues/31)–[#36](https://github.com/jankrus/doctorholiday/issues/36), [#43](https://github.com/jankrus/doctorholiday/issues/43), [#44](https://github.com/jankrus/doctorholiday/issues/44)). One workflow `.github/workflows/ci-cd.yml`, triggered by pushes to `main` (release runs) and by pull requests (scans and checks only, nothing is deployed or signed), top-level `permissions` minimal, every action pinned by commit SHA. Jobs run in this order and each failure stops the following jobs:
 
@@ -212,4 +212,4 @@ Update this table and the diagram whenever one of these rows changes.
 ## Open points
 
 - The deploy job runs on GitHub Actions against an ephemeral kind cluster on the runner (option A of [#43](https://github.com/jankrus/doctorholiday/issues/43)); [deployment.md](../report/deployment.md) explains why.
-- GHCR packages are public while the repository is; the switch to private (#48) needs the pull secrets of the application namespace and of Kyverno (#43, #201). A run with a really private package is still to be recorded (#196).
+- GHCR packages are public, like the repository (D-14). The pull secrets of the application namespace and of Kyverno (#43, #201) exist for a later switch to private; a run with a really private package was not recorded (#196).
