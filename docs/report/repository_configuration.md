@@ -42,8 +42,8 @@ The exam brief (§7a) says "Repository am besten privat": a recommendation, not 
 
 * **Actions minutes:** the pipeline needs about 13 job-minutes per run and ran about 370 times in 30 days. A private repository on the Free plan has 2,000 minutes a month, public repositories have no limit.
 * **Protection of `main`:** the ruleset `protect-main` is enforced by GitHub for a public repository. For a private repository on a personal account on the Free plan it would not be (section B); secret scanning with push protection is on for the public repository too.
-* **Pulls:** the images in GHCR are readable without a login; the deploy job, `make up IMAGE_SOURCE=registry` and the signature verification need no token.
-* **Residual risk:** code, threat model, evidence and issues are readable by everybody and can be copied by other groups. There is no secret in the repository (Gitleaks scans the whole history in every run) and no patient data. TH-61 is accepted.
+* **Pulls:** the images in GHCR are readable without a login; a local `make up IMAGE_SOURCE=registry` and the signature verification need no token. The deploy job still logs in with `GITHUB_TOKEN` and creates the pull secrets (`ci-cd.yml`), which is harmless for public packages.
+* **Residual risk:** code, threat model, evidence and issues are readable by everybody and can be copied by other groups. There is no secret in the repository (Gitleaks scans the whole history in every run; the image layers are not scanned for secrets) and no patient data. TH-61 is accepted.
 
 ### B. If the repository is switched to private later
 

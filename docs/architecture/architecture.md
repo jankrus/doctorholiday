@@ -131,7 +131,7 @@ The zones are the trust boundaries of the threat model; every arrow that crosses
 | F5 | Developer → repository | HTTPS (git) | Source code | 1 → 4 | Pull request, review, secret push protection |
 | F6 | Repository → pipeline | GitHub internal | Source, `VERSION.txt` | inside 4 | Trigger on `main` only, least-privilege `permissions` |
 | F7 | Pipeline → GHCR | HTTPS (OCI) | Images, signatures, SBOM attestations | inside 4 | `GITHUB_TOKEN` with `packages: write` on the push job only |
-| F8 | GHCR → kind cluster | HTTPS (OCI) | Images pulled by digest | 4 → 2 | Digest pinning, `cosign verify` before loading, `imagePullSecret` only for private packages (the packages are public, [D-14](../report/deviations.md)) |
+| F8 | GHCR → kind cluster | HTTPS (OCI) | Images pulled by digest | 4 → 2 | Digest pinning, `cosign verify` before loading, `imagePullSecret` (needed only for private packages, which they are not, [D-14](../report/deviations.md); the deploy job creates it anyway) |
 | F9 | Pipeline deploy job → cluster | Kubernetes API | Manifests with image digests | 4 → 2 | Quality gate must pass, signature verified again in the job |
 | F10 | Pipeline → repository | HTTPS (git) | Evidence reports under `evidence/` | inside 4 | `contents: write` on the evidence job only, `paths-ignore` avoids loops |
 | F11 | Operator → cluster | Kubernetes API (HTTPS), local | `make up`: cluster creation, manifests, generated secrets | inside 2 | Local-only API server, secrets generated at deploy time and never committed |
