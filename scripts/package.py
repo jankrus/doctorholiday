@@ -3,6 +3,7 @@
 
     python3 scripts/package.py build --team <nr> [--run <number>] [options]
     python3 scripts/package.py check dist/team-<nr>.zip [--images] [--secrets]
+    python3 scripts/package.py split dist/team-<nr>.zip [--limit-mb 95] [--max-parts 3]
 
 `build` makes dist/team-<nr>.zip from the latest signed release run:
 
@@ -24,6 +25,10 @@ evidence-sync` has brought it into `main`, otherwise (with --allow-unsynced-evid
 that no key or .env file is inside (also inside repository.zip) and, optionally, that every image
 loads (--images: docker load, same image ID, cosign verify of the digest) and that Gitleaks finds no
 secret in the extracted content (--secrets, needs docker). Exit code 1 and one line per problem.
+
+`split` cuts the package into at most three byte-exact parts <name>.001, .002, ... of at most 95 MB
+each for the upload limit of Moodle (100 MB per file, three files), and writes team-<nr>-LIESMICH.txt
+with the commands to join them and the checksums.
 
 Standard library only.
 """
@@ -330,7 +335,101 @@ def build(args) -> int:
     problems = check_zip(target, root, images=False, secrets=False)
     for problem in problems:
         print(f"FAIL  {problem}")
+    if not problems and target.stat().st_size > PART_LIMIT:
+        print(f"note: larger than one Moodle upload ({PART_LIMIT // 1000 // 1000} MB); split it with `make package-split TEAM={args.team}`")
     return 1 if problems else 0
+
+
+# ------------------------------------------------------------------------------------ split
+
+PART_LIMIT = 95 * 1000 * 1000  # Moodle takes at most 100 MB per file; keep a margin
+MAX_PARTS = 3  # and at most three files
+
+SPLIT_README = """\
+{name} - Abgabe in {count} Teilen
+{line}
+
+Moodle nimmt höchstens 100 MB pro Datei an, das Paket hat {size_mb} MB. Es wurde
+deshalb byteweise in {count} Teile zerlegt; zusammengesetzt ergibt sich wieder genau
+{name}.
+
+Zusammensetzen:
+
+  macOS / Linux:   cat {glob} > {name}
+  Windows (cmd):   copy /b {plus} {name}
+  7-Zip, Keka oder WinRAR: {first} öffnen, die übrigen Teile im selben Ordner.
+
+Prüfen (SHA-256):
+
+{sums}
+  shasum -a 256 {name}        (macOS / Linux, sha256sum geht auch)
+  certutil -hashfile {name} SHA256   (Windows)
+
+Danach wie gewohnt: unzip {name}, im Paket prüft SHA256SUMS jede Datei.
+"""
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def split_zip(path: Path, limit: int = PART_LIMIT, max_parts: int = MAX_PARTS) -> list[Path]:
+    """Cuts `path` into the fewest equal parts of at most `limit` bytes: <name>.001, .002, ...
+
+    A plain byte split (what `split` and 7-Zip do): `cat` or `copy /b` joins the parts to the very same
+    file. Writes <stem>-LIESMICH.txt next to it with the commands and the checksums. Returns the parts.
+    """
+    if not path.is_file():
+        raise PackageError(f"{path} does not exist; run `make package` first")
+    for old in path.parent.glob(f"{path.name}.[0-9][0-9][0-9]"):
+        old.unlink()
+    readme = path.with_name(f"{path.stem}-LIESMICH.txt")
+    readme.unlink(missing_ok=True)
+    size = path.stat().st_size
+    count = max(1, -(-size // limit))
+    if count == 1:
+        print(f"{path.name} has {size / 1e6:.1f} MB, at most {limit / 1e6:.0f} MB: upload it as it is, no split needed")
+        return []
+    if count > max_parts:
+        raise PackageError(f"{path.name} has {size / 1e6:.1f} MB: more than {max_parts} parts of {limit / 1e6:.0f} MB")
+    part_size = -(-size // count)
+    parts = []
+    with path.open("rb") as src:
+        for i in range(1, count + 1):
+            part = path.with_name(f"{path.name}.{i:03d}")
+            remaining = part_size
+            with part.open("wb") as dst:
+                while remaining and (block := src.read(min(1 << 20, remaining))):
+                    dst.write(block)
+                    remaining -= len(block)
+            parts.append(part)
+    whole = file_sha256(path)
+    joined = hashlib.sha256()
+    for part in parts:
+        with part.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                joined.update(block)
+    if joined.hexdigest() != whole:
+        raise PackageError("the joined parts differ from the package")
+    sums = [(whole, path.name)] + [(file_sha256(p), p.name) for p in parts]
+    title = f"{path.name} - Abgabe in {count} Teilen"
+    readme.write_text(
+        SPLIT_README.format(
+            name=path.name, count=count, size_mb=f"{size / 1e6:.0f}", line="=" * len(title),
+            glob=f"{path.name}.0*", plus="+".join(p.name for p in parts), first=parts[0].name,
+            sums="\n".join(f"  {digest}  {name}" for digest, name in sums),
+        ),
+        encoding="utf-8",
+    )
+    for part in parts:
+        print(f"wrote {part.name} ({part.stat().st_size / 1e6:.1f} MB)")
+    print(f"wrote {readme.name}: how to join and check the parts (upload it as well, or paste it into the Moodle text)")
+    print(f"the joined parts are identical to {path.name} (sha256 {whole})")
+    return parts
 
 
 # ------------------------------------------------------------------------------------ check
@@ -510,10 +609,17 @@ def main(argv: list[str]) -> int:
     c.add_argument("zip")
     c.add_argument("--images", action="store_true")
     c.add_argument("--secrets", action="store_true")
+    s = sub.add_parser("split")
+    s.add_argument("zip")
+    s.add_argument("--limit-mb", type=int, default=PART_LIMIT // 1000 // 1000, help="largest part in MB (10^6 bytes)")
+    s.add_argument("--max-parts", type=int, default=MAX_PARTS)
     args = parser.parse_args(argv)
     try:
         if args.command == "build":
             return build(args)
+        if args.command == "split":
+            split_zip(Path(args.zip), args.limit_mb * 1000 * 1000, args.max_parts)
+            return 0
         root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
         problems = check_zip(Path(args.zip), root, args.images, args.secrets)
         for problem in problems:

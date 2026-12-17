@@ -1,4 +1,4 @@
-.PHONY: admission verify-admission package-check test-package dev dev-down test-secret-rules report check-traceability registry-images smoke demo test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
+.PHONY: admission verify-admission package-check package-split test-package dev dev-down test-secret-rules report check-traceability registry-images smoke demo test-gate evidence evidence-sync help up down check-tools cluster cni ingress namespace secrets db-config images deploy wait status logs verify test lint package db-up db-down db-reset test-db sast-sql check-pinning lint-actions
 .DEFAULT_GOAL := help
 
 # bash with strict flags, so a failing step stops the target with a clear error (#42).
@@ -78,6 +78,10 @@ package: ## Build dist/team-<nr>.zip from the latest signed release run: make pa
 package-check: ## Check dist/team-<nr>.zip: structure, checksums, images load and verify, no secrets (#51)
 	@test -n "$(TEAM)" || { echo "usage: make package-check TEAM=<team number>"; exit 1; }
 	python3 scripts/package.py check "dist/team-$(TEAM).zip" --images --secrets
+
+package-split: ## Cut dist/team-<nr>.zip into at most 3 parts of 95 MB for Moodle, plus join instructions: make package-split TEAM=<nr>
+	@test -n "$(TEAM)" || { echo "usage: make package-split TEAM=<team number>"; exit 1; }
+	python3 scripts/package.py split "dist/team-$(TEAM).zip"
 
 test-package: ## Test the structure check of the package script (#51)
 	python3 scripts/test_package.py

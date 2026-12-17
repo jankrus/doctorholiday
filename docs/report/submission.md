@@ -44,9 +44,20 @@ Then:
 ```sh
 make package TEAM=<nr>
 make package-check TEAM=<nr>
+make package-split TEAM=<nr>
 ```
 
 Needs git, docker, cosign (`COSIGN=<path>` if it is not on the PATH) and python3; on Windows use Git Bash. Options through `PACKAGE_ARGS`: `--run <number>` (a specific run), `--allow-unsynced-evidence` (take `/evidence/` from the `evidence` branch and add it to `repository.zip` while the sync pull request is not merged; the package then says so), `--allow-stale-pdf`, `--allow-dirty`. The package is always built from the **committed** state (`HEAD`), never from the working tree.
+
+## Uploading it to Moodle (D-15)
+
+Moodle takes at most **three files of 100 MB** each. The package built from run 327 has 155 MB: the image archives 48 and 33 MB (their layers are already compressed), `repository.zip` 70 MB, of which 65 MB are the reports of all 110 runs in `/evidence/` that the brief asks for (§7a-v, "aller Runs"; identical reports of different runs are stored once by git, but once per file by ZIP). Leaving reports out is therefore not an option, so the package is split instead:
+
+```sh
+make package-split TEAM=<nr>
+```
+
+`scripts/package.py split` cuts `dist/team-<nr>.zip` byte for byte into the fewest equal parts of at most 95 MB (`team-<nr>.zip.001`, `.002`, at most three; 155 MB gives two parts of 78 MB), checks that the joined parts have the SHA-256 of the package and writes `dist/team-<nr>-LIESMICH.txt`: how to join the parts (`cat team-<nr>.zip.0* > team-<nr>.zip`, `copy /b` on Windows, or open `.001` in 7-Zip, Keka or WinRAR) and the checksums of the package and of each part. Upload the parts and, with two parts, `team-<nr>-LIESMICH.txt` as the third file (or paste its text into the submission). Joined, the parts are exactly the checked `team-<nr>.zip`; nothing in it changes. A package of at most 95 MB is not split.
 
 ## What the check verifies
 
@@ -59,7 +70,7 @@ Needs git, docker, cosign (`COSIGN=<path>` if it is not on the PATH) and python3
 - `--images`: each `.tar` loads with `docker load` and `cosign verify` with the key **from the package** accepts the reference in `image-ref.txt`;
 - `--secrets`: Gitleaks (the repository's `.gitleaks.toml`) finds nothing in the extracted package, the repository ZIP included; the image archives are skipped, their layers are scanned by Trivy in the pipeline.
 
-`make test-package` tests the structure check itself without Docker (eleven cases: a missing file, a changed file, an extra entry, a key, a `.env`, a mismatch of reference and digest, a missing report, a different public key and more).
+`make test-package` tests the structure check itself without Docker (eleven cases: a missing file, a changed file, an extra entry, a key, a `.env`, a mismatch of reference and digest, a missing report, a different public key and more) and the split (five cases: the parts join to the same file, the fewest parts are used, a small package stays whole, old parts are removed, more than three parts are refused).
 
 ## Deploying the images of the package
 
@@ -75,7 +86,6 @@ The Kyverno admission check of #45 is not installed on this path either (it need
 ## Limits
 
 - **Verification of a loaded image needs the registry.** A loaded image has no registry digest, and the signature is over that digest. `cosign verify` therefore checks the reference in `image-ref.txt` against GHCR with the key of the package; `image.bundle` and `attestation.bundle` hold the signature and the SBOM attestation as evidence next to it (no transparency log, D-10).
-- **Size.** The package built from run 161 is about 104 MiB (images 44 and 31 MiB, the repository 26 MiB with the evidence). The upload limit of Moodle is not known to us.
 - The package takes the documentation PDF as committed; it does not build it.
 
 ## Test of the script (2026-12-11)
