@@ -165,8 +165,12 @@ sca() {
 # branch. That branch holds only the reports of our own scanners and grows with every run (204 MB
 # after two weeks); scanning it again in every run took 6 to 7 minutes per pass and ran into the
 # time limit of the job. Its files are scanned once, before they are published (`evidence` below),
-# and again when `make evidence-sync` brings them into `main`. `--exclude` must come before `--all`.
-GITLEAKS_HISTORY="--exclude=refs/remotes/*/evidence --exclude=refs/heads/evidence --all"
+# and again when `make evidence-sync` brings them into `main` (`gitleaks dir` over `evidence/`).
+# The same files are in the history of `main` (and of the branch of the sync pull request) once they
+# are copied there, so the path `evidence` is left out of the history scan as well (`-- . :(exclude)evidence`):
+# without it every run read about 556 MiB of reports again, twice (JSON and SARIF), and the job ran into its
+# time limit (main run 320, #240, #241). `--exclude` must come before `--all`, the pathspec after `--`.
+GITLEAKS_HISTORY="--exclude=refs/remotes/*/evidence --exclude=refs/heads/evidence --all -- . :(exclude)evidence"
 
 secrets() {
   mkdir -p "$REPORTS/secrets"
