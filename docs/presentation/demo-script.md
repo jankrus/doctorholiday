@@ -1,6 +1,6 @@
 # Demo-Skript und Ablaufplan (15 Minuten)
 
-Prüfungsleistung §6: 15 Minuten allein mit dem Prüfer, Überblick und Demonstration der Ergebnisse. Die Folien (13, mit Titel- und Schlussfolie) stehen in [`doctor-holiday-praesentation.pptx`](doctor-holiday-praesentation.pptx) (mit Sprechernotizen und Zeiten, ein PDF als Handout und Rückfall liegt daneben). Die Befehle der Schritte 2 bis 4 sind gegen die Pipeline und den Cluster der Läufe 107 bis 291 ausprobiert; `make demo` und `make smoke` (#233) sind gegen einen kind-Cluster gemessen (13 und 2 Sekunden); die Zeiten der Folien sind Schätzungen, bis die Proben in Abschnitt 6 eingetragen sind.
+Prüfungsleistung §6: 15 Minuten allein mit dem Prüfer, Überblick und Demonstration der Ergebnisse. Die Folien (11, mit Titel- und Schlussfolie, die Demo hat keine eigene Folie) stehen in [`doctor-holiday-praesentation.pptx`](doctor-holiday-praesentation.pptx) (mit Sprechernotizen und Zeiten, ein PDF als Handout und Rückfall liegt daneben). Die Befehle der Schritte 2 bis 4 sind gegen die Pipeline und den Cluster der Läufe 107 bis 291 ausprobiert; `make demo` und `make smoke` (#233) sind gegen einen kind-Cluster gemessen (13 und 2 Sekunden); die Zeiten der Folien sind Schätzungen, bis die Proben in Abschnitt 6 eingetragen sind.
 
 ## 1. Zeitplan
 
@@ -13,11 +13,10 @@ Prüfungsleistung §6: 15 Minuten allein mit dem Prüfer, Überblick und Demonst
 | 6:30 bis 8:00 | 7 | Pipeline, Quality Gate, Signatur | Jan |
 | 8:00 bis 9:00 | 8 | Kubernetes-Härtung, Kyverno-Admission | Felix |
 | 9:00 bis 9:45 | 9 | Nachweis: Traceability-Matrix | Felix |
-| 9:45 bis 10:30 | 10 | Bewusst nicht-sichere Teile | Noah |
-| 10:30 bis 14:00 | 11 | **Live-Demo** (Abschnitt 3) | alle drei, siehe unten |
-| 14:00 bis 15:00 | 12, 13 | Lessons Learned, Fazit, Fragen | Noah |
+| 9:45 bis 14:00 | (keine) | **Live-Demo** (Abschnitt 3, 3:30) und 0:45 Puffer | alle drei, siehe unten |
+| 14:00 bis 15:00 | 10, 11 | Lessons Learned, Fazit, Fragen | Noah |
 
-Der Sprecherplan ist ein Vorschlag nach der Arbeit im Projekt (Jan: Threat Model, Pipeline, Kubernetes; Noah: Backend und Frontend; Felix: Autorisierung, Secrets, Abhängigkeiten); ändert ihn nach Bedarf, jede Person sollte mindestens zwei Minuten sprechen. Die Zeiten stehen auch in den Sprechernotizen jeder Folie und ergeben genau 15:00 ohne Puffer: Wird es knapp, kürzt die Demo (siehe „Zeitreserve“). **Sprecherplan und Zeiten sind nicht geprobt.** Die Probe mit der Stoppuhr (mindestens zweimal) steht noch aus, siehe Abschnitt 6.
+Der Sprecherplan ist ein Vorschlag nach der Arbeit im Projekt (Jan: Threat Model, Pipeline, Kubernetes; Noah: Backend und Frontend; Felix: Autorisierung, Secrets, Abhängigkeiten); ändert ihn nach Bedarf, jede Person sollte mindestens zwei Minuten sprechen. Die Zeiten stehen auch in den Sprechernotizen jeder Folie und ergeben 10:45, mit der Demo (3:30) 14:15, also 0:45 Puffer: Wird es trotzdem knapp, kürzt die Demo (siehe „Zeitreserve“). **Sprecherplan und Zeiten sind nicht geprobt.** Die Probe mit der Stoppuhr (mindestens zweimal) steht noch aus, siehe Abschnitt 6.
 
 ## 2. Vor der Prüfung (Checkliste)
 
@@ -48,7 +47,7 @@ Eine Stunde vorher, auf dem Rechner, der in der Prüfung benutzt wird:
 
 ## 3. Die Demo (3:30)
 
-Jeder Schritt: Befehl, was dabei gesagt wird, was zu sehen sein muss, und die Rückfallebene. Das ist dieselbe Reihenfolge wie auf Folie 11.
+Jeder Schritt: Befehl, was dabei gesagt wird, was zu sehen sein muss, und die Rückfallebene. Die Demo hat keine eigene Folie: nach Folie 9 zum Terminal wechseln, danach weiter mit Folie 10.
 
 ### Schritt 1: die App im Cluster (1:30)
 
