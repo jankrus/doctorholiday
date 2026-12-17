@@ -371,7 +371,7 @@ Einzelheiten und der Vergleich mit einem selbst gehosteten Runner: [deployment.m
 - **Ein Lauf:** alle Dateien mit demselben Präfix gehören zusammen, zum Beispiel `00095-d01d074-*`. Unter `run/` liegen Digest (`image-ref.txt`), Gate-Ergebnis (`quality-gate.json`), Smoke-Test, NetworkPolicy-Test, Pod-Check und die Job-Logs.
 - **Signatur selbst prüfen:** der Befehl aus Kapitel d (SR-07) mit dem Digest aus `image-ref.txt`; ohne Netz und ohne Transparenzlog.
 - **Absichtlich fehlgeschlagene Läufe:** `evidence/<image>/run/demo-<szenario>-<nr>-*` und die verlinkten Läufe aus Kapitel d.
-- **Reihenfolge der Abgabe:** `make evidence-sync` übernimmt den Branch nach `main`, danach `make package` ([D-09](deviations.md)).
+- **Reihenfolge der Abgabe:** `make evidence-sync` übernimmt den Branch nach `main`, danach `make package` ([D-09](deviations.md)); `make package-split` teilt das Paket für Moodle in höchstens drei Teile von 95 MB ([D-15](deviations.md)).
 
 ---
 
@@ -404,7 +404,7 @@ Diese Auswertung stützt sich auf das, was im Repository und im Verlauf der Pull
 
 - **Kleine Pull Requests mit Review einer zweiten Person** haben Fehler gefangen; das Ruleset mit „veraltete Freigaben verfallen“ kostet Zeit nach jedem Konflikt-Commit, ist aber richtig.
 - **Windows als Entwicklungsumgebung** brachte eigene Fehler: Zeilenenden in erzeugten Secrets (`openssl` aus Git Bash schreibt CRLF, PostgreSQL lehnte das Passwort ab), fehlende Ausführrechte, `bash` unter WSL statt Git Bash. Lehre: Skripte so schreiben und testen, dass sie unter beiden Systemen laufen, und das in der Pipeline absichern.
-- **Abweichungen früh aufschreiben.** [deviations.md](deviations.md) wuchs mit der Arbeit (vierzehn Einträge); das war später die Grundlage für Kapitel e.
+- **Abweichungen früh aufschreiben.** [deviations.md](deviations.md) wuchs mit der Arbeit (fünfzehn Einträge); das war später die Grundlage für Kapitel e.
 - **Was wir anders machen würden:** MFA früher beginnen; Pflicht-Statusprüfungen im Ruleset sofort setzen; den GHCR-Zugriff mit einem wirklich privaten Paket früher testen (das Repository bleibt öffentlich, D-14, der Weg dafür ist vorbereitet, aber nie so gelaufen); die Evidence von Anfang an in die Pipeline einbauen statt später.
 
 ### Zusammenarbeit mit KI-Agenten
@@ -417,7 +417,7 @@ Wir haben KI-Assistenten (Coding-Agenten) als Unterstützung bei **Architektur, 
 - **Dokumentation:** Entwürfe für die Dokumente unter `docs/`, die Traceability-Matrix, die Abweichungen und die Folien. Inhalt und Aussagen haben wir geprüft und freigegeben.
 
 **Was wir selbst entschieden haben**
-Die Anforderungen und die elf Security Requirements, den Tech-Stack, die Auswahl der drei STRIDE-Kategorien (Spoofing, Elevation of Privilege, Information Disclosure) und die Begründung für die anderen drei, die MFA als Bonus, jede Abweichung von der Aufgabenstellung (D-01 bis D-14, zum Beispiel `apk upgrade` im Backend-Image und das öffentliche Repository), die Reihenfolge der Arbeit (zuerst die Lieferkette, weil der Attack-Tree das nahelegte) und die Entscheidung, was am Ende als fertig gilt. Wo ein Agent mehrere Wege vorschlug, haben wir einen gewählt und den Grund festgehalten.
+Die Anforderungen und die elf Security Requirements, den Tech-Stack, die Auswahl der drei STRIDE-Kategorien (Spoofing, Elevation of Privilege, Information Disclosure) und die Begründung für die anderen drei, die MFA als Bonus, jede Abweichung von der Aufgabenstellung (D-01 bis D-15, zum Beispiel `apk upgrade` im Backend-Image und das öffentliche Repository), die Reihenfolge der Arbeit (zuerst die Lieferkette, weil der Attack-Tree das nahelegte) und die Entscheidung, was am Ende als fertig gilt. Wo ein Agent mehrere Wege vorschlug, haben wir einen gewählt und den Grund festgehalten.
 
 **Wo es geholfen hat**
 - Der Umfang (35 API-Operationen, das Frontend mit Patienten-, Praxis- und Admin-Seiten, eine Pipeline mit 14 Jobs, 51 Controls, über 1.400 Tests) wäre mit unserem Zeitbudget ohne Agenten nicht erreicht worden.
