@@ -371,7 +371,7 @@ Einzelheiten und der Vergleich mit einem selbst gehosteten Runner: [deployment.m
 - **Ein Lauf:** alle Dateien mit demselben Präfix gehören zusammen, zum Beispiel `00095-d01d074-*`. Unter `run/` liegen Digest (`image-ref.txt`), Gate-Ergebnis (`quality-gate.json`), Smoke-Test, NetworkPolicy-Test, Pod-Check und die Job-Logs.
 - **Signatur selbst prüfen:** der Befehl aus Kapitel d (SR-07) mit dem Digest aus `image-ref.txt`; ohne Netz und ohne Transparenzlog.
 - **Absichtlich fehlgeschlagene Läufe:** `evidence/<image>/run/demo-<szenario>-<nr>-*` und die verlinkten Läufe aus Kapitel d.
-- **Reihenfolge der Abgabe:** `make evidence-sync` übernimmt den Branch nach `main`, danach `make package` ([D-09](deviations.md)); `make package-split` teilt das Paket für Moodle in höchstens drei Teile von 95 MB ([D-15](deviations.md)).
+- **Reihenfolge der Abgabe:** `make evidence-sync` übernimmt den Branch nach `main`, danach `make package` ([D-09](deviations.md)); `make package-split` verteilt das Paket für Moodle auf höchstens drei ZIP-Dateien von 95 MB ([D-15](deviations.md)).
 
 ---
 

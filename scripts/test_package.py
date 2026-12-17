@@ -6,13 +6,15 @@
 Builds a minimal, valid package in memory and checks that `check_zip` accepts it and rejects each
 kind of damage: a missing file, a changed file, an extra top-level entry, a key or .env file (also
 inside repository.zip), a reference that does not match its digest, a repository without evidence.
-Also tests `split_zip`: the parts join to the very same file, the fewest parts are used, a small
-package stays whole and more than the allowed parts are refused. Does not need Docker, cosign or
+Also tests `split_zip`: the parts are ZIP files that together hold every file of the package byte for
+byte, an image folder stays in one part, the fewest parts are used, a small package stays whole, old
+parts are removed, and more than the allowed parts or a folder larger than a part are refused. Does not need Docker, cosign or
 the network. Standard library only.
 """
 
 import hashlib
 import io
+import random
 import sys
 import tempfile
 import unittest
@@ -153,37 +155,74 @@ class PackageSplitTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.zip = self.dir / "team-1.zip"
 
-    def test_the_parts_join_to_the_same_file(self):
-        data = bytes(range(256)) * 10  # 2560 bytes, limit 1000: three parts
-        self.zip.write_bytes(data)
-        parts = package.split_zip(self.zip, limit=1000, max_parts=3)
-        self.assertEqual([p.name for p in parts], ["team-1.zip.001", "team-1.zip.002", "team-1.zip.003"])
-        self.assertTrue(all(p.stat().st_size <= 1000 for p in parts))
-        self.assertEqual(b"".join(p.read_bytes() for p in parts), data)
-        readme = (self.dir / "team-1-LIESMICH.txt").read_text(encoding="utf-8")
-        self.assertIn(hashlib.sha256(data).hexdigest() + "  team-1.zip", readme)
-        self.assertIn("copy /b team-1.zip.001+team-1.zip.002+team-1.zip.003 team-1.zip", readme)
+    def make_package(self, backend=4000, frontend=3000, repo=4500):
+        """A valid package whose large files are incompressible, so the sizes are known."""
+        rnd = random.Random(1)
+        files = members(add={
+            "Image/backend/backend.tar": rnd.randbytes(backend),
+            "Image/frontend/frontend.tar": rnd.randbytes(frontend),
+            "repository.zip": rnd.randbytes(repo),
+        })
+        write_zip(self.zip, files)
+        with zipfile.ZipFile(self.zip) as zf:
+            return {i.filename: zf.read(i) for i in zf.infolist()}
+
+    def split(self, limit=9000 + package.README_RESERVE, max_parts=3):
+        return package.split_zip(self.zip, limit=limit, max_parts=max_parts)
+
+    def test_the_parts_hold_every_file_of_the_package(self):
+        original = self.make_package()
+        parts = self.split()
+        self.assertEqual([p.name for p in parts], ["team-1-teil1.zip", "team-1-teil2.zip", "team-1-teil3.zip"])
+        joined = {}
+        for part in parts:
+            self.assertLessEqual(part.stat().st_size, 9000 + package.README_RESERVE)
+            with zipfile.ZipFile(part) as zf:
+                readme = zf.read("LIESMICH.txt").decode("utf-8")
+                self.assertIn("team-1-teil1.zip", readme)
+                self.assertIn("shasum -a 256 -c SHA256SUMS", readme)
+                for info in zf.infolist():
+                    if info.filename != "LIESMICH.txt":
+                        self.assertNotIn(info.filename, joined)
+                        joined[info.filename] = zf.read(info)
+        self.assertEqual(joined, original)
+
+    def test_an_image_folder_stays_in_one_part(self):
+        self.make_package()
+        for part in self.split():
+            with zipfile.ZipFile(part) as zf:
+                images = {n.split("/")[1] for n in zf.namelist() if n.startswith("Image/")}
+                for image in images:
+                    self.assertIn(f"Image/{image}/{image}.tar", zf.namelist())
+                    self.assertIn(f"Image/{image}/README.txt", zf.namelist())
 
     def test_the_fewest_parts_are_used(self):
-        self.zip.write_bytes(b"x" * 1500)
-        self.assertEqual(len(package.split_zip(self.zip, limit=1000, max_parts=3)), 2)
+        self.make_package(backend=2000, frontend=1000, repo=2500)
+        self.assertEqual(len(self.split()), 2)
 
     def test_a_small_package_is_not_split(self):
-        self.zip.write_bytes(b"x" * 1000)
-        self.assertEqual(package.split_zip(self.zip, limit=1000, max_parts=3), [])
+        self.make_package(backend=100, frontend=100, repo=100)
+        self.assertEqual(self.split(limit=10 ** 6), [])
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["team-1.zip"])
 
     def test_parts_of_an_earlier_split_are_removed(self):
-        self.zip.write_bytes(b"x" * 2500)
-        package.split_zip(self.zip, limit=1000, max_parts=3)
-        self.zip.write_bytes(b"x" * 1500)
-        package.split_zip(self.zip, limit=1000, max_parts=3)
-        self.assertFalse((self.dir / "team-1.zip.003").exists())
+        self.make_package()
+        self.split()
+        for old in ("team-1.zip.001", "team-1-LIESMICH.txt"):  # left over from the byte split
+            (self.dir / old).write_bytes(b"old")
+        self.make_package(backend=2000, frontend=1000, repo=2500)
+        self.split()
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["team-1-teil1.zip", "team-1-teil2.zip", "team-1.zip"])
 
     def test_too_many_parts_are_refused(self):
-        self.zip.write_bytes(b"x" * 3001)
+        self.make_package()
         with self.assertRaises(package.PackageError):
-            package.split_zip(self.zip, limit=1000, max_parts=3)
+            self.split(max_parts=2)
+
+    def test_a_folder_larger_than_a_part_is_refused(self):
+        self.make_package(backend=8000)
+        with self.assertRaisesRegex(package.PackageError, "Image/backend alone"):
+            self.split()
 
 
 if __name__ == "__main__":

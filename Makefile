@@ -79,7 +79,7 @@ package-check: ## Check dist/team-<nr>.zip: structure, checksums, images load an
 	@test -n "$(TEAM)" || { echo "usage: make package-check TEAM=<team number>"; exit 1; }
 	python3 scripts/package.py check "dist/team-$(TEAM).zip" --images --secrets
 
-package-split: ## Cut dist/team-<nr>.zip into at most 3 parts of 95 MB for Moodle, plus join instructions: make package-split TEAM=<nr>
+package-split: ## Distribute dist/team-<nr>.zip over at most 3 ZIP files of 95 MB for Moodle: make package-split TEAM=<nr>
 	@test -n "$(TEAM)" || { echo "usage: make package-split TEAM=<team number>"; exit 1; }
 	python3 scripts/package.py split "dist/team-$(TEAM).zip"
 

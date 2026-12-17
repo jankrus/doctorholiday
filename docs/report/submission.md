@@ -51,13 +51,13 @@ Needs git, docker, cosign (`COSIGN=<path>` if it is not on the PATH) and python3
 
 ## Uploading it to Moodle (D-15)
 
-Moodle takes at most **three files of 100 MB** each. The package built from run 327 has 155 MB: the image archives 48 and 33 MB (their layers are already compressed), `repository.zip` 70 MB, of which 65 MB are the reports of all 110 runs in `/evidence/` that the brief asks for (§7a-v, "aller Runs"; identical reports of different runs are stored once by git, but once per file by ZIP). Leaving reports out is therefore not an option, so the package is split instead:
+Moodle takes at most **three files of 100 MB** each, and only some file types: `.zip` is accepted, `.txt` and byte pieces such as `.001` are not. The package built from run 336 has 158 MB: the image archives 48 and 33 MB (their layers are already compressed), `repository.zip` 73 MB, of which 68 MB are the reports of all runs in `/evidence/` that the brief asks for (§7a-v, "aller Runs"; identical reports of different runs are stored once by git, but once per file by ZIP). Leaving reports out is therefore not an option, so the package is split instead:
 
 ```sh
 make package-split TEAM=<nr>
 ```
 
-`scripts/package.py split` cuts `dist/team-<nr>.zip` byte for byte into the fewest equal parts of at most 95 MB (`team-<nr>.zip.001`, `.002`, at most three; 155 MB gives two parts of 78 MB), checks that the joined parts have the SHA-256 of the package and writes `dist/team-<nr>-LIESMICH.txt`: how to join the parts (`cat team-<nr>.zip.0* > team-<nr>.zip`, `copy /b` on Windows, or open `.001` in 7-Zip, Keka or WinRAR) and the checksums of the package and of each part. Upload the parts and, with two parts, `team-<nr>-LIESMICH.txt` as the third file (or paste its text into the submission). Joined, the parts are exactly the checked `team-<nr>.zip`; nothing in it changes. A package of at most 95 MB is not split.
+`scripts/package.py split` distributes the content of `dist/team-<nr>.zip` over the fewest normal ZIP files of at most 95 MB, `dist/team-<nr>-teil1.zip`, `-teil2.zip` (at most three). A folder of `Image/` and every other top-level entry stay whole in one part (first fit, largest first); the package of run 336 gives `teil1` with `repository.zip`, `Dokumentation/`, `Threat Modelling/` and `SHA256SUMS` (77 MB) and `teil2` with `Image/backend/` and `Image/frontend/` (81 MB). Every part carries `LIESMICH.txt` (German): what is in which part, how to extract all parts into one folder and how to check it with `shasum -a 256 -c SHA256SUMS`. The script reads every file back from the parts and compares it with the package: each file is in exactly one part, byte for byte. Upload only the parts. Each opens on its own, nothing has to be joined; extracted into one folder they give exactly the files of the checked `team-<nr>.zip` plus `LIESMICH.txt`. A package of at most 95 MB is not split.
 
 ## What the check verifies
 
@@ -70,7 +70,7 @@ make package-split TEAM=<nr>
 - `--images`: each `.tar` loads with `docker load` and `cosign verify` with the key **from the package** accepts the reference in `image-ref.txt`;
 - `--secrets`: Gitleaks (the repository's `.gitleaks.toml`) finds nothing in the extracted package, the repository ZIP included; the image archives are skipped, their layers are scanned by Trivy in the pipeline.
 
-`make test-package` tests the structure check itself without Docker (eleven cases: a missing file, a changed file, an extra entry, a key, a `.env`, a mismatch of reference and digest, a missing report, a different public key and more) and the split (five cases: the parts join to the same file, the fewest parts are used, a small package stays whole, old parts are removed, more than three parts are refused).
+`make test-package` tests the structure check itself without Docker (eleven cases: a missing file, a changed file, an extra entry, a key, a `.env`, a mismatch of reference and digest, a missing report, a different public key and more) and the split (seven cases: the parts are ZIP files that together hold every file of the package byte for byte, an image folder stays in one part, the fewest parts are used, a small package stays whole, old parts are removed, more than three parts and a folder larger than a part are refused).
 
 ## Deploying the images of the package
 
