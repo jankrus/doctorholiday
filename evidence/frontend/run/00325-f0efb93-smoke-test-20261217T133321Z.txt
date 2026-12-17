@@ -1,0 +1,43 @@
+Smoke test against https://doctorholiday.localhost
+PASS  frontend answers on / (200)
+PASS  frontend serves the single-page app
+PASS  the nonce of the style-src is the one in the entry document
+PASS  the entry document has no ETag or Last-Modified
+PASS  every request gets a new nonce
+PASS  API refuses a request without a session (401)
+PASS  HSTS header on the API response
+PASS  cross-site write is refused (403)
+PASS  first account registers (202)
+PASS  first account logs in (200)
+PASS  session is valid (200)
+PASS  admin without MFA is refused everything but the enrolment (403 MFA_REQUIRED)
+PASS  admin starts the MFA enrolment (200)
+PASS  admin confirms MFA with a TOTP code (200)
+PASS  admin session is active after the enrolment (200)
+PASS  first login on a fresh system became ADMIN
+PASS  admin invites a doctor (201)
+PASS  the invitation is accepted with its token (201)
+PASS  doctor logs in (200)
+PASS  doctor must enrol MFA before anything else (200 MFA_ENROLLMENT_REQUIRED)
+PASS  doctor starts the MFA enrolment (200)
+PASS  doctor confirms MFA with a TOTP code (200)
+PASS  doctor session is active with role DOCTOR (200 DOCTOR)
+PASS  doctor sets the working hours (200)
+PASS  second account registers (202)
+PASS  second account logs in (200)
+PASS  patient session is valid (200)
+PASS  second account is PATIENT
+PASS  patient lists doctors (200)
+PASS  patient lists its own appointments (200)
+PASS  patient lists the free times (200)
+PASS  patient books the free time 2026-12-17T13:45:00Z (201)
+PASS  patient lists its appointments (200)
+PASS  the booking is among the patient's appointments
+PASS  patient cannot book a taken time (409 TIME_ALREADY_BOOKED)
+PASS  doctor lists the appointments (200)
+PASS  the doctor sees the booking
+PASS  patient cannot read the audit log (403)
+PASS  logout (204)
+PASS  session is gone after logout (401)
+
+Smoke test passed.
