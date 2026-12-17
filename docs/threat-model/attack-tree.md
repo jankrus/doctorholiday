@@ -26,8 +26,8 @@ Appointment data of a medical practice is health data (GDPR Art. 9). The worst c
 | Rounded blue box | Sub-goal. |
 | Red rounded box | Root goal and the worst-case path (branch 4). |
 | Rectangle | Leaf: a concrete step an attacker takes. |
-| Green leaf | A countermeasure is **at least partly on `main`** today. |
-| Yellow leaf | Countermeasure **planned** (issue open). |
+| Green leaf | Countermeasure **implemented** and verified. |
+| Yellow leaf | Countermeasure **partly** in place (the gap is named in [section 4](#4-countermeasures-per-leaf)). |
 | Grey dashed leaf | **Accepted** or inherent: a precondition we cannot or do not remove (reason below). |
 
 The tree has up to five levels (root, branch, sub-goal, step, leaf) and both gate types. Leaf IDs follow the numbering in the picture (`1.1.2.1.1` and so on); they are also the row IDs of the table in [section 4](#4-countermeasures-per-leaf).

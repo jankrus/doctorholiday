@@ -121,9 +121,9 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 | Status | Alle 89 | davon gewählt (46) | davon nicht gewählt (43) |
 | :--- | :---: | :---: | :---: |
-| Umgesetzt | 42 | 32 | 10 |
-| Teilweise | 29 | 6 | 23 |
-| Nicht umgesetzt | 4 | 0 | 4 |
+| Umgesetzt | 48 | 33 | 15 |
+| Teilweise | 25 | 5 | 20 |
+| Nicht umgesetzt | 2 | 0 | 2 |
 | Akzeptiert | 14 | 8 | 6 |
 
 ### Attack-Tree

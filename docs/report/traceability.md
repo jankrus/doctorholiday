@@ -146,7 +146,7 @@ The 46 threats of the three implemented categories Spoofing, Elevation of privil
 | TH-85 | T, I, D | Wrong or malicious cluster setup applied locally | SR-08, SR-07 | C-08.1, C-08.3 | Implemented | Upstream manifests are applied only after a SHA-256 check (`scripts/k8s-apply-pinned.sh`). |
 | TH-86 | T, I, D | Generated secrets leak through the shell or files | SR-05 | C-05.2 | Partial | Secrets are generated into a private temporary directory; Windows line ending fixed in #119. |
 | TH-87 | T, I, D | Probes abused or too verbose | SR-04 | C-04.2 | Implemented | Probes answer a minimal body and are logged quietly. |
-| TH-88 | T, I, D | Logs forged, lost or leaking | SR-04, SR-10 | C-04.2, C-10.2 | Partial | Structured log with redaction; the audit log is partial (C-10.x). |
+| TH-88 | T, I, D | Logs forged, lost or leaking | SR-04, SR-10 | C-04.2, C-10.1, C-10.2 | Implemented | Structured log with redaction; append-only audit table with the events of all endpoints and every authorisation denial. |
 
 | Status | Threats |
 | :--- | :---: |
