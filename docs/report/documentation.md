@@ -121,8 +121,8 @@ Die **Vertrauensgrenzen** entsprechen den vier Zonen aus Kapitel a: Browser, Mas
 
 | Status | Alle 89 | davon gewählt (46) | davon nicht gewählt (43) |
 | :--- | :---: | :---: | :---: |
-| Umgesetzt | 35 | 25 | 10 |
-| Teilweise | 36 | 13 | 23 |
+| Umgesetzt | 42 | 32 | 10 |
+| Teilweise | 29 | 6 | 23 |
 | Nicht umgesetzt | 5 | 1 | 4 |
 | Akzeptiert | 13 | 7 | 6 |
 
@@ -148,7 +148,7 @@ Die elf Sicherheitsanforderungen ([security-requirements.md](../architecture/sec
 
 **Nachweis.** Angriffe auf das Sitzungstoken in `backend/tests/db/test_session_security.py` (untergeschobenes Token, gespeicherter Hash als Token, Token in Header oder URL, kopiertes Token nach dem Abmelden); Datenbanktests in `backend/tests/db/test_auth.py` (zum Beispiel `test_unknown_email_and_wrong_password_answer_identically`, `test_planted_session_id_is_not_adopted_at_login`, `test_concurrent_first_logins_promote_exactly_one`); im Smoke-Test des Deployments steht `PASS  first login on a fresh system became ADMIN` ([Lauf 95](https://github.com/jankrus/doctorholiday/actions/runs/45288791506), `evidence/backend/run/00095-d01d074-smoke-test-20261123T233655Z.txt`).
 
-**Lücken.** Die Grenze für Einladungen folgt mit deren Endpunkt (#77). Der Passwort-Reset mit einem von der Praxis ausgegebenen Einmalcode (BR-25, #61) und seine Grenze pro IP (#78) sind umgesetzt; dass die Praxis die Identität des Anrufers vor der Ausgabe prüft, ist eine organisatorische Maßnahme und bleibt als Restrisiko (TH-89, akzeptiert, Social Engineering). Ein Nutzer mit MFA muss nach einem Reset weiterhin den zweiten Faktor angeben (`MFA_PENDING`, getestet). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
+**Lücken.** Die Annahme von Einladungen ist pro IP begrenzt (#77: 10 Fehlversuche in 15 Minuten, danach 15 Minuten Sperre). Der Passwort-Reset mit einem von der Praxis ausgegebenen Einmalcode (BR-25, #61) und seine Grenze pro IP (#78) sind umgesetzt; dass die Praxis die Identität des Anrufers vor der Ausgabe prüft, ist eine organisatorische Maßnahme und bleibt als Restrisiko (TH-89, akzeptiert, Social Engineering). Ein Nutzer mit MFA muss nach einem Reset weiterhin den zweiten Faktor angeben (`MFA_PENDING`, getestet). Die Client-IP hinter dem Ingress (`TRUSTED_PROXIES`, #75) ist in Code, Tests und im kind-Cluster Ende zu Ende geprüft; dafür braucht der Traefik-Service `externalTrafficPolicy: Local`, sonst sieht das Backend nur die Adresse des Ingress.
 
 ### SR-02 Autorisierung mit Default-Deny und Objektprüfung
 
@@ -252,7 +252,7 @@ securityContext:
 
 **Nachweis.** `backend/tests/db/test_mfa.py` und `backend/tests/test_mfa_units.py`; der Smoke-Test richtet für den ersten Admin MFA ein, bevor er die Rolle liest.
 
-**Lücken.** Die erste Einrichtung vertraut dem Passwort: Wer das Passwort eines Praxiskontos vor dessen Besitzer kennt, kann seine eigene App einrichten; Einladungen (#55) verkleinern dieses Fenster. TOTP ist in Echtzeit phishbar (Attack-Tree 1.1.2.2.1; Produktion: WebAuthn). Verliert der letzte Admin Gerät und Wiederherstellungscodes, hilft nur ein Eingriff in die Datenbank; ohne `MFA_ENCRYPTION_KEY` braucht jedes MFA-Konto einen Admin-Reset.
+**Lücken.** Die erste Einrichtung vertraut dem Passwort: Wer das Passwort eines Praxiskontos vor dessen Besitzer kennt, kann seine eigene App einrichten; Einladungen (#55) verkleinern dieses Fenster, außer beim Bootstrap-Admin (D-07) und bei der erneuten Einrichtung nach einem MFA-Reset (A25), wo das Passwort aus einem Reset-Code stammen kann (BR-25, TH-89). TOTP ist in Echtzeit phishbar (Attack-Tree 1.1.2.2.1; Produktion: WebAuthn). Verliert der letzte Admin Gerät und Wiederherstellungscodes, hilft nur ein Eingriff in die Datenbank; ohne `MFA_ENCRYPTION_KEY` braucht jedes MFA-Konto einen Admin-Reset.
 
 ### SR-10 Sicherheits-Audit-Log
 
