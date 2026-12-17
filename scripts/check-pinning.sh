@@ -12,6 +12,9 @@
 #       * image variables in the Makefile, in `*.mk` and in shell scripts (`FOO_IMAGE=...`,
 #         `FOO_IMAGE := ...`).
 #
+# `evidence/` is not scanned: it holds the reports of the pipeline (for example `kubectl get pods
+# -o yaml` with image IDs as `sha256:...`), not sources (D-09).
+#
 # What it does NOT see (listed in .github/workflows/README.md): images that are only named inside
 # a command line (`docker run <image> ...`); an image marked `# kustomize-image` only has to be
 # listed under `images:` in the kustomization.yaml next to the file.
@@ -111,7 +114,7 @@ while IFS= read -r file; do
       check_image "$file" "$line_no" "$image"
     fi
   done < "$file"
-done < <(git ls-files '*.yaml' '*.yml' | sort -u)
+done < <(git ls-files '*.yaml' '*.yml' ':(exclude)evidence' | sort -u)
 
 # Makefile, *.mk and shell scripts: variables named ...IMAGE that hold an image reference. Every
 # value is checked, also a bare name such as `alpine` (which means `alpine:latest`). An image that
